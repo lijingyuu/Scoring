@@ -17,6 +17,7 @@ public class TournamentRankingConfigVO {
     private Boolean locked;
     private String lockedAt;
     private Boolean creator;
+    private Boolean canUpdate;
 
     public String getTournamentId() { return tournamentId; }
     public void setTournamentId(String tournamentId) { this.tournamentId = tournamentId; }
@@ -44,4 +45,6 @@ public class TournamentRankingConfigVO {
     public void setLockedAt(String lockedAt) { this.lockedAt = lockedAt; }
     public Boolean getCreator() { return creator; }
     public void setCreator(Boolean creator) { this.creator = creator; }
+    public Boolean getCanUpdate() { return canUpdate; }
+    public void setCanUpdate(Boolean canUpdate) { this.canUpdate = canUpdate; }
 }

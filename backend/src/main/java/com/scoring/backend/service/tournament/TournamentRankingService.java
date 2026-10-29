@@ -6,6 +6,7 @@ import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.scoring.backend.common.ConflictException;
 import com.scoring.backend.domain.dto.CreateTournamentReq;
 import com.scoring.backend.domain.dto.UpdateTournamentRankingConfigReq;
 import com.scoring.backend.domain.dto.UpdateQualificationOverridesReq;
@@ -95,7 +96,7 @@ public class TournamentRankingService {
      public TournamentRankingConfigVO getRankingConfig(Tournament tournament, TournamentDivision division, String currentUserId) {
          accessGuard.requireArchivedReadable(tournament, currentUserId);
          return toRankingConfigVO(tournament, division, loadRankingConfigEntity(division.getId()),
-                 hasFinishedRankingMatch(tournament, division), currentUserId);
+                 Boolean.TRUE.equals(division.getKnockoutGenerated()), currentUserId);
      }
 
          @Transactional(rollbackFor = Exception.class)
@@ -104,18 +105,19 @@ public class TournamentRankingService {
                                                           TournamentDivision division,
                                                           UpdateTournamentRankingConfigReq req) {
          accessGuard.requireNotArchived(tournament);
-         accessGuard.requireCreator(userId, tournament);
+         accessGuard.requireCreatorOrAdmin(userId, tournament);
          if (division.getTournamentType() == null
                  || (division.getTournamentType() != TYPE_GROUP
                  && division.getTournamentType() != TYPE_ROUND_ROBIN)) {
             throw new IllegalArgumentException("only group stage tournaments support ranking config");
         }
-        // 已有完赛小组赛 → 排名规则锁定（改规则会让已完赛判据失效）；仅 force=true 的人工纠错通道放行
-        boolean finishedRankingMatch = hasFinishedRankingMatch(tournament, division);
-        if (finishedRankingMatch && (req == null || !Boolean.TRUE.equals(req.getForce()))) {
-            throw new IllegalArgumentException("已有完赛小组赛，排名规则已锁定，不能修改");
+        // 淘汰赛已生成 → 小组名次已成为签表组成部分，排名规则锁定；仅 force=true 的人工纠错通道放行。
+        // 小组赛完赛本身不再锁定：赛程中途仍可调整排名口径（撤销"首场完赛即锁"的旧口径）。
+        boolean knockoutGenerated = Boolean.TRUE.equals(division.getKnockoutGenerated());
+        if (knockoutGenerated && (req == null || !Boolean.TRUE.equals(req.getForce()))) {
+            throw new IllegalArgumentException("淘汰赛已生成，排名规则已锁定，不能修改");
         }
-        if (finishedRankingMatch) {
+        if (knockoutGenerated) {
             log.warn("ranking config force update: tournamentId={}, divisionId={}, operatorUserId={}",
                     tournament.getId(), division.getId(), userId);
         }
@@ -130,8 +132,8 @@ public class TournamentRankingService {
         entity.setTournamentId(tournament.getId());
         entity.setDivisionId(division.getId());
         entity.setConfigJson(rankingConfig.toJson());
-        // locked_at 留痕：首次完赛锁定或人工 force 放行时写入，已有值不覆盖（列为 locked 判据的持久化痕迹）
-        if (finishedRankingMatch && (existing == null || existing.getLockedAt() == null)) {
+        // locked_at 留痕：首次在"淘汰赛已生成"锁定态下被 force 放行时写入，已有值不覆盖
+        if (knockoutGenerated && (existing == null || existing.getLockedAt() == null)) {
             entity.setLockedAt(LocalDateTime.now());
         }
         if (entity.getConfigVersion() == null) {
@@ -144,7 +146,7 @@ public class TournamentRankingService {
             tournamentRankingConfigMapper.updateById(entity);
         }
          clearQualificationOverrides(division.getId());
-         return toRankingConfigVO(tournament, division, entity, finishedRankingMatch, userId);
+         return toRankingConfigVO(tournament, division, entity, knockoutGenerated, userId);
      }
 
          @Transactional(rollbackFor = Exception.class)
@@ -158,7 +160,8 @@ public class TournamentRankingService {
              throw new IllegalArgumentException("only group plus knockout tournaments support manual qualification");
          }
          if (Boolean.TRUE.equals(division.getKnockoutGenerated())) {
-             throw new IllegalStateException("knockout bracket already generated");
+             // 已生成属调用方可预期的业务状态冲突，用 409 直达前端（IllegalStateException 会被兜底成 500）
+             throw new ConflictException("淘汰赛已生成，出线名单不再生效");
          }
  
          List<UpdateQualificationOverridesReq.Item> requested =
@@ -173,7 +176,8 @@ public class TournamentRankingService {
          RankingConfig rankingConfig = loadRankingConfig(division.getId());
          List<MatchRecord> rankingMatches = enrichTeamRankingMatchesIfNeeded(tournament, matches, rankingConfig);
          if (!allRankingMatchesFinished(rankingMatches, rankingConfig)) {
-             throw new IllegalStateException("group matches are not finished");
+             // 用户可预期的前置校验失败：中文消息 + IllegalArgumentException 走 400 直达前端
+             throw new IllegalArgumentException("小组赛尚未全部完赛，不能确认出线名单");
          }
  
          Map<Integer, List<Player>> playersByGroup = players.stream()
@@ -478,23 +482,10 @@ public class TournamentRankingService {
         return hasPointResolutionCriterion ? null : fallback;
     }
 
-     private boolean hasFinishedRankingMatch(Tournament tournament, TournamentDivision division) {
-         QueryWrapper<MatchRecord> query = new QueryWrapper<MatchRecord>()
-                 .eq("division_id", division.getId())
-                 .in("status", 2, 3);
-         if (Integer.valueOf(TYPE_GROUP).equals(division.getTournamentType())) {
-             query.eq("stage_type", STAGE_GROUP);
-         } else if (Integer.valueOf(TYPE_ROUND_ROBIN).equals(division.getTournamentType())) {
-             query.ne("stage_type", STAGE_TEAM_CHILD);
-         } else {
-             return false;
-         }
-         return matchRecordMapper.selectCount(query) > 0;
-     }
      private TournamentRankingConfigVO toRankingConfigVO(Tournament tournament,
                                                          TournamentDivision division,
                                                          TournamentRankingConfig entity,
-                                                         boolean finishedMatch,
+                                                         boolean knockoutGenerated,
                                                          String currentUserId) {
          RankingConfig rankingConfig = entity == null
                  ? RankingConfig.legacyDefault()
@@ -512,12 +503,16 @@ public class TournamentRankingService {
          vo.setMathType(rankingConfig.getMathType().name());
          vo.setTwoWayTieH2HFirst(rankingConfig.isTwoWayTieH2HFirst());
          vo.setWithdrawPolicy(rankingConfig.getWithdrawPolicy().name());
-         boolean locked = finishedMatch || (entity != null && entity.getLockedAt() != null);
-         vo.setLocked(locked);
+         // 锁定口径以"该组别淘汰赛是否已生成"为准（与 MatchSettlementService 的小组赛重开判据一致）
+         vo.setLocked(knockoutGenerated);
          vo.setLockedAt(entity == null || entity.getLockedAt() == null
                  ? null
                  : entity.getLockedAt().format(DATETIME_FORMATTER));
-         vo.setCreator(StrUtil.equals(currentUserId, tournament.getCreatorUserId()));
+         boolean creator = StrUtil.equals(currentUserId, tournament.getCreatorUserId());
+         vo.setCreator(creator);
+         // 双级口令模型：修改权 = 创建者或 ADMIN（SCORER 不可改），归档后一律不可改
+         vo.setCanUpdate(!Boolean.TRUE.equals(tournament.getArchived())
+                 && (creator || accessGuard.hasAdminGrant(currentUserId, tournament.getId())));
          return vo;
      }
 
