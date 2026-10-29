@@ -298,11 +298,12 @@ public class TournamentServiceImpl implements TournamentService {
     public void archiveTournament(String userId, String tournamentId) {
         Tournament tournament = tournamentMapper.selectByIdForUpdate(tournamentId);
         if (tournament == null) {
-            throw new IllegalArgumentException("tournament not found: " + tournamentId);
+            throw new IllegalArgumentException("赛事不存在");
         }
         requireCreator(userId, tournament);
+        // 未完赛属调用方可预期的前置条件，用 400 直达前端（IllegalStateException 会被兜底成 500「系统异常」）
         if (!Integer.valueOf(2).equals(tournament.getStatus())) {
-            throw new IllegalStateException("only finished tournaments can be archived");
+            throw new IllegalArgumentException("赛事尚未全部完赛，不能归档");
         }
         if (Boolean.TRUE.equals(tournament.getArchived())) {
             return;
@@ -318,7 +319,7 @@ public class TournamentServiceImpl implements TournamentService {
     public void unarchiveTournament(String userId, String tournamentId) {
         Tournament tournament = tournamentMapper.selectByIdForUpdate(tournamentId);
         if (tournament == null) {
-            throw new IllegalArgumentException("tournament not found: " + tournamentId);
+            throw new IllegalArgumentException("赛事不存在");
         }
         requireCreator(userId, tournament);
         if (!Boolean.TRUE.equals(tournament.getArchived())) {
@@ -1061,7 +1062,7 @@ public class TournamentServiceImpl implements TournamentService {
     private Tournament requireTournamentForUpdate(String tournamentId) {
         Tournament tournament = tournamentMapper.selectByIdForUpdate(tournamentId);
         if (tournament == null) {
-            throw new IllegalArgumentException("tournament not found: " + tournamentId);
+            throw new IllegalArgumentException("赛事不存在：" + tournamentId);
         }
         return tournament;
     }

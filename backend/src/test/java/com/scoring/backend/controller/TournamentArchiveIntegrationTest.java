@@ -154,10 +154,12 @@ class TournamentArchiveIntegrationTest {
 
     @Test
     void archive_shouldRejectRunningTournamentAndNonCreator() throws Exception {
+        // 未完赛归档是可预期的前置条件失败：400 + 中文文案（2026-10-29 混沌冒烟 P2，原为 500「系统异常」）
         mockMvc.perform(put("/api/v1/tournaments/{id}/archive", RUNNING_ID)
                         .header("Authorization", "Bearer creator-token"))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.code").value(500));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("赛事尚未全部完赛，不能归档"));
 
         when(authService.verifyToken(anyString())).thenReturn("other");
         mockMvc.perform(put("/api/v1/tournaments/{id}/archive", FINISHED_ID)
