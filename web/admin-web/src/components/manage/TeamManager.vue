@@ -42,7 +42,7 @@
 
         <label class="team-name-field">
           <span>{{ isTeamMatch ? '队名' : '选手姓名' }}</span>
-          <input v-model.trim="form.name" :placeholder="isTeamMatch ? '队伍名称' : '选手姓名'" />
+          <input v-model.trim="form.name" maxlength="64" :placeholder="isTeamMatch ? '队伍名称' : '选手姓名'" />
         </label>
 
         <template v-if="isTeamMatch">
@@ -55,7 +55,7 @@
               :class="{ 'member-row-pending-delete': member._delete }"
             >
               <template v-if="!member._delete">
-                <input v-model.trim="member.name" class="member-name-input" placeholder="队员姓名" />
+                <input v-model.trim="member.name" maxlength="64" class="member-name-input" placeholder="队员姓名" />
                 <input
                   v-if="volleyball"
                   v-model.number="member.jerseyNumber"
@@ -90,7 +90,7 @@
               <button class="ghost-action small" type="button" @click="addRow">添加队员</button>
             </h4>
             <div v-for="(row, index) in form.addRows" :key="index" class="member-row add-row">
-              <input v-model.trim="row.name" class="member-name-input" placeholder="队员姓名" />
+              <input v-model.trim="row.name" maxlength="64" class="member-name-input" placeholder="队员姓名" />
               <input
                 v-if="volleyball"
                 v-model.number="row.jerseyNumber"
