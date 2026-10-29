@@ -407,7 +407,7 @@ class MatchFinishIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("gameScores size does not match game wins"));
+                .andExpect(jsonPath("$.message").value("各局比分数量与胜局数不符"));
     }
 
     @Test
@@ -429,7 +429,7 @@ class MatchFinishIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(payload)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("gameScores winners do not match game wins"));
+                .andExpect(jsonPath("$.message").value("各局胜方与总胜局数不符"));
     }
 
     @Test
@@ -451,7 +451,7 @@ class MatchFinishIntegrationTest {
                                 )))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("match participants are incomplete"));
+                .andExpect(jsonPath("$.message").value("比赛双方参赛者尚未确定"));
     }
 
     @Test
@@ -474,7 +474,7 @@ class MatchFinishIntegrationTest {
                                 )))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("match already finished"));
+                .andExpect(jsonPath("$.message").value("比赛已结束，无需重复提交"));
 
         match.setStatus(3);
         matchRecordMapper.updateById(match);
@@ -491,7 +491,31 @@ class MatchFinishIntegrationTest {
                                 )))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("match already finished"));
+                .andExpect(jsonPath("$.message").value("比赛已结束，无需重复提交"));
+    }
+
+    @Test
+    void finishMatch_repeatFinishWithStaleLock_shouldRejectAsAlreadyFinished() throws Exception {
+        // F3 回归：已完赛比赛携带失效锁再次完赛，应报 400「比赛已结束」而非被锁校验拦成 403
+        prepareFinalMatch();
+        MatchRecord match = new MatchRecord();
+        match.setId(MATCH_ID);
+        match.setStatus(2);
+        matchRecordMapper.updateById(match);
+
+        mockMvc.perform(put("/api/v1/matches/{id}/finish", MATCH_ID)
+                        .header("Authorization", "Bearer token")
+                        .header("X-Match-Lock-Token", "stale-lock-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildFinishPayload(
+                                "left", 3, 0, List.of(
+                                        buildGameScore(1, 25, 18, "left"),
+                                        buildGameScore(2, 25, 20, "left"),
+                                        buildGameScore(3, 25, 15, "left")
+                                )))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("比赛已结束，无需重复提交"));
     }
 
     @Test

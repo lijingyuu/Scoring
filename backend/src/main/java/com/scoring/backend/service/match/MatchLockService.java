@@ -180,22 +180,22 @@ public class MatchLockService {
     /** 非锁定读（不做 FOR UPDATE）：只读探测与权限校验用，避免把读请求卷进行锁排队。 */
     private MatchRecord requireMatch(String matchId) {
         if (StrUtil.isBlank(matchId)) {
-            throw new IllegalArgumentException("matchId cannot be blank");
+            throw new IllegalArgumentException("比赛 ID 不能为空");
         }
         MatchRecord match = matchRecordMapper.selectById(matchId);
         if (match == null) {
-            throw new IllegalArgumentException("match record not found: " + matchId);
+            throw new IllegalArgumentException("比赛不存在：" + matchId);
         }
         return match;
     }
 
     private MatchRecord requireMatchForUpdate(String matchId) {
         if (StrUtil.isBlank(matchId)) {
-            throw new IllegalArgumentException("matchId cannot be blank");
+            throw new IllegalArgumentException("比赛 ID 不能为空");
         }
         MatchRecord match = matchRecordMapper.selectByIdForUpdate(matchId);
         if (match == null) {
-            throw new IllegalArgumentException("match record not found: " + matchId);
+            throw new IllegalArgumentException("比赛不存在：" + matchId);
         }
         return match;
     }

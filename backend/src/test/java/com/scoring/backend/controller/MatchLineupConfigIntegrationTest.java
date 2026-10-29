@@ -233,7 +233,7 @@ class MatchLineupConfigIntegrationTest {
                         ))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("left libero1 cannot be in starting six"));
+                .andExpect(jsonPath("$.message").value("left 方自由人不能出现在首发六人中"));
     }
 
     @Test
@@ -250,7 +250,7 @@ class MatchLineupConfigIntegrationTest {
                         .content(objectMapper.writeValueAsString(buildDefaultLineupPayload())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("match already finished"));
+                .andExpect(jsonPath("$.message").value("比赛已结束，无需重复提交"));
 
         match.setStatus(3);
         matchRecordMapper.updateById(match);
@@ -262,7 +262,7 @@ class MatchLineupConfigIntegrationTest {
                         .content(objectMapper.writeValueAsString(buildDefaultLineupPayload())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("match already finished"));
+                .andExpect(jsonPath("$.message").value("比赛已结束，无需重复提交"));
     }
 
     @Test
@@ -278,7 +278,7 @@ class MatchLineupConfigIntegrationTest {
                         .content(objectMapper.writeValueAsString(buildDefaultLineupPayload())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("match participants are incomplete"));
+                .andExpect(jsonPath("$.message").value("比赛双方参赛者尚未确定"));
     }
 
     @Test
@@ -339,7 +339,7 @@ class MatchLineupConfigIntegrationTest {
                         ))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("this game is already locked by later lineup config"));
+                .andExpect(jsonPath("$.message").value("该局阵容已被后续局的阵容配置锁定，不能修改"));
     }
 
     @Test

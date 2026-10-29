@@ -226,7 +226,7 @@ class MatchThemeConfigIntegrationTest {
                         ))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("only creator can modify this match"));
+                .andExpect(jsonPath("$.message").value("仅创建者或裁判可以修改该场比赛"));
     }
 
     @Test

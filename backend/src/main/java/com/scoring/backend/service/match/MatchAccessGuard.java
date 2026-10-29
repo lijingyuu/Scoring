@@ -31,7 +31,7 @@ public class MatchAccessGuard {
         if (isOperator(userId, tournament)) {
             return tournament;
         }
-        throw new IllegalArgumentException("only creator or referee can modify this match");
+        throw new IllegalArgumentException("仅创建者或裁判可以修改该场比赛");
     }
 
     public Tournament requireReportOperator(String userId, String tournamentId) {
@@ -45,7 +45,7 @@ public class MatchAccessGuard {
     public Tournament requireMatchReadable(String userId, MatchRecord match) {
         Tournament tournament = tournamentMapper.selectById(match.getTournamentId());
         if (tournament == null) {
-            throw new IllegalArgumentException("tournament not found: " + match.getTournamentId());
+            throw new IllegalArgumentException("赛事不存在：" + match.getTournamentId());
         }
         if (!Boolean.TRUE.equals(tournament.getArchived())) {
             return tournament;
@@ -77,7 +77,7 @@ public class MatchAccessGuard {
         if (finished) {
             throw new IllegalArgumentException("已完赛的比赛仅赛务管理员或创建者可重开");
         }
-        throw new IllegalArgumentException("only creator or referee can modify this match");
+        throw new IllegalArgumentException("仅创建者或裁判可以修改该场比赛");
     }
 
     /** 当前用户可否重开该场（用于 VO 下发 canRestartMatch，口径与 requireMatchRestartOperator 一致） */
@@ -110,7 +110,7 @@ public class MatchAccessGuard {
     private Tournament requireTournament(String tournamentId) {
         Tournament tournament = tournamentMapper.selectById(tournamentId);
         if (tournament == null) {
-            throw new IllegalArgumentException("tournament not found: " + tournamentId);
+            throw new IllegalArgumentException("赛事不存在：" + tournamentId);
         }
         if (Boolean.TRUE.equals(tournament.getArchived())) {
             // 与 TournamentAccessGuard.requireNotArchived 同口径：归档写操作返回 409

@@ -1122,7 +1122,7 @@ class TournamentControllerIntegrationTest {
                                 """.formatted(groupOne.get(0).getId())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("manual qualification must cover every unresolved group"));
+                .andExpect(jsonPath("$.message").value("人工出线名单必须覆盖所有存在并列的小组"));
     }
 
     @Test
