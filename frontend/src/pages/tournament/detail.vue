@@ -64,6 +64,8 @@
         <text v-else>已通过现场执裁认证（点击可升级赛务管理）</text>
       </view>
 
+      <button class="referee-btn manage-referees-btn" v-if="canManageRefereeList" @click="openRefereeManage">裁判管理</button>
+
       <button class="archive-action" v-if="canArchive" @click="archiveTournament">归档比赛</button>
     </view>
 
@@ -75,6 +77,73 @@
         <view class="referee-panel-btns">
           <button class="secondary-btn" @click="showRefereeAuth = false">取消</button>
           <button class="primary-btn" :loading="authLoading" @click="doRefereeAuth">验证</button>
+        </view>
+      </view>
+    </view>
+
+    <view class="referee-mask" v-if="showRefereeManage" @click="closeRefereeManage">
+      <view class="referee-panel manage-panel" @click.stop>
+        <text class="referee-panel-title">裁判管理</text>
+        <text class="referee-panel-desc">创建者可移除全部裁判并修改密码，赛务管理员仅可移除现场执裁裁判</text>
+        <scroll-view class="referee-manage-list" scroll-y>
+          <view class="referee-manage-state" v-if="refereeListLoading">
+            <text class="referee-manage-state-text">正在加载裁判名单...</text>
+          </view>
+          <view class="referee-manage-state" v-else-if="!referees.length">
+            <text class="referee-manage-state-text">暂无裁判</text>
+          </view>
+          <template v-else>
+            <view class="referee-row" v-for="item in referees" :key="item.userId">
+              <image class="referee-avatar" v-if="item.avatarUrl" :src="item.avatarUrl" mode="aspectFill" />
+              <view class="referee-avatar referee-avatar-fallback" v-else>
+                <text class="referee-avatar-text">{{ avatarFallback(item) }}</text>
+              </view>
+              <view class="referee-main">
+                <view class="referee-name-row">
+                  <text class="referee-name">{{ item.nickname || '未命名用户' }}</text>
+                  <text
+                    class="referee-role-tag"
+                    :class="item.grantRole === 'ADMIN' ? 'role-admin' : 'role-scorer'"
+                  >{{ refereeRoleText(item.grantRole) }}</text>
+                </view>
+                <text class="referee-granted-at">授权时间：{{ item.grantedAt || '-' }}</text>
+              </view>
+              <text
+                class="referee-remove-btn"
+                :class="{ 'is-disabled': removingUserId === item.userId }"
+                @click.stop="confirmRemoveReferee(item)"
+              >{{ removingUserId === item.userId ? '移除中' : '移除' }}</text>
+            </view>
+          </template>
+        </scroll-view>
+        <view class="referee-panel-btns">
+          <button class="secondary-btn" @click="closeRefereeManage">关闭</button>
+          <button class="primary-btn" v-if="isCreator" @click="openRefereePwdForm">修改密码</button>
+        </view>
+      </view>
+    </view>
+
+    <view class="referee-mask" v-if="showRefereePwdForm" @click="showRefereePwdForm = false">
+      <view class="referee-panel" @click.stop>
+        <text class="referee-panel-title">修改裁判密码</text>
+        <text class="referee-panel-desc">两级至少填写一项，仅限8位以上数字且两级不可相同；保存后立即吊销对应级别的全部授权与执裁锁</text>
+        <input
+          class="input referee-input referee-pwd-input"
+          v-model="newScorerPassword"
+          type="number"
+          maxlength="16"
+          placeholder="现场执裁密码（可留空）"
+        />
+        <input
+          class="input referee-input referee-pwd-input"
+          v-model="newAdminPassword"
+          type="number"
+          maxlength="16"
+          placeholder="赛务编排密码（可留空）"
+        />
+        <view class="referee-panel-btns">
+          <button class="secondary-btn" @click="showRefereePwdForm = false">取消</button>
+          <button class="primary-btn" :loading="pwdSubmitting" @click="submitRefereePassword">保存</button>
         </view>
       </view>
     </view>
@@ -151,6 +220,14 @@ const showRefereeAuth = ref(false)
 const showLoginPrompt = ref(false)
 const refereePassword = ref('')
 const authLoading = ref(false)
+const showRefereeManage = ref(false)
+const referees = ref([])
+const refereeListLoading = ref(false)
+const removingUserId = ref('')
+const showRefereePwdForm = ref(false)
+const newScorerPassword = ref('')
+const newAdminPassword = ref('')
+const pwdSubmitting = ref(false)
 const { begin: beginPageAction, run: runPageAction } = useActionLock(500)
 
 const isVolleyball = computed(() => Number(detail.value?.sportType || 0) === 1)
@@ -158,6 +235,10 @@ const isMultiDivision = computed(() => (detail.value?.divisions?.length || 0) > 
 const isTeamTournament = computed(() => Number(detail.value?.participantType || 0) === 1)
 const isRelayTournament = computed(() => Number(detail.value?.teamMatchTemplate || 0) === 2)
 const isArchived = computed(() => detail.value?.archived === true)
+const isCreator = computed(() => detail.value?.creator === true)
+const canManageRefereeList = computed(() => (
+  !isArchived.value && (isCreator.value || detail.value?.refereeRole === 'ADMIN')
+))
 const canArchive = computed(() => detail.value?.creator === true && Number(detail.value?.status || 0) === 2 && !isArchived.value)
 const sportText = computed(() => (isVolleyball.value ? '排球' : '羽毛球'))
 const shareTitle = computed(() => detail.value?.name ? `邀请你查看：${detail.value.name}` : 'Eunomia 赛事详情')
@@ -289,6 +370,141 @@ async function doRefereeAuth() {
   } finally {
     authLoading.value = false
   }
+}
+
+function refereeRoleText(grantRole) {
+  return grantRole === 'ADMIN' ? '赛务' : '执裁'
+}
+
+function avatarFallback(item) {
+  const name = String(item?.nickname || '裁判').trim()
+  return name ? name.charAt(0) : '裁'
+}
+
+async function loadReferees() {
+  if (!tournamentId.value) return
+  refereeListLoading.value = true
+  try {
+    const data = await request('/api/v1/tournaments/' + tournamentId.value + '/referees', { method: 'GET' })
+    referees.value = Array.isArray(data) ? data : []
+  } catch (_) {
+    referees.value = []
+  } finally {
+    refereeListLoading.value = false
+  }
+}
+
+async function openRefereeManage() {
+  if (!canManageRefereeList.value) return
+  showRefereeManage.value = true
+  await loadReferees()
+}
+
+function closeRefereeManage() {
+  showRefereeManage.value = false
+  showRefereePwdForm.value = false
+  referees.value = []
+}
+
+function confirmRemoveReferee(item) {
+  if (!item?.userId || removingUserId.value) return
+  const roleLabel = item.grantRole === 'ADMIN' ? '赛务管理员' : '现场执裁裁判'
+  uni.showModal({
+    title: '移除裁判',
+    content: `确认移除「${item.nickname || '该用户'}」的${roleLabel}权限吗？移除后其执裁锁将同时清除。`,
+    confirmText: '移除',
+    success: async (res) => {
+      if (!res.confirm) return
+      removingUserId.value = item.userId
+      try {
+        await request(
+          '/api/v1/tournaments/' + tournamentId.value + '/referees/' + encodeURIComponent(item.userId),
+          { method: 'DELETE' },
+        )
+        uni.showToast({ title: '已移除', icon: 'success' })
+        await loadReferees()
+        await fetchDetail()
+      } catch (_) {
+        // request 已 toast 后端返回的 message
+      } finally {
+        removingUserId.value = ''
+      }
+    },
+  })
+}
+
+function openRefereePwdForm() {
+  if (!isCreator.value) return
+  newScorerPassword.value = ''
+  newAdminPassword.value = ''
+  showRefereePwdForm.value = true
+}
+
+function submitRefereePassword() {
+  if (pwdSubmitting.value) return
+  const scorerPassword = newScorerPassword.value.trim()
+  const adminPassword = newAdminPassword.value.trim()
+  if (!scorerPassword && !adminPassword) {
+    uni.showToast({ title: '请至少填写一级密码', icon: 'none' })
+    return
+  }
+  if ((scorerPassword && !/^\d{8,}$/.test(scorerPassword))
+    || (adminPassword && !/^\d{8,}$/.test(adminPassword))) {
+    uni.showToast({ title: '密码必须不少于8位数字', icon: 'none' })
+    return
+  }
+  if (scorerPassword && adminPassword && scorerPassword === adminPassword) {
+    uni.showToast({ title: '两级密码不可相同', icon: 'none' })
+    return
+  }
+
+  const changedLevels = []
+  const affectedLevels = []
+  const unaffectedLevels = []
+  if (scorerPassword) {
+    changedLevels.push('现场执裁密码')
+    affectedLevels.push('现场执裁')
+  } else {
+    unaffectedLevels.push('现场执裁')
+  }
+  if (adminPassword) {
+    changedLevels.push('赛务编排密码')
+    affectedLevels.push('赛务编排')
+  } else {
+    unaffectedLevels.push('赛务编排')
+  }
+  let content = `将修改${changedLevels.join('与')}，保存后立即吊销${affectedLevels.join('与')}级别的全部已授权裁判，并清除其执裁锁。`
+  if (unaffectedLevels.length) {
+    content += `另一级（${unaffectedLevels.join('与')}）不受影响。`
+  }
+
+  uni.showModal({
+    title: '确认修改密码',
+    content,
+    confirmText: '确认修改',
+    success: async (res) => {
+      if (!res.confirm) return
+      const payload = {}
+      if (scorerPassword) payload.password = scorerPassword
+      if (adminPassword) payload.adminPassword = adminPassword
+      pwdSubmitting.value = true
+      try {
+        await request('/api/v1/tournaments/' + tournamentId.value + '/referee-password', {
+          method: 'POST',
+          data: payload,
+        })
+        uni.showToast({ title: '密码已更新', icon: 'success' })
+        showRefereePwdForm.value = false
+        newScorerPassword.value = ''
+        newAdminPassword.value = ''
+        await loadReferees()
+      } catch (_) {
+        // request 已 toast 后端返回的 message
+      } finally {
+        pwdSubmitting.value = false
+      }
+    },
+  })
 }
 
 async function archiveTournament() {
@@ -698,5 +914,131 @@ onShow(() => {
   flex: 1;
   height: 80rpx;
   line-height: 80rpx;
+}
+
+.manage-panel {
+  width: 640rpx;
+  max-width: calc(100vw - 48rpx);
+  box-sizing: border-box;
+}
+
+.referee-manage-list {
+  height: 480rpx;
+  margin-top: 22rpx;
+}
+
+.referee-manage-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.referee-manage-state-text {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 26rpx;
+}
+
+.referee-row {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid rgba(255, 255, 255, 0.08);
+}
+
+.referee-row:last-child {
+  border-bottom: none;
+}
+
+.referee-avatar {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.referee-avatar-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.referee-avatar-text {
+  color: #ffb347;
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.referee-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.referee-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  min-width: 0;
+}
+
+.referee-name {
+  max-width: 280rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #ffffff;
+  font-size: 28rpx;
+  font-weight: 700;
+}
+
+.referee-role-tag {
+  flex-shrink: 0;
+  padding: 2rpx 12rpx;
+  border-radius: 8rpx;
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.role-admin {
+  background: rgba(255, 140, 0, 0.18);
+  color: #ff9d2e;
+}
+
+.role-scorer {
+  background: rgba(76, 217, 100, 0.16);
+  color: #4cd964;
+}
+
+.referee-granted-at {
+  display: block;
+  margin-top: 6rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 22rpx;
+}
+
+.referee-remove-btn {
+  flex-shrink: 0;
+  padding: 8rpx 20rpx;
+  border-radius: 999rpx;
+  border: 1rpx solid rgba(255, 92, 92, 0.5);
+  color: #ff6b6b;
+  font-size: 22rpx;
+}
+
+.referee-remove-btn.is-disabled {
+  opacity: 0.5;
+}
+
+.referee-pwd-input {
+  letter-spacing: 2rpx;
+}
+
+.referee-pwd-input + .referee-pwd-input {
+  margin-top: 18rpx;
 }
 </style>

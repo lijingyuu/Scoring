@@ -28,14 +28,13 @@
              <text class="team-desc" v-else-if="team.seedRank">种子序号：{{ team.seedRank }}</text>
            </view>
            <view class="team-actions">
-             <template v-if="isTeam">
-               <text v-if="isCreator" class="team-action" @click.stop="openTeamEdit(team)">编辑</text>
-               <text class="team-arrow" @click.stop="openTeam(team)">查看</text>
-             </template>
-             <template v-else>
-               <text v-if="isCreator && !tournamentStarted" class="team-action" @click.stop="promptRenamePlayer(team)">改名</text>
-               <text v-else-if="isCreator && tournamentStarted" class="team-disabled-tag">已开赛</text>
-             </template>
+               <template v-if="isTeam">
+                 <text v-if="canEditTeams" class="team-action" @click.stop="openTeamEdit(team)">编辑</text>
+                 <text class="team-arrow" @click.stop="openTeam(team)">查看</text>
+               </template>
+               <template v-else>
+                 <text v-if="canEditTeams" class="team-action" @click.stop="promptRenamePlayer(team)">改名</text>
+               </template>
            </view>
          </view>
        </view>
@@ -104,9 +103,10 @@ const tournamentName = ref('')
 const teams = ref([])
  const sportType = ref(0)
  const participantType = ref(1)
- const tournamentStarted = ref(false)
  const isTeam = computed(() => participantType.value === 1 || sportType.value === 1)
- const isCreator = ref(false)
+ // 后端口径：/teams 接口的 canEdit 已含「未归档且（创建者或 ADMIN 授权）」，
+ // 编辑入口与 team-edit 页面校验消费同一字段（ADMIN 判定从 detail.refereeRole 收敛到后端授权口径）
+ const canEditTeams = ref(false)
 const loading = ref(true)
 const isError = ref(false)
 const errorText = ref('加载失败')
@@ -183,8 +183,7 @@ async function loadTeams() {
     teams.value = Array.isArray(data?.teams) ? data.teams : []
      sportType.value = data?.sportType ?? detail?.sportType ?? 0
      participantType.value = data?.participantType ?? detail?.participantType ?? 1
-     tournamentStarted.value = Boolean(data?.started)
-     isCreator.value = !!(data?.creator ?? detail?.creator)
+     canEditTeams.value = !!data?.canEdit
   } catch (error) {
     isError.value = true
     errorText.value = error?.message || '加载队伍失败'

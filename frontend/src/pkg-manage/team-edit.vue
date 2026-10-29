@@ -47,7 +47,7 @@
           />
         </view>
         <button class="primary-btn" :disabled="saving" @click="addMember">添加队员</button>
-        <text class="hint-text">仅支持添加队员，暂不支持删除队员。</text>
+        <text class="hint-text">支持添加/删除队员：删除需二次确认且不可恢复，已入比赛记录（阵容/团体子场）的队员不可删除。</text>
       </view>
 
       <view class="section-card">
@@ -88,13 +88,16 @@
                   <text v-if="member.captain" class="member-tag captain">队长</text>
                   <text v-if="member.libero" class="member-tag libero">自由人</text>
                 </view>
+                <text v-if="!member.captain" class="edit-entry" @click="setCaptain(member)">设为队长</text>
                 <text class="edit-entry" @click="startMemberEdit(member)">编辑</text>
+                <text class="edit-entry delete-entry" @click="confirmRemoveMember(member)">删除</text>
               </view>
             </template>
           </view>
         </view>
         <text v-else class="hint-text">暂无队员数据。</text>
-        <text class="hint-text">可点击“编辑”修改队员姓名{{ volleyball ? '/号码' : '' }}；暂不支持删除队员。</text>
+        <text class="hint-text">点击「编辑」修改队员姓名{{ volleyball ? '/号码' : '' }}；点击「设为队长」更换队长（原队长自动撤销）；点击「删除」移除队员，已入比赛记录的队员会被拒绝。</text>
+        <text class="hint-text">已封存战报按封存时的名单快照展示，此处修改不影响已封存战报。</text>
       </view>
     </view>
   </view>
@@ -106,7 +109,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { navigateBackOrHome } from '@/utils/back-navigation'
 import { request } from '@/utils/request'
 import { sortVolleyballMembers } from '@/utils/volleyball-team'
-import { buildUpdateTeamPayload, isVolleyballSport, validateMemberEdit, validateNewMember } from '@/utils/team-edit'
+import { buildUpdateTeamPayload, isVolleyballSport, validateMemberEdit, validateNewMember, validateTeamFinalState } from '@/utils/team-edit'
 
 // ???????????????????????? util?
 // ????????????mp-weixin ????????/????????
@@ -188,8 +191,9 @@ async function loadTeam() {
   isError.value = false
   try {
     const data = await request('/api/v1/tournaments/' + tournamentId.value + '/teams', { method: 'GET' })
-    if (!data?.creator) {
-      throw new Error('仅创建者可以编辑队伍')
+    // 后端口径：canEdit = 未归档且（创建者或 ADMIN 授权），与 teams.vue 编辑入口同一字段
+    if (!data?.canEdit) {
+      throw new Error('仅创建者或赛务管理员可以编辑队伍')
     }
     volleyball.value = isVolleyballSport(data?.sportType)
     const team = (Array.isArray(data?.teams) ? data.teams : []).find((item) => item.id === participantId.value)
@@ -238,6 +242,19 @@ function addMember() {
     toast(error)
     return
   }
+  // 与删除/换队长同口径：提交前对「现有名单 + 本次新增」做最终态镜像校验，
+  // 避免 0 队长存量队/号码冲突先打到后端才报裸错；校验失败不发起请求、不清空输入
+  const addedMember = {
+    name: String(newMember.name || '').trim(),
+    jerseyNumber: newMember.jerseyNumber,
+    libero: !!newMember.libero,
+    captain: !!newMember.captain,
+  }
+  const finalStateError = validateTeamFinalState([...members.value, addedMember], volleyball.value)
+  if (finalStateError) {
+    toast(finalStateError)
+    return
+  }
   submitUpdate(
     buildUpdateTeamPayload({ teamName: '', rename: false, member: newMember, volleyball: volleyball.value }),
     '队员已添加',
@@ -277,6 +294,58 @@ function saveMemberEdit() {
     '队员信息已保存',
   )
   editingMemberId.value = ''
+}
+
+/** 设为队长：新队长 true + 被替换的旧队长 false，一次请求内原子换队长 */
+function setCaptain(member) {
+  const currentCaptain = members.value.find((item) => item.captain)
+  if (currentCaptain?.id === member.id) return
+  const captainUpdates = [{ memberId: member.id, captain: true }]
+  if (currentCaptain?.id) {
+    captainUpdates.push({ memberId: currentCaptain.id, captain: false })
+  }
+  const simulated = members.value.map((item) => ({
+    ...item,
+    captain: item.id === member.id,
+  }))
+  const error = validateTeamFinalState(simulated, volleyball.value)
+  if (error) {
+    toast(error)
+    return
+  }
+  submitUpdate(
+    buildUpdateTeamPayload({ teamName: '', rename: false, member: null, captainUpdates, volleyball: volleyball.value }),
+    '队长已更新',
+  )
+}
+
+/** 删除队员：二次确认 → 镜像校验删除后的最终名单 → removeMemberIds 提交 */
+function confirmRemoveMember(member) {
+  uni.showModal({
+    title: '删除队员',
+    content: '确定删除队员「' + (member.name || '') + '」？删除后不可恢复；若该队员已出现在比赛记录（阵容/团体子场）中，删除会被拒绝。',
+    confirmText: '删除',
+    confirmColor: '#e5484d',
+    success: (res) => {
+      if (res?.confirm) {
+        removeMember(member)
+      }
+    },
+  })
+}
+
+function removeMember(member) {
+  if (!member?.id) return
+  const remaining = members.value.filter((item) => item.id !== member.id)
+  const error = validateTeamFinalState(remaining, volleyball.value)
+  if (error) {
+    toast(error)
+    return
+  }
+  submitUpdate(
+    buildUpdateTeamPayload({ teamName: '', rename: false, member: null, removeMemberIds: [member.id], volleyball: volleyball.value }),
+    '队员已删除',
+  )
 }
 
 onLoad((options) => {
@@ -479,6 +548,10 @@ onLoad((options) => {
   font-size: 24rpx;
   font-weight: 700;
   padding: 8rpx 4rpx;
+}
+
+.delete-entry {
+  color: #ff7875;
 }
 
 .member-edit {

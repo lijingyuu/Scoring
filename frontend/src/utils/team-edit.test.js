@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildUpdateTeamPayload, isVolleyballSport, validateMemberEdit, validateNewMember } from './team-edit'
+import { buildUpdateTeamPayload, isVolleyballSport, validateMemberEdit, validateNewMember, validateTeamFinalState } from './team-edit'
 
 describe('isVolleyballSport', () => {
   it('treats sportType 1 as volleyball', () => {
@@ -50,6 +50,78 @@ describe('validateMemberEdit', () => {
 
   it('badminton only requires a name', () => {
     expect(validateMemberEdit({ name: '李四' }, false)).toBe('')
+  })
+})
+
+describe('validateTeamFinalState', () => {
+  const base = [
+    { id: 'm1', name: '一号', jerseyNumber: 1, captain: true },
+    { id: 'm2', name: '二号', jerseyNumber: 2 },
+  ]
+
+  it('passes with exactly one captain', () => {
+    expect(validateTeamFinalState(base, true)).toBe('')
+    expect(validateTeamFinalState(base, false)).toBe('')
+  })
+
+  it('rejects an empty final roster (delete-to-last-person guard)', () => {
+    expect(validateTeamFinalState([], true)).toBe('队伍至少保留1名队员')
+    expect(validateTeamFinalState([], false)).toBe('队伍至少保留1名队员')
+    expect(validateTeamFinalState(null, false)).toBe('队伍至少保留1名队员')
+  })
+
+  it('deleting the only remaining member is intercepted by the empty-roster rule', () => {
+    const single = [{ id: 'm1', name: '一号', jerseyNumber: 1, captain: true }]
+    expect(validateTeamFinalState(single, true)).toBe('')
+    // 删掉最后一人（removeMember 过滤后的最终名单为空）→ 优先于队长校验报出
+    expect(validateTeamFinalState(single.filter((m) => m.id !== 'm1'), true)).toBe('队伍至少保留1名队员')
+  })
+
+  it('deleting the captain while others remain still reports the captain rule first', () => {
+    const remaining = base.filter((m) => !m.captain)
+    expect(remaining.length).toBeGreaterThan(0)
+    expect(validateTeamFinalState(remaining, true)).toContain('全队必须有且仅有1名队长')
+    expect(validateTeamFinalState(remaining, false)).toContain('全队必须有且仅有1名队长')
+  })
+
+  it('rejects zero captains (e.g. captain removed without replacement)', () => {
+    const remaining = base.filter((m) => !m.captain)
+    expect(validateTeamFinalState(remaining, true)).toContain('全队必须有且仅有1名队长')
+  })
+
+  it('rejects two captains', () => {
+    expect(validateTeamFinalState([
+      { id: 'm1', name: '一号', jerseyNumber: 1, captain: true },
+      { id: 'm2', name: '二号', jerseyNumber: 2, captain: true },
+    ], true)).toBe('全队只能有1名队长')
+  })
+
+  it('volleyball: rejects duplicate jersey numbers in final state', () => {
+    expect(validateTeamFinalState([
+      { id: 'm1', name: '一号', jerseyNumber: 2, captain: true },
+      { id: 'm2', name: '二号', jerseyNumber: 2 },
+    ], true)).toBe('球衣号码 2 在队内重复')
+  })
+
+  it('volleyball: rejects invalid jersey numbers', () => {
+    expect(validateTeamFinalState([
+      { id: 'm1', name: '一号', jerseyNumber: 1, captain: true },
+      { id: 'm2', name: '二号', jerseyNumber: 0 },
+    ], true)).toBe('队员球衣号码必须为正整数')
+  })
+
+  it('badminton ignores jersey numbers', () => {
+    expect(validateTeamFinalState([
+      { id: 'm1', name: '队长甲', captain: true },
+      { id: 'm2', name: '队员乙' },
+    ], false)).toBe('')
+  })
+
+  it('final state reflects removals: released jersey becomes reusable', () => {
+    expect(validateTeamFinalState([
+      { id: 'm1', name: '一号', jerseyNumber: 1, captain: true },
+      { id: 'm3', name: '新队员', jerseyNumber: 2 },
+    ], true)).toBe('')
   })
 })
 
@@ -124,5 +196,58 @@ describe('buildUpdateTeamPayload', () => {
       memberUpdate: { memberId: 'm1', name: '  ' },
       volleyball: true,
     })).toEqual({})
+  })
+
+  it('carries captainUpdates as updateMembers entries', () => {
+    expect(buildUpdateTeamPayload({
+      teamName: '',
+      rename: false,
+      member: null,
+      captainUpdates: [
+        { memberId: 'm2', captain: true },
+        { memberId: 'm1', captain: false },
+      ],
+      volleyball: true,
+    })).toEqual({
+      updateMembers: [
+        { memberId: 'm2', captain: true },
+        { memberId: 'm1', captain: false },
+      ],
+    })
+  })
+
+  it('carries removeMemberIds', () => {
+    expect(buildUpdateTeamPayload({
+      teamName: '',
+      rename: false,
+      member: null,
+      removeMemberIds: [' m3 '],
+      volleyball: false,
+    })).toEqual({ removeMemberIds: ['m3'] })
+    expect(buildUpdateTeamPayload({
+      teamName: '',
+      rename: false,
+      member: null,
+      removeMemberIds: ['', null],
+      volleyball: false,
+    })).toEqual({})
+  })
+
+  it('combines memberUpdate and captainUpdates into one updateMembers list', () => {
+    expect(buildUpdateTeamPayload({
+      teamName: '',
+      rename: false,
+      member: null,
+      memberUpdate: { memberId: 'm4', name: '新名', jerseyNumber: '7' },
+      captainUpdates: [{ memberId: 'm2', captain: true }],
+      removeMemberIds: ['m1'],
+      volleyball: true,
+    })).toEqual({
+      updateMembers: [
+        { memberId: 'm4', name: '新名', jerseyNumber: 7 },
+        { memberId: 'm2', captain: true },
+      ],
+      removeMemberIds: ['m1'],
+    })
   })
 })
