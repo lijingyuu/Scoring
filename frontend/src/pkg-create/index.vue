@@ -505,6 +505,7 @@ import {
   STANDARD_RANKING_MODE,
   TEAM_RANKING_MODE,
   defaultBaseTemplateForRankingMode,
+  getRankingTemplateOptions,
   rankingStorageKey,
   summarizePriorities,
  } from '@/utils/ranking-options'
@@ -750,48 +751,13 @@ const rankingTitle = computed(() => {
   return form.tournamentType === 1 ? '小组赛排名规则' : '排名规则'
 })
 const rankingCustomSummary = computed(() => summarizePriorities(form.rankingPriorities))
-const badmintonRankingOptions = computed(() => {
-  const commonOption = isIndividual.value
-    ? {
-        value: 'BADMINTON_COMMON_1',
-        name: '胜场数/净胜局/得失分比',
-        desc: '先按胜场数排名，若胜场数相同，依次对比净胜局、得失分比。',
-      }
-    : isRelayTemplate.value
-      ? {
-          value: 'BADMINTON_RELAY_COMMON_1',
-          name: '胜场数/两队直胜/小分得失比',
-          desc: '先按胜场数排名，若两队胜场相同先看直接交手，再看小分得失比。',
-        }
-      : {
-          value: 'BADMINTON_TEAM_COMMON_1',
-          name: '常用模板一',
-          desc: '胜场；两队直胜，多队看场内大分、场内局、局内小分。',
-        }
-  if (isRelayTemplate.value) {
-    return [
-      commonOption,
-      {
-        value: 'CUSTOM',
-        name: '自定义',
-        desc: rankingCustomSummary.value,
-      },
-    ]
-  }
-  return [
-    {
-      value: 'BWF_BADMINTON',
-      name: 'BWF标准规则',
-      desc: '胜场优先；两人同分先看直胜，再看净胜局、净胜分。',
-    },
-    commonOption,
-    {
-      value: 'CUSTOM',
-      name: '自定义',
-      desc: rankingCustomSummary.value,
-    },
-  ]
-})
+const badmintonRankingOptions = computed(() => getRankingTemplateOptions(
+  isRelayTemplate.value
+    ? RELAY_RANKING_MODE
+    : (isIndividual.value ? STANDARD_RANKING_MODE : TEAM_RANKING_MODE),
+  0,
+  rankingCustomSummary.value,
+))
 const visibleDraftMembers = computed(() => teamDraft.members)
 const groupCount = computed(() => Math.max(1, Math.floor(form.knockoutSlots / form.qualifiersPerGroup)))
 const playerCount = computed(() => parsePlayerEntries(form.players, form.entryType === 'doubles' ? 2 : 1).entries.length)

@@ -274,6 +274,7 @@ import {
   RANKING_CUSTOM_RESULT_PREFIX,
   STANDARD_RANKING_MODE,
   defaultBaseTemplateForRankingMode,
+  getRankingTemplateOptions,
   rankingStorageKey,
   summarizePriorities,
  } from '@/utils/ranking-options'
@@ -380,23 +381,11 @@ const estimatedLeagueMatches = computed(() => {
 })
 
 const teamDraft = reactive(createEmptyDraft())
-const volleyballRankingOptions = computed(() => [
-  {
-    value: 'FIVB_VOLLEYBALL',
-    name: 'FIVB标准规则',
-    desc: '胜场、比赛积分、胜负局比、得失分比，再看直接交手。',
-  },
-  {
-    value: 'VOLLEYBALL_COMMON_1',
-    name: '胜场数/胜局数/得失分比',
-    desc: '先按胜场数排名，若胜场数相同，依次对比胜局数、得失分比',
-  },
-  {
-    value: 'CUSTOM',
-    name: '自定义',
-    desc: rankingCustomSummary.value,
-  },
-])
+const volleyballRankingOptions = computed(() => getRankingTemplateOptions(
+  STANDARD_RANKING_MODE,
+  1,
+  rankingCustomSummary.value,
+))
 
 function createEmptyDraft() {
   return {

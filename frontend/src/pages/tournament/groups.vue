@@ -42,9 +42,17 @@
       <scroll-view class="group-scroll" scroll-y v-if="activeTab === 'group' && hasGroupContent">
         <view class="ranking-config-panel">
           <view class="ranking-config-head">
-            <text class="ranking-config-title">排名规则：{{ rankingTemplateLabel }}</text>
+            <view class="ranking-config-title-block">
+              <text class="ranking-config-title">排名规则：{{ rankingTemplateLabel }}</text>
+              <text class="ranking-config-subtitle">{{ rankingTemplateDescription }}</text>
+            </view>
+            <text class="ranking-config-lock" v-if="rankingConfigLocked && !isArchived">淘汰赛已生成，规则已锁定</text>
+            <text
+              class="ranking-config-edit"
+              v-else-if="canUpdateRankingConfig"
+              @click="openRankingTemplatePicker"
+            >{{ rankingConfigSaving ? '保存中…' : '修改' }}</text>
           </view>
-          <text class="ranking-config-subtitle">{{ rankingTemplateDescription }}</text>
         </view>
 
         <view class="group-section" v-for="group in groups" :key="getGroupNo(group)">
@@ -346,7 +354,9 @@ import {
   TEAM_RANKING_MODE,
   defaultBaseTemplateForRankingMode,
   getCriterionLabel,
+  getRankingTemplateOptions,
   rankingStorageKey,
+  summarizePriorities,
  } from '@/utils/ranking-options'
 import { buildKnockoutBracketLayout, getKnockoutParticipantName, toRpxStyle } from './knockout-bracket-layout'
 import { buildIndividualRecordUrl, buildTeamRecordUrl } from './tournament-navigation'
@@ -463,9 +473,12 @@ const isScorerReferee = computed(() => (
 ))
 const canOperateKnockoutOrUpgrade = computed(() => canManageKnockout.value || isScorerReferee.value)
 const isArchived = computed(() => info.value?.archived === true)
+const rankingConfigLocked = computed(() => rankingConfig.value?.locked === true)
+// 修改权与后端 VO.canUpdate 同口径：创建者或 ADMIN、未归档；锁定（淘汰赛已生成）后前端一并收口
 const canUpdateRankingConfig = computed(() => (
-  rankingConfig.value?.creator === true
+  rankingConfig.value?.canUpdate === true
   && !isArchived.value
+  && !rankingConfigLocked.value
 ))
 const standingColumns = computed(() => getStandingColumns(rankingConfig.value))
 const standingGridStyle = computed(() => ({
@@ -484,8 +497,20 @@ const rankingTemplateLabel = computed(() => {
   ) {
     return '常用模板一'
   }
-  return '自定义'
+  // CUSTOM（保存过自定义优先级）或未知模板：标题附简短摘要，完整链路见下方副标题
+  const priorities = Array.isArray(rankingConfig.value?.priorities)
+    ? rankingConfig.value.priorities
+    : []
+  const systemFallback = rankingConfig.value?.systemFallbackCriterion
+  const labels = priorities
+    .filter((criterion) => criterion !== systemFallback)
+    .map(getCriterionLabel)
+    .filter(Boolean)
+  if (!labels.length) return '自定义'
+  return `自定义·按${labels.slice(0, 3).join('→')}${labels.length > 3 ? '…' : ''}`
 })
+
+const rankingCustomSummary = computed(() => summarizePriorities(rankingConfig.value?.priorities))
 
 const rankingTemplateDescription = computed(() => {
   const priorities = Array.isArray(rankingConfig.value?.priorities)
@@ -1236,6 +1261,44 @@ async function fetchData(tid) {
   }
 }
 
+function openRankingTemplatePicker() {
+  if (!canUpdateRankingConfig.value || rankingConfigSaving.value) return
+  const options = getRankingTemplateOptions(
+    rankingModeForCurrentTournament(),
+    Number(info.value?.sportType || 0),
+    rankingCustomSummary.value,
+  )
+  // 最多 3 项（低于 itemList 6 项上限），名称均为短文案，showActionSheet 即可承载
+  uni.showActionSheet({
+    itemList: options.map((option) => option.name),
+    success: (res) => {
+      const option = options[res.tapIndex]
+      if (!option) return
+      if (option.value === 'CUSTOM') {
+        openCustomRanking()
+        return
+      }
+      selectRankingTemplate(option.value)
+    },
+  })
+}
+
+/** 修改排名规则的统一确认文案：重算 + 清空人工出线裁定后果，与 admin-web RankingConfigCard 口径一致 */
+const RANKING_CHANGE_CONFIRM = '保存后小组积分榜将按新规则重算；若该组别已人工确认过出线名单，保存后将一并清空，需重新确认。'
+
+function confirmRankingRuleChange() {
+  return new Promise((resolve) => {
+    uni.showModal({
+      title: '修改排名规则',
+      content: RANKING_CHANGE_CONFIRM,
+      confirmText: '确认修改',
+      cancelText: '暂不修改',
+      success: (res) => resolve(!!res?.confirm),
+      fail: () => resolve(false),
+    })
+  })
+}
+
 async function selectRankingTemplate(template) {
   if (template === 'CUSTOM') {
     openCustomRanking()
@@ -1243,6 +1306,7 @@ async function selectRankingTemplate(template) {
   }
   if (!template || rankingConfig.value?.template === template) return
   if (!canUpdateRankingConfig.value || rankingConfigSaving.value) return
+  if (!(await confirmRankingRuleChange())) return
   await runPageAction(async () => {
     rankingConfigSaving.value = true
     try {
@@ -1292,6 +1356,7 @@ async function consumeCustomRankingResult() {
   if (!result || !Array.isArray(result.priorities) || !result.priorities.length) return false
   uni.removeStorageSync(key)
   if (!canUpdateRankingConfig.value || rankingConfigSaving.value) return true
+  if (!(await confirmRankingRuleChange())) return true
   await runPageAction(async () => {
     rankingConfigSaving.value = true
     try {
@@ -1833,6 +1898,16 @@ onShow(async () => {
   background: rgba(255, 255, 255, 0.1);
   color: rgba(255, 255, 255, 0.66);
   font-size: 20rpx;
+}
+
+.ranking-config-edit {
+  flex-shrink: 0;
+  padding: 7rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 140, 0, 0.16);
+  color: #ff8c00;
+  font-size: 20rpx;
+  font-weight: 700;
 }
 
 .group-section {
