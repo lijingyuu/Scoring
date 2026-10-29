@@ -20,6 +20,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -72,6 +74,7 @@ class TournamentRefereeServiceTest {
     @Test
     void authenticateReferee_adminPassword_shouldGrantAdminRole() {
         stubConfig(BCrypt.hashpw(PASSWORD, BCrypt.gensalt()), BCrypt.hashpw(ADMIN_PASSWORD, BCrypt.gensalt()));
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
 
         var vo = service.authenticateReferee(REFEREE_ID, TOURNAMENT_ID, authReq(ADMIN_PASSWORD));
         assertTrue(vo.getGranted());
@@ -81,6 +84,7 @@ class TournamentRefereeServiceTest {
     @Test
     void authenticateReferee_scorerGrantWithAdminPassword_shouldPromoteInPlace() {
         stubConfig(BCrypt.hashpw(PASSWORD, BCrypt.gensalt()), BCrypt.hashpw(ADMIN_PASSWORD, BCrypt.gensalt()));
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
         stubGrant(TournamentRefereeGrant.GRANT_ROLE_SCORER);
 
         var vo = service.authenticateReferee(REFEREE_ID, TOURNAMENT_ID, authReq(ADMIN_PASSWORD));
@@ -94,6 +98,7 @@ class TournamentRefereeServiceTest {
     @Test
     void authenticateReferee_adminGrantWithScorerPassword_shouldNotDemote() {
         stubConfig(BCrypt.hashpw(PASSWORD, BCrypt.gensalt()), BCrypt.hashpw(ADMIN_PASSWORD, BCrypt.gensalt()));
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
         stubGrant(TournamentRefereeGrant.GRANT_ROLE_ADMIN);
 
         var vo = service.authenticateReferee(REFEREE_ID, TOURNAMENT_ID, authReq(PASSWORD));
@@ -278,6 +283,7 @@ class TournamentRefereeServiceTest {
     @Test
     void authenticateReferee_concurrentDuplicateKey_shouldPromoteToAdminIfRequested() {
         stubConfig(BCrypt.hashpw(PASSWORD, BCrypt.gensalt()), BCrypt.hashpw(ADMIN_PASSWORD, BCrypt.gensalt()));
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
 
         TournamentRefereeGrant concurrentScorer = new TournamentRefereeGrant();
         concurrentScorer.setId("grant-1");
@@ -321,6 +327,163 @@ class TournamentRefereeServiceTest {
 
         verify(tournamentRefereeGrantMapper).delete(any());
         verify(matchRecordMapper).update(any(), any());
+    }
+
+    @Test
+    void authenticateReferee_scorerRole_shouldNotExposeRefereeList() {
+        stubConfig(BCrypt.hashpw(PASSWORD, BCrypt.gensalt()), BCrypt.hashpw(ADMIN_PASSWORD, BCrypt.gensalt()));
+        stubGrant();
+
+        var vo = service.authenticateReferee(REFEREE_ID, TOURNAMENT_ID, authReq(PASSWORD));
+
+        assertEquals(TournamentRefereeGrant.GRANT_ROLE_SCORER, vo.getGrantRole());
+        assertTrue(vo.getReferees().isEmpty());
+    }
+
+    @Test
+    void authenticateReferee_adminRole_shouldExposeScorerOnlyList() {
+        stubConfig(BCrypt.hashpw(PASSWORD, BCrypt.gensalt()), BCrypt.hashpw(ADMIN_PASSWORD, BCrypt.gensalt()));
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+        when(tournamentRefereeGrantMapper.selectOne(any())).thenReturn(null);
+        when(tournamentRefereeGrantMapper.insert(any(TournamentRefereeGrant.class))).thenReturn(1);
+
+        TournamentRefereeGrant scorerGrant = new TournamentRefereeGrant();
+        scorerGrant.setTournamentId(TOURNAMENT_ID);
+        scorerGrant.setUserId(REFEREE_ID);
+        scorerGrant.setGrantRole(TournamentRefereeGrant.GRANT_ROLE_SCORER);
+        when(tournamentRefereeGrantMapper.selectList(any())).thenReturn(List.of(scorerGrant));
+        com.scoring.backend.domain.entity.User scorer = new com.scoring.backend.domain.entity.User();
+        scorer.setId(REFEREE_ID);
+        scorer.setNickname("现场裁判");
+        when(userMapper.selectList(any())).thenReturn(List.of(scorer));
+
+        var vo = service.authenticateReferee(REFEREE_ID, TOURNAMENT_ID, authReq(ADMIN_PASSWORD));
+
+        assertEquals(TournamentRefereeGrant.GRANT_ROLE_ADMIN, vo.getGrantRole());
+        assertEquals(1, vo.getReferees().size());
+        assertEquals(REFEREE_ID, vo.getReferees().get(0).getUserId());
+        assertEquals(TournamentRefereeGrant.GRANT_ROLE_SCORER, vo.getReferees().get(0).getGrantRole());
+    }
+
+    @Test
+    void listReferees_asCreator_shouldReturnAllGrants() {
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+        TournamentRefereeGrant adminGrant = grant("user-admin", TournamentRefereeGrant.GRANT_ROLE_ADMIN);
+        TournamentRefereeGrant scorerGrant = grant(REFEREE_ID, TournamentRefereeGrant.GRANT_ROLE_SCORER);
+        when(tournamentRefereeGrantMapper.selectList(any())).thenReturn(List.of(adminGrant, scorerGrant));
+        when(userMapper.selectList(any())).thenReturn(List.of());
+
+        var referees = service.listReferees(CREATOR_ID, TOURNAMENT_ID);
+
+        assertEquals(2, referees.size());
+    }
+
+    /** 创建者本人用口令认证后落的授权行，不应出现在裁判名单中 */
+    @Test
+    void listReferees_creatorGrantRow_shouldBeFiltered() {
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+        TournamentRefereeGrant creatorGrant = grant(CREATOR_ID, TournamentRefereeGrant.GRANT_ROLE_SCORER);
+        TournamentRefereeGrant scorerGrant = grant(REFEREE_ID, TournamentRefereeGrant.GRANT_ROLE_SCORER);
+        when(tournamentRefereeGrantMapper.selectList(any())).thenReturn(List.of(creatorGrant, scorerGrant));
+        when(userMapper.selectList(any())).thenReturn(List.of());
+
+        var referees = service.listReferees(CREATOR_ID, TOURNAMENT_ID);
+
+        assertEquals(1, referees.size());
+        assertEquals(REFEREE_ID, referees.get(0).getUserId());
+    }
+
+    @Test
+    void listReferees_asAdmin_shouldReturnScorerOnly() {
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+        when(accessGuard.hasAdminGrant("user-admin", TOURNAMENT_ID)).thenReturn(true);
+        TournamentRefereeGrant scorerGrant = grant(REFEREE_ID, TournamentRefereeGrant.GRANT_ROLE_SCORER);
+        when(tournamentRefereeGrantMapper.selectList(any())).thenReturn(List.of(scorerGrant));
+        when(userMapper.selectList(any())).thenReturn(List.of());
+
+        var referees = service.listReferees("user-admin", TOURNAMENT_ID);
+
+        assertEquals(1, referees.size());
+        assertEquals(REFEREE_ID, referees.get(0).getUserId());
+    }
+
+    @Test
+    void listReferees_withoutGrant_shouldReject() {
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.listReferees("user-x", TOURNAMENT_ID));
+        assertEquals("仅创建者或赛务管理员可查看", error.getMessage());
+    }
+
+    @Test
+    void removeReferee_asCreator_shouldRemoveAdminGrant() {
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+
+        service.removeReferee(CREATOR_ID, TOURNAMENT_ID, "user-admin");
+
+        verify(tournamentRefereeGrantMapper).delete(any());
+        verify(matchRecordMapper).update(any(), any());
+    }
+
+    @Test
+    void removeReferee_asAdmin_shouldRemoveScorerAndClearLocks() {
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+        when(accessGuard.hasAdminGrant("user-admin", TOURNAMENT_ID)).thenReturn(true);
+        when(accessGuard.findRefereeRole(REFEREE_ID, TOURNAMENT_ID))
+                .thenReturn(TournamentRefereeGrant.GRANT_ROLE_SCORER);
+
+        service.removeReferee("user-admin", TOURNAMENT_ID, REFEREE_ID);
+
+        verify(tournamentRefereeGrantMapper).delete(any());
+        verify(matchRecordMapper).update(any(), any());
+    }
+
+    @Test
+    void removeReferee_asAdmin_targetIsAdmin_shouldReject() {
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+        when(accessGuard.hasAdminGrant("user-admin", TOURNAMENT_ID)).thenReturn(true);
+        when(accessGuard.findRefereeRole("user-admin-2", TOURNAMENT_ID))
+                .thenReturn(TournamentRefereeGrant.GRANT_ROLE_ADMIN);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.removeReferee("user-admin", TOURNAMENT_ID, "user-admin-2"));
+        assertEquals("赛务管理员仅可移除现场执裁裁判", error.getMessage());
+    }
+
+    @Test
+    void removeReferee_asAdmin_targetIsCreator_shouldReject() {
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+        when(accessGuard.hasAdminGrant("user-admin", TOURNAMENT_ID)).thenReturn(true);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.removeReferee("user-admin", TOURNAMENT_ID, CREATOR_ID));
+        assertEquals("不能移除赛事创建者", error.getMessage());
+    }
+
+    @Test
+    void removeReferee_withoutGrant_shouldReject() {
+        when(accessGuard.requireTournament(TOURNAMENT_ID)).thenReturn(tournament());
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> service.removeReferee(REFEREE_ID, TOURNAMENT_ID, "user-x"));
+        assertEquals("仅创建者或赛务管理员可移除裁判", error.getMessage());
+        verify(tournamentRefereeGrantMapper, never()).delete(any());
+    }
+
+    private Tournament tournament() {
+        Tournament tournament = new Tournament();
+        tournament.setId(TOURNAMENT_ID);
+        tournament.setCreatorUserId(CREATOR_ID);
+        return tournament;
+    }
+
+    private TournamentRefereeGrant grant(String userId, String grantRole) {
+        TournamentRefereeGrant grant = new TournamentRefereeGrant();
+        grant.setTournamentId(TOURNAMENT_ID);
+        grant.setUserId(userId);
+        grant.setGrantRole(grantRole);
+        return grant;
     }
 
     private void stubConfig(String storedHash, String adminHash) {

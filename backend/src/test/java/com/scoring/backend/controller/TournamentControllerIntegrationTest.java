@@ -352,6 +352,78 @@ class TournamentControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.teams[0].memberCount").value(0))
                 .andExpect(jsonPath("$.data.teams[0].seedRank").value(1));
     }
+
+    /**
+     * canEdit 口径：未归档且（创建者或 ADMIN 授权）。
+     * 小程序 team-edit 页面级校验与 teams.vue 编辑入口统一消费该字段，
+     * 修复 ADMIN 授权用户被「仅创建者」页面拦截无法进编辑页的断链。
+     */
+    @Test
+    void getTeams_canEditFollowsCreatorAdminAndArchivedRules() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890", null, "9876543210");
+
+        // 创建者：canEdit=true
+        mockMvc.perform(get("/api/v1/tournaments/{id}/teams", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.creator").value(true))
+                .andExpect(jsonPath("$.data.canEdit").value(true));
+
+        // ADMIN（赛务编排密码授权）：creator=false 但 canEdit=true
+        userMapper.insert(buildUser("user-2", "openid-admin", true));
+        when(authService.verifyToken("admin-token")).thenReturn("user-2");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                        .header("Authorization", "Bearer admin-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"9876543210\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.grantRole").value("ADMIN"));
+
+        mockMvc.perform(get("/api/v1/tournaments/{id}/teams", tournamentId)
+                        .header("Authorization", "Bearer admin-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.creator").value(false))
+                .andExpect(jsonPath("$.data.canEdit").value(true));
+
+        // SCORER（现场执裁）：canEdit=false
+        userMapper.insert(buildUser("user-3", "openid-scorer", true));
+        when(authService.verifyToken("scorer-token")).thenReturn("user-3");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                        .header("Authorization", "Bearer scorer-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"1234567890\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.grantRole").value("SCORER"));
+
+        mockMvc.perform(get("/api/v1/tournaments/{id}/teams", tournamentId)
+                        .header("Authorization", "Bearer scorer-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.canEdit").value(false));
+
+        // 陌生人（登录但无任何授权）：canEdit=false
+        userMapper.insert(buildUser("user-4", "openid-stranger", true));
+        when(authService.verifyToken("stranger-token")).thenReturn("user-4");
+        mockMvc.perform(get("/api/v1/tournaments/{id}/teams", tournamentId)
+                        .header("Authorization", "Bearer stranger-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.canEdit").value(false));
+
+        // 匿名（无登录态）：canEdit=false
+        mockMvc.perform(get("/api/v1/tournaments/{id}/teams", tournamentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.canEdit").value(false));
+
+        // 归档赛事：连创建者也只读，canEdit=false
+        Tournament tournament = tournamentMapper.selectById(tournamentId);
+        tournament.setArchived(true);
+        tournamentMapper.updateById(tournament);
+
+        mockMvc.perform(get("/api/v1/tournaments/{id}/teams", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.canEdit").value(false));
+    }
+
     @Test
     void createTournament_shouldRejectIncompleteProfile() throws Exception {
         userMapper.insert(buildUser("user-2", "openid-user-2", false));
@@ -651,16 +723,42 @@ class TournamentControllerIntegrationTest {
     }
 
     @Test
-    void rankingConfig_afterGroupMatchFinished_shouldRejectUnlessForced() throws Exception {
+    void rankingConfig_afterGroupMatchFinishedBeforeKnockout_shouldStillAllowUpdate() throws Exception {
         String tournamentId = createBadmintonGroupTournament(4, 2, 1);
         List<Player> players = loadGroupPlayers(tournamentId, 1);
         finishOneGroupMatch(tournamentId, 1, players.get(0).getId(), players.get(1).getId(), players.get(0).getId());
+
+        // 新口径：小组赛已完赛但淘汰赛未生成 → 仍可修改
+        mockMvc.perform(get("/api/v1/tournaments/{id}/ranking-config", tournamentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.locked").value(false));
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/ranking-config", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"priorities":["NET_POINTS"]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.locked").value(false))
+                .andExpect(jsonPath("$.data.priorities[0]").value("NET_POINTS"));
+    }
+
+    @Test
+    void rankingConfig_afterKnockoutGenerated_shouldRejectUnlessForced() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(4, 2, 1);
+        finishAllGroupMatchesWithLeftPlayerWinning(tournamentId);
+        mockMvc.perform(post("/api/v1/tournaments/{id}/generate-knockout", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
 
         mockMvc.perform(get("/api/v1/tournaments/{id}/ranking-config", tournamentId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.locked").value(true));
 
-        // 有完赛小组赛后默认拒绝改排名规则
+        // 淘汰赛已生成后默认拒绝改排名规则
         mockMvc.perform(put("/api/v1/tournaments/{id}/ranking-config", tournamentId)
                         .header("Authorization", "Bearer test-token")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -669,7 +767,7 @@ class TournamentControllerIntegrationTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("已有完赛小组赛，排名规则已锁定，不能修改"));
+                .andExpect(jsonPath("$.message").value("淘汰赛已生成，排名规则已锁定，不能修改"));
 
         // force=true 是人工纠错通道：放行并写入 locked_at 留痕
         mockMvc.perform(put("/api/v1/tournaments/{id}/ranking-config", tournamentId)
@@ -683,6 +781,64 @@ class TournamentControllerIntegrationTest {
                 .andExpect(jsonPath("$.data.locked").value(true))
                 .andExpect(jsonPath("$.data.lockedAt").isNotEmpty())
                 .andExpect(jsonPath("$.data.priorities[0]").value("NET_POINTS"));
+    }
+
+    @Test
+    void rankingConfig_asAdminBeforeKnockoutGenerated_shouldAllowUpdate() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890", null, "9876543210");
+        userMapper.insert(buildUser("user-2", "openid-admin", true));
+        when(authService.verifyToken(anyString())).thenReturn("user-2");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"9876543210\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.grantRole").value("ADMIN"));
+
+        mockMvc.perform(get("/api/v1/tournaments/{id}/ranking-config", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.creator").value(false))
+                .andExpect(jsonPath("$.data.canUpdate").value(true));
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/ranking-config", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"priorities":["NET_POINTS"]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.priorities[0]").value("NET_POINTS"))
+                .andExpect(jsonPath("$.data.canUpdate").value(true));
+    }
+
+    @Test
+    void rankingConfig_asScorer_shouldReject() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890", null, "9876543210");
+        userMapper.insert(buildUser("user-2", "openid-scorer", true));
+        when(authService.verifyToken(anyString())).thenReturn("user-2");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"1234567890\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.grantRole").value("SCORER"));
+
+        mockMvc.perform(get("/api/v1/tournaments/{id}/ranking-config", tournamentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.canUpdate").value(false));
+
+        // SCORER 仅现场执裁，无排名规则修改权
+        mockMvc.perform(put("/api/v1/tournaments/{id}/ranking-config", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"priorities":["NET_POINTS"]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("仅创建者或赛务管理员可操作"));
     }
 
     @Test
@@ -777,7 +933,7 @@ class TournamentControllerIntegrationTest {
                         .header("Authorization", "Bearer test-token"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("group ranking has unresolved tie"));
+                .andExpect(jsonPath("$.message").value("小组排名存在未决的同分，请先人工确认出线名单"));
     }
 
     @Test
@@ -1613,6 +1769,39 @@ class TournamentControllerIntegrationTest {
                 .andExpect(jsonPath("$.data[0].userId").value("user-2"));
     }
 
+    /**
+     * 创建者用口令认证后也会落一条自己的授权行，但创建者不应出现在裁判名单中。
+     */
+    @Test
+    void listReferees_creatorAuthenticatedByPassword_shouldBeFilteredFromList() throws Exception {
+        String tournamentId = createTournamentWithPassword("1234567890");
+
+        // 创建者(user-1)先用现场执裁口令认证，为自己落一条授权行
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"1234567890\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.granted").value(true));
+
+        // 裁判(user-2)认证
+        userMapper.insert(buildUser("user-2", "openid-referee", true));
+        when(authService.verifyToken(anyString())).thenReturn("user-2");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                .header("Authorization", "Bearer test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\": \"1234567890\"}"));
+
+        // 创建者查看名单：不含创建者本人（user-1），仅剩 user-2
+        when(authService.verifyToken(anyString())).thenReturn("user-1");
+        mockMvc.perform(get("/api/v1/tournaments/{id}/referees", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].userId").value("user-2"));
+    }
+
     @Test
     void listReferees_asNonCreatorNonReferee_shouldReject() throws Exception {
         String tournamentId = createTournamentWithPassword("1234567890");
@@ -1624,12 +1813,11 @@ class TournamentControllerIntegrationTest {
                         .header("Authorization", "Bearer test-token"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("仅创建者或赛务管理员可操作"));
+                .andExpect(jsonPath("$.message").value("仅创建者或赛务管理员可查看"));
     }
 
     /**
-     * 双级口令模型：裁判名单含角色信息，普通执裁裁判（SCORER）不可查看，
-     * 仅创建者与赛务管理员（ADMIN）可见。
+     * 双级口令模型：裁判名单分级可见，普通执裁裁判（SCORER）不可查看。
      */
     @Test
     void listReferees_asScorerReferee_shouldReject() throws Exception {
@@ -1648,14 +1836,15 @@ class TournamentControllerIntegrationTest {
                         .header("Authorization", "Bearer test-token"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("仅创建者或赛务管理员可操作"));
+                .andExpect(jsonPath("$.message").value("仅创建者或赛务管理员可查看"));
     }
 
     /**
-     * 双级口令模型：SCORER 在原地补输赛务编排密码后晋升为 ADMIN，即可查看裁判名单。
+     * 双级口令模型：SCORER 在原地补输赛务编排密码后晋升为 ADMIN，可查看名单；
+     * 但名单按角色分级，ADMIN 仅能看到现场执裁（SCORER）名单，故此处为空。
      */
     @Test
-    void listReferees_afterScorerPromotedToAdmin_shouldSucceed() throws Exception {
+    void listReferees_afterScorerPromotedToAdmin_shouldReturnScorerOnlyList() throws Exception {
         // 通过创建接口落库两级密码（refereePassword + adminRefereePassword）
         String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890", null, "9876543210");
 
@@ -1678,8 +1867,7 @@ class TournamentControllerIntegrationTest {
                         .header("Authorization", "Bearer test-token"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].grantRole").value("ADMIN"));
+                .andExpect(jsonPath("$.data.length()").value(0));
     }
 
     @Test
@@ -1733,7 +1921,7 @@ class TournamentControllerIntegrationTest {
                         .header("Authorization", "Bearer test-token"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("只有创建者可以移除裁判"));
+                .andExpect(jsonPath("$.message").value("仅创建者或赛务管理员可移除裁判"));
     }
 
     @Test
@@ -1892,6 +2080,126 @@ class TournamentControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.canOperateMatches").value(false))
                 .andExpect(jsonPath("$.data.refereeGranted").value(false));
+    }
+
+    @Test
+    void refereeAuth_scorerAndAdmin_shouldExposeDifferentScopes() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890", null, "9876543210");
+        userMapper.insert(buildUser("user-2", "openid-referee-2", true));
+        userMapper.insert(buildUser("user-3", "openid-referee-3", true));
+
+        // SCORER 认证：响应不带名单
+        when(authService.verifyToken(anyString())).thenReturn("user-2");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"1234567890\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.grantRole").value("SCORER"))
+                .andExpect(jsonPath("$.data.referees.length()").value(0));
+
+        // ADMIN 认证：响应仅带 SCORER 名单（不含 ADMIN 自身）
+        when(authService.verifyToken(anyString())).thenReturn("user-3");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"password\": \"9876543210\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.grantRole").value("ADMIN"))
+                .andExpect(jsonPath("$.data.referees.length()").value(1))
+                .andExpect(jsonPath("$.data.referees[0].userId").value("user-2"))
+                .andExpect(jsonPath("$.data.referees[0].grantRole").value("SCORER"));
+    }
+
+    @Test
+    void listReferees_asAdmin_shouldSeeScorerOnly() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890", null, "9876543210");
+        userMapper.insert(buildUser("user-2", "openid-referee-2", true));
+        userMapper.insert(buildUser("user-3", "openid-referee-3", true));
+
+        when(authService.verifyToken(anyString())).thenReturn("user-2");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                .header("Authorization", "Bearer test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\": \"1234567890\"}"));
+
+        when(authService.verifyToken(anyString())).thenReturn("user-3");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                .header("Authorization", "Bearer test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\": \"9876543210\"}"));
+
+        // ADMIN 仅见 SCORER
+        mockMvc.perform(get("/api/v1/tournaments/{id}/referees", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].userId").value("user-2"));
+
+        // 创建者见全量（SCORER + ADMIN）
+        when(authService.verifyToken(anyString())).thenReturn("user-1");
+        mockMvc.perform(get("/api/v1/tournaments/{id}/referees", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2));
+    }
+
+    @Test
+    void removeReferee_asAdmin_shouldRemoveScorerAndRevokeAccess() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890", null, "9876543210");
+        userMapper.insert(buildUser("user-2", "openid-referee-2", true));
+        userMapper.insert(buildUser("user-3", "openid-referee-3", true));
+
+        when(authService.verifyToken(anyString())).thenReturn("user-2");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                .header("Authorization", "Bearer test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\": \"1234567890\"}"));
+
+        when(authService.verifyToken(anyString())).thenReturn("user-3");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                .header("Authorization", "Bearer test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\": \"9876543210\"}"));
+
+        mockMvc.perform(delete("/api/v1/tournaments/{id}/referees/user-2", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        // 被移除者失去执裁能力
+        when(authService.verifyToken(anyString())).thenReturn("user-2");
+        mockMvc.perform(get("/api/v1/tournaments/{id}/bracket", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.canOperateMatches").value(false))
+                .andExpect(jsonPath("$.data.refereeGranted").value(false));
+    }
+
+    @Test
+    void removeReferee_asAdmin_attemptAnotherAdmin_shouldReject() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890", null, "9876543210");
+        userMapper.insert(buildUser("user-3", "openid-referee-3", true));
+        userMapper.insert(buildUser("user-4", "openid-referee-4", true));
+
+        when(authService.verifyToken(anyString())).thenReturn("user-3");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                .header("Authorization", "Bearer test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\": \"9876543210\"}"));
+
+        when(authService.verifyToken(anyString())).thenReturn("user-4");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                .header("Authorization", "Bearer test-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\": \"9876543210\"}"));
+
+        when(authService.verifyToken(anyString())).thenReturn("user-3");
+        mockMvc.perform(delete("/api/v1/tournaments/{id}/referees/user-4", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400))
+                .andExpect(jsonPath("$.message").value("赛务管理员仅可移除现场执裁裁判"));
     }
 
     // ======================== 裁判测试辅助方法 ========================
