@@ -32,11 +32,11 @@ public class TournamentAccessGuard {
 
     public Tournament requireTournament(String tournamentId) {
         if (StrUtil.isBlank(tournamentId)) {
-            throw new IllegalArgumentException("tournamentId cannot be blank");
+            throw new IllegalArgumentException("赛事 ID 不能为空");
         }
         Tournament tournament = tournamentMapper.selectById(tournamentId);
         if (tournament == null) {
-            throw new IllegalArgumentException("tournament not found: " + tournamentId);
+            throw new IllegalArgumentException("赛事不存在：" + tournamentId);
         }
         return tournament;
     }
@@ -64,7 +64,7 @@ public class TournamentAccessGuard {
 
     public void requireCreator(String userId, Tournament tournament) {
         if (!StrUtil.equals(userId, tournament.getCreatorUserId())) {
-            throw new IllegalArgumentException("only creator can operate this tournament");
+            throw new IllegalArgumentException("仅创建者可操作该赛事");
         }
     }
 

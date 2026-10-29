@@ -107,10 +107,10 @@ public class MatchSettlementService {
 
     private void finishMatchInternal(String userId, String matchId, FinishMatchReq req, String lockToken, boolean requireLock) {
         if (StrUtil.isBlank(matchId)) {
-            throw new IllegalArgumentException("matchId cannot be blank");
+            throw new IllegalArgumentException("比赛 ID 不能为空");
         }
         if (req == null || StrUtil.isBlank(req.getWinnerSide())) {
-            throw new IllegalArgumentException("winnerSide cannot be blank");
+            throw new IllegalArgumentException("获胜方不能为空");
         }
 
         // 锁序统一为 父场→子场（与 restartMatch / settleTeamMatch / saveLineup / startChildMatch 一致）：
@@ -123,10 +123,12 @@ public class MatchSettlementService {
         MatchRecord current = requireMatchForUpdate(matchId);
 
         Tournament tournament = matchAccessGuard.requireMatchOperator(userId, current.getTournamentId());
+        // 完赛状态校验先于执裁锁校验：已完赛比赛再次完赛应报「比赛已结束」的 400，
+        // 而不是被失效锁拦截成 403「执裁会话已失效」误导用户重新抢锁。
+        ensureMatchPlayableForResult(current);
         if (requireLock) {
             matchLockService.requireActiveMatchLock(current, userId, lockToken);
         }
-        ensureMatchPlayableForResult(current);
         clearQualificationOverridesIfRankingMatch(current);
 
         String winnerId;
@@ -135,7 +137,7 @@ public class MatchSettlementService {
         } else if ("right".equals(req.getWinnerSide())) {
             winnerId = current.getRightPlayerId();
         } else {
-            throw new IllegalArgumentException("winnerSide must be left or right");
+            throw new IllegalArgumentException("获胜方参数不合法，只能为 left 或 right");
         }
         if (StrUtil.isBlank(winnerId)) {
             throw new IllegalStateException("winner participant is missing");
@@ -374,7 +376,7 @@ public class MatchSettlementService {
         }
         TeamMatchScore score = countTeamMatchScore(parent.getId());
         if (score.totalItems == 0) {
-            throw new IllegalArgumentException("team match lineup not found");
+            throw new IllegalArgumentException("未找到团体赛阵容数据");
         }
 
         boolean allFinished = score.finishedCount >= score.totalItems;
@@ -391,7 +393,7 @@ public class MatchSettlementService {
                 && (score.leftWins >= winThreshold || score.rightWins >= winThreshold);
         if (directSettlement) {
             if (!allFinished && !earlyKnockout) {
-                throw new IllegalArgumentException("team match requires all items finished, unless knockout stage has one side with " + winThreshold + " wins");
+                throw new IllegalArgumentException("团体赛需全部子项完赛后才能结算，除非淘汰赛阶段一方已获得 " + winThreshold + " 胜");
             }
         } else if (!allFinished) {
             return;
@@ -728,14 +730,14 @@ public class MatchSettlementService {
         int leftWins = req.getLeftGameWins() == null ? 0 : req.getLeftGameWins();
         int rightWins = req.getRightGameWins() == null ? 0 : req.getRightGameWins();
         if (leftWins < 0 || rightWins < 0) {
-            throw new IllegalArgumentException("game wins cannot be negative");
+            throw new IllegalArgumentException("胜局数不能为负数");
         }
 
         int gamesToWin = rule == null || rule.getGamesToWin() == null
                 ? Math.max(leftWins, rightWins)
                 : rule.getGamesToWin();
         if (gamesToWin <= 0) {
-            throw new IllegalArgumentException("gamesToWin is invalid");
+            throw new IllegalArgumentException("制胜局数参数不合法");
         }
         // V32 打满三局：开关开启时终场条件改为打满 bestOf 局按胜局定胜负，胜方局数 ∈ [gamesToWin, bestOf]
         boolean forceFullGames = rule != null && Boolean.TRUE.equals(rule.getForceFullGames());
@@ -744,21 +746,21 @@ public class MatchSettlementService {
         if ("left".equals(req.getWinnerSide())) {
             if (forceFullGames) {
                 if (leftWins <= rightWins || leftWins < gamesToWin || leftWins > bestOf) {
-                    throw new IllegalArgumentException("left winner does not match game wins");
+                    throw new IllegalArgumentException("left 方获胜与胜局数不符");
                 }
             } else if (leftWins <= rightWins || leftWins != gamesToWin) {
-                throw new IllegalArgumentException("left winner does not match game wins");
+                throw new IllegalArgumentException("left 方获胜与胜局数不符");
             }
         } else if ("right".equals(req.getWinnerSide())) {
             if (forceFullGames) {
                 if (rightWins <= leftWins || rightWins < gamesToWin || rightWins > bestOf) {
-                    throw new IllegalArgumentException("right winner does not match game wins");
+                    throw new IllegalArgumentException("right 方获胜与胜局数不符");
                 }
             } else if (rightWins <= leftWins || rightWins != gamesToWin) {
-                throw new IllegalArgumentException("right winner does not match game wins");
+                throw new IllegalArgumentException("right 方获胜与胜局数不符");
             }
         } else {
-            throw new IllegalArgumentException("winnerSide must be left or right");
+            throw new IllegalArgumentException("获胜方参数不合法，只能为 left 或 right");
         }
 
         // 弃权（退赛）契约：记分端把胜方局数补满 gamesToWin，gameScores 只保留实际已打完的局，
@@ -767,36 +769,36 @@ public class MatchSettlementService {
         // 打满三局且非退赛：总局数必须填满 bestOf（BO3 即 3 局：2:1 / 3:0），
         // 与下方 gameScores 严格一致校验叠加后等价于 gameScores.size() == bestOf
         if (forceFullGames && !retired && leftWins + rightWins != bestOf) {
-            throw new IllegalArgumentException("game wins do not fill bestOf (force full games)");
+            throw new IllegalArgumentException("打满局数模式下胜局数未填满总局数（bestOf）");
         }
         if (req.getGameScores() == null || req.getGameScores().isEmpty()) {
             if (!retired) {
-                throw new IllegalArgumentException("gameScores cannot be empty");
+                throw new IllegalArgumentException("各局比分不能为空");
             }
             return;
         }
 
         if (retired ? req.getGameScores().size() > leftWins + rightWins
                 : req.getGameScores().size() != leftWins + rightWins) {
-            throw new IllegalArgumentException("gameScores size does not match game wins");
+            throw new IllegalArgumentException("各局比分数量与胜局数不符");
         }
 
         int countedLeftWins = 0;
         int countedRightWins = 0;
         for (FinishMatchReq.GameScore score : req.getGameScores()) {
             if (score == null || score.getLeftScore() == null || score.getRightScore() == null) {
-                throw new IllegalArgumentException("game score cannot be empty");
+                throw new IllegalArgumentException("单局比分不能为空");
             }
             if (score.getLeftScore() < 0 || score.getRightScore() < 0) {
-                throw new IllegalArgumentException("game score cannot be negative");
+                throw new IllegalArgumentException("单局比分不能为负数");
             }
             if (score.getLeftScore().equals(score.getRightScore())) {
-                throw new IllegalArgumentException("single game cannot end in a draw");
+                throw new IllegalArgumentException("单局比分不能为平局");
             }
 
             String expectedWinner = score.getLeftScore() > score.getRightScore() ? "left" : "right";
             if (!expectedWinner.equals(score.getWinnerSide())) {
-                throw new IllegalArgumentException("game winner does not match score");
+                throw new IllegalArgumentException("单局胜方与比分不符");
             }
             if ("left".equals(expectedWinner)) {
                 countedLeftWins++;
@@ -807,7 +809,7 @@ public class MatchSettlementService {
 
         if (retired ? countedLeftWins > leftWins || countedRightWins > rightWins
                 : countedLeftWins != leftWins || countedRightWins != rightWins) {
-            throw new IllegalArgumentException("gameScores winners do not match game wins");
+            throw new IllegalArgumentException("各局胜方与总胜局数不符");
         }
     }
 
@@ -871,23 +873,23 @@ public class MatchSettlementService {
 
     public void ensureMatchPlayableForResult(MatchRecord match) {
         if (Integer.valueOf(2).equals(match.getStatus()) || Integer.valueOf(3).equals(match.getStatus())) {
-            throw new IllegalArgumentException("match already finished");
+            throw new IllegalArgumentException("比赛已结束，无需重复提交");
         }
         ensureMatchParticipantsReady(match);
     }
 
     public void ensureMatchParticipantsReady(MatchRecord match) {
         if (StrUtil.isBlank(match.getLeftPlayerId()) || StrUtil.isBlank(match.getRightPlayerId())) {
-            throw new IllegalArgumentException("match participants are incomplete");
+            throw new IllegalArgumentException("比赛双方参赛者尚未确定");
         }
     }
     private MatchRecord requireMatchForUpdate(String matchId) {
         if (StrUtil.isBlank(matchId)) {
-            throw new IllegalArgumentException("matchId cannot be blank");
+            throw new IllegalArgumentException("比赛 ID 不能为空");
         }
         MatchRecord match = matchRecordMapper.selectByIdForUpdate(matchId);
         if (match == null) {
-            throw new IllegalArgumentException("match record not found: " + matchId);
+            throw new IllegalArgumentException("比赛不存在：" + matchId);
         }
         return match;
     }

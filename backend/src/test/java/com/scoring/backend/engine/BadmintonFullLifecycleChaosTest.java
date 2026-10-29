@@ -566,8 +566,9 @@ public class BadmintonFullLifecycleChaosTest {
                     check(false, "TEAM_MATCH", "DirectSettlement", "PREMATURE_SETTLE_ACCEPTED",
                             "仅 1 项完赛时手动提前结算未被真实服务拒绝");
                 } catch (IllegalArgumentException expected) {
+                    // 拒绝理由探针：跟随 2026-10-29 消息中文化，匹配新中文文案的稳定片段
                     check(expected.getMessage() != null
-                                    && expected.getMessage().contains("requires all items finished"),
+                                    && expected.getMessage().contains("需全部子项完赛后才能结算"),
                             "TEAM_MATCH", "DirectSettlement", "REJECT_REASON_MISMATCH",
                             "手动提前结算拒绝理由与真实语义不符: " + expected.getMessage());
                 }

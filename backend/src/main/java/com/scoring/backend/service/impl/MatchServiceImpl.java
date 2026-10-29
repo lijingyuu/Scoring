@@ -312,7 +312,7 @@ public class MatchServiceImpl implements MatchService {
         }
         ensureMatchPlayableForResult(match);
         if (req == null || CollUtil.isEmpty(req.getEvents())) {
-            throw new IllegalArgumentException("events cannot be empty");
+            throw new IllegalArgumentException("比赛事件不能为空");
         }
 
         List<SaveMatchEventsReq.EventItem> normalizedEvents = req.getEvents().stream()
@@ -322,7 +322,7 @@ public class MatchServiceImpl implements MatchService {
         Set<Integer> uniqueSeqs = new HashSet<>();
         for (SaveMatchEventsReq.EventItem item : normalizedEvents) {
             if (!uniqueSeqs.add(item.getEventSeq())) {
-                throw new IllegalArgumentException("eventSeq cannot repeat in one request");
+                throw new IllegalArgumentException("同一请求中事件序号不能重复");
             }
             validateMatchEventItem(item);
         }
@@ -510,22 +510,22 @@ public class MatchServiceImpl implements MatchService {
 
     private MatchRecord requireMatch(String matchId) {
         if (StrUtil.isBlank(matchId)) {
-            throw new IllegalArgumentException("matchId cannot be blank");
+            throw new IllegalArgumentException("比赛 ID 不能为空");
         }
         MatchRecord match = matchRecordMapper.selectById(matchId);
         if (match == null) {
-            throw new IllegalArgumentException("match record not found: " + matchId);
+            throw new IllegalArgumentException("比赛不存在：" + matchId);
         }
         return match;
     }
 
     private MatchRecord requireMatchForUpdate(String matchId) {
         if (StrUtil.isBlank(matchId)) {
-            throw new IllegalArgumentException("matchId cannot be blank");
+            throw new IllegalArgumentException("比赛 ID 不能为空");
         }
         MatchRecord match = matchRecordMapper.selectByIdForUpdate(matchId);
         if (match == null) {
-            throw new IllegalArgumentException("match record not found: " + matchId);
+            throw new IllegalArgumentException("比赛不存在：" + matchId);
         }
         return match;
     }
@@ -544,14 +544,14 @@ public class MatchServiceImpl implements MatchService {
 
     private int validateAndNormalizeSaveLineupReq(MatchRecord match, SaveMatchLineupConfigReq req) {
         if (req == null) {
-            throw new IllegalArgumentException("lineup config cannot be null");
+            throw new IllegalArgumentException("阵容配置不能为空");
         }
 
         int gameNo = validateGameNo(req.getGameNo());
         ensureLineupConfigEditable(match, gameNo);
 
         if (req.getLeft() == null || req.getRight() == null) {
-            throw new IllegalArgumentException("both team lineups are required");
+            throw new IllegalArgumentException("团体赛必须同时提供双方阵容");
         }
 
         String leftParticipantId = StrUtil.trimToEmpty(match.getLeftPlayerId());
@@ -594,27 +594,27 @@ public class MatchServiceImpl implements MatchService {
     private int validateGameNo(Integer gameNo) {
         int normalized = gameNo == null ? 0 : gameNo;
         if (normalized <= 0) {
-            throw new IllegalArgumentException("gameNo must be greater than 0");
+            throw new IllegalArgumentException("局数必须大于 0");
         }
         return normalized;
     }
 
     private void ensureLineupConfigEditable(MatchRecord match, int gameNo) {
         if (Integer.valueOf(2).equals(match.getStatus()) || Integer.valueOf(3).equals(match.getStatus())) {
-            throw new IllegalArgumentException("match already finished");
+            throw new IllegalArgumentException("比赛已结束，无需重复提交");
         }
         if (StrUtil.isBlank(match.getLeftPlayerId()) || StrUtil.isBlank(match.getRightPlayerId())) {
-            throw new IllegalArgumentException("match participants are incomplete");
+            throw new IllegalArgumentException("比赛双方参赛者尚未确定");
         }
 
         int completedGameCount = countCompletedGames(match.getGameScores());
         if (gameNo <= completedGameCount) {
-            throw new IllegalArgumentException("this game is already completed and locked");
+            throw new IllegalArgumentException("该局比赛已结束并锁定，不能修改阵容");
         }
 
         int latestSavedGameNo = findLatestSavedGameNo(match.getId());
         if (latestSavedGameNo > gameNo) {
-            throw new IllegalArgumentException("this game is already locked by later lineup config");
+            throw new IllegalArgumentException("该局阵容已被后续局的阵容配置锁定，不能修改");
         }
     }
 
@@ -691,7 +691,7 @@ public class MatchServiceImpl implements MatchService {
         Set<String> onCourt = new HashSet<>(court);
         for (String memberId : court) {
             if (!scope.memberIds.contains(memberId)) {
-                throw new IllegalArgumentException(sideLabel + " court has member outside team");
+                throw new IllegalArgumentException(sideLabel + " 方场上存在不属于该队的队员");
             }
         }
 
@@ -702,10 +702,10 @@ public class MatchServiceImpl implements MatchService {
         List<Integer> pairIndexes = detailAssembler.normalizeMiddlePairIndexes(config.getMiddlePairIndexes());
         if (hasLiberoBinding) {
             if (pairIndexes.size() != 2 || !isOppositePair(pairIndexes)) {
-                throw new IllegalArgumentException(sideLabel + " middle pair must be a valid opposite pair");
+                throw new IllegalArgumentException(sideLabel + " 方对位搭档必须为一组有效的对位组合");
             }
         } else if (!pairIndexes.isEmpty() && !isOppositePair(pairIndexes)) {
-            throw new IllegalArgumentException(sideLabel + " middle pair must be a valid opposite pair");
+            throw new IllegalArgumentException(sideLabel + " 方对位搭档必须为一组有效的对位组合");
         }
 
         validateLiberoMember(sideLabel, "libero1", libero1Id, scope, onCourt);
@@ -714,7 +714,7 @@ public class MatchServiceImpl implements MatchService {
 
     private List<String> normalizeCourt(List<String> rawCourt) {
         if (rawCourt == null || rawCourt.size() != 6) {
-            throw new IllegalArgumentException("each team court must have exactly 6 members");
+            throw new IllegalArgumentException("每队场上必须恰好 6 名队员");
         }
 
         List<String> court = new ArrayList<>(6);
@@ -722,10 +722,10 @@ public class MatchServiceImpl implements MatchService {
         for (String memberId : rawCourt) {
             String normalized = StrUtil.trimToEmpty(memberId);
             if (StrUtil.isBlank(normalized)) {
-                throw new IllegalArgumentException("court member cannot be blank");
+                throw new IllegalArgumentException("场上队员不能为空");
             }
             if (!uniqueIds.add(normalized)) {
-                throw new IllegalArgumentException("court members cannot repeat");
+                throw new IllegalArgumentException("场上队员不能重复");
             }
             court.add(normalized);
         }
@@ -748,17 +748,17 @@ public class MatchServiceImpl implements MatchService {
             return;
         }
         if (!scope.memberIds.contains(memberId)) {
-            throw new IllegalArgumentException(sideLabel + " " + liberoLabel + " must belong to this team");
+            throw new IllegalArgumentException(sideLabel + " 方自由人必须属于本队");
         }
         if (onCourt.contains(memberId)) {
-            throw new IllegalArgumentException(sideLabel + " " + liberoLabel + " cannot be in starting six");
+            throw new IllegalArgumentException(sideLabel + " 方自由人不能出现在首发六人中");
         }
     }
 
     private String normalizeServeSide(String serveSide) {
         String normalized = StrUtil.trimToEmpty(serveSide);
         if (!"left".equals(normalized) && !"right".equals(normalized)) {
-            throw new IllegalArgumentException("serveSide must be left or right");
+            throw new IllegalArgumentException("发球方参数不合法，只能为 left 或 right");
         }
         return normalized;
     }
@@ -769,19 +769,19 @@ public class MatchServiceImpl implements MatchService {
 
     private void validateMatchEventItem(SaveMatchEventsReq.EventItem item) {
         if (item == null) {
-            throw new IllegalArgumentException("event item cannot be null");
+            throw new IllegalArgumentException("事件条目不能为空");
         }
         if (item.getLeftScore() == null || item.getLeftScore() < 0) {
-            throw new IllegalArgumentException("leftScore cannot be negative");
+            throw new IllegalArgumentException("left 方比分不能为负数");
         }
         if (item.getRightScore() == null || item.getRightScore() < 0) {
-            throw new IllegalArgumentException("rightScore cannot be negative");
+            throw new IllegalArgumentException("right 方比分不能为负数");
         }
         validateGameNo(item.getGameNo());
         normalizeServeSide(item.getServeSide());
         String eventType = StrUtil.trimToEmpty(item.getEventType());
         if (!Set.of("roster_snapshot", "lineup_snapshot", "score_snapshot", "timeout", "substitution", "captain_change", "side_switch").contains(eventType)) {
-            throw new IllegalArgumentException("eventType is invalid");
+            throw new IllegalArgumentException("事件类型不合法");
         }
         normalizePayloadJson(item.getPayloadJson());
     }
@@ -789,13 +789,13 @@ public class MatchServiceImpl implements MatchService {
     private String normalizePayloadJson(String payloadJson) {
         String normalized = StrUtil.trimToEmpty(payloadJson);
         if (StrUtil.isBlank(normalized)) {
-            throw new IllegalArgumentException("payloadJson cannot be blank");
+            throw new IllegalArgumentException("事件数据不能为空");
         }
         try {
             JSONUtil.parse(normalized);
             return normalized;
         } catch (Exception ex) {
-            throw new IllegalArgumentException("payloadJson must be valid json");
+            throw new IllegalArgumentException("事件数据必须是合法的 JSON");
         }
     }
 

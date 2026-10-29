@@ -154,7 +154,7 @@ class MatchWriteAuthIntegrationTest {
                         .header("Authorization", "Bearer other-token"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("only creator or referee can modify this match"));
+                .andExpect(jsonPath("$.message").value("仅创建者或裁判可以修改该场比赛"));
     }
 
     @Test
@@ -268,12 +268,12 @@ class MatchWriteAuthIntegrationTest {
         assertWriteBadRequest(
                 "/api/v1/matches/" + MATCH_ID + "/report-meta",
                 buildReportMetaPayload(),
-                "match participants are incomplete"
+                "比赛双方参赛者尚未确定"
         );
         assertWriteBadRequest(
                 "/api/v1/matches/" + MATCH_ID + "/events",
                 buildEventsPayload(),
-                "match participants are incomplete"
+                "比赛双方参赛者尚未确定"
         );
 
         resetMatchOpen();
@@ -291,7 +291,7 @@ class MatchWriteAuthIntegrationTest {
         assertWriteBadRequest(
                 "/api/v1/matches/" + MATCH_ID + "/events",
                 buildEventsPayload(),
-                "match already finished"
+                "比赛已结束，无需重复提交"
         );
     }
 
@@ -396,7 +396,7 @@ class MatchWriteAuthIntegrationTest {
                         .content(objectMapper.writeValueAsString(payload)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("only creator or referee can modify this match"));
+                .andExpect(jsonPath("$.message").value("仅创建者或裁判可以修改该场比赛"));
     }
 
     private void assertWriteBadRequest(String path, Object payload, String message) throws Exception {

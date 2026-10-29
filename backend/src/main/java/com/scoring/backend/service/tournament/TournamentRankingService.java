@@ -109,7 +109,7 @@ public class TournamentRankingService {
          if (division.getTournamentType() == null
                  || (division.getTournamentType() != TYPE_GROUP
                  && division.getTournamentType() != TYPE_ROUND_ROBIN)) {
-            throw new IllegalArgumentException("only group stage tournaments support ranking config");
+            throw new IllegalArgumentException("仅小组循环赛制组别支持配置排名规则");
         }
         // 淘汰赛已生成 → 小组名次已成为签表组成部分，排名规则锁定；仅 force=true 的人工纠错通道放行。
         // 小组赛完赛本身不再锁定：赛程中途仍可调整排名口径（撤销"首场完赛即锁"的旧口径）。
@@ -157,7 +157,7 @@ public class TournamentRankingService {
          // 双级口令模型：出线资格覆盖属编排决策，仅创建者或 ADMIN（赛务编排管理员）可操作，SCORER 被拒绝
          accessGuard.requireCreatorOrAdmin(userId, tournament.getId());
          if (division.getTournamentType() != TYPE_GROUP) {
-             throw new IllegalArgumentException("only group plus knockout tournaments support manual qualification");
+             throw new IllegalArgumentException("仅小组赛+淘汰赛赛制组别支持人工出线名单");
          }
          if (Boolean.TRUE.equals(division.getKnockoutGenerated())) {
              // 已生成属调用方可预期的业务状态冲突，用 409 直达前端（IllegalStateException 会被兜底成 500）
@@ -227,11 +227,11 @@ public class TournamentRankingService {
                  .collect(Collectors.groupingBy(UpdateQualificationOverridesReq.Item::getGroupNo,
                          Collectors.summingInt(item -> 1)));
          if (!requestedCountByGroup.keySet().equals(requiredCountByGroup.keySet())) {
-             throw new IllegalArgumentException("manual qualification must cover every unresolved group");
+             throw new IllegalArgumentException("人工出线名单必须覆盖所有存在并列的小组");
          }
          for (Map.Entry<Integer, Integer> entry : requiredCountByGroup.entrySet()) {
              if (!java.util.Objects.equals(requestedCountByGroup.get(entry.getKey()), entry.getValue())) {
-                 throw new IllegalArgumentException("manual qualification count is incomplete");
+                 throw new IllegalArgumentException("人工出线名单数量不完整");
              }
          }
  
@@ -239,31 +239,31 @@ public class TournamentRankingService {
          for (UpdateQualificationOverridesReq.Item item : requested) {
              if (item == null || item.getGroupNo() == null || item.getRankSlot() == null
                      || StrUtil.isBlank(item.getPlayerId())) {
-                 throw new IllegalArgumentException("manual qualification item is incomplete");
+                 throw new IllegalArgumentException("人工出线名单条目信息不完整");
              }
              int rankSlot = item.getRankSlot();
              if (rankSlot < 1 || rankSlot > safeInt(division.getQualifiersPerGroup())) {
-                 throw new IllegalArgumentException("manual qualification rank slot is invalid");
+                 throw new IllegalArgumentException("人工出线名次槽位不合法");
              }
              Set<Integer> requiredSlots = requiredSlotsByGroup.get(item.getGroupNo());
              if (requiredSlots == null || !requiredSlots.contains(rankSlot)) {
-                 throw new IllegalArgumentException("manual qualification rank slot is not unresolved");
+                 throw new IllegalArgumentException("人工出线名次槽位不属于待裁定的并列槽位");
              }
              String slotKey = item.getGroupNo() + ":" + rankSlot;
              if (!usedSlots.add(slotKey) || !usedPlayers.add(item.getPlayerId())) {
-                 throw new IllegalArgumentException("manual qualification contains duplicate slot or player");
+                 throw new IllegalArgumentException("人工出线名单存在重复的名次槽位或队员");
              }
  
              List<GroupStandingEngine.Standing> groupStandings = standingsByGroup.get(item.getGroupNo());
              if (groupStandings == null) {
-                 throw new IllegalArgumentException("manual qualification group does not exist");
+                 throw new IllegalArgumentException("人工出线名单中的小组不存在");
              }
              GroupStandingEngine.Standing selected = groupStandings.stream()
                      .filter(standing -> StrUtil.equals(standing.getPlayerId(), item.getPlayerId()))
                      .findFirst()
-                     .orElseThrow(() -> new IllegalArgumentException("manual qualification player is not in group"));
+                     .orElseThrow(() -> new IllegalArgumentException("人工出线名单中的队员不在该小组中"));
              if (!selected.isTieUnresolved()) {
-                 throw new IllegalArgumentException("manual qualification player is not in an unresolved tie");
+                 throw new IllegalArgumentException("人工出线名单中的队员不在待裁定的并列名单中");
              }
  
              TournamentQualificationOverride entity = new TournamentQualificationOverride();
@@ -337,7 +337,7 @@ public class TournamentRankingService {
             if (StrUtil.isNotBlank(templateValue)) {
                 return base;
             }
-            throw new IllegalArgumentException("at least one ranking criterion is required");
+            throw new IllegalArgumentException("至少需要配置一项排名指标");
         }
 
         return new RankingConfig(
@@ -410,30 +410,30 @@ public class TournamentRankingService {
         try {
             return RankingConfig.Template.valueOf(template);
         } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("unsupported ranking template: " + template);
+            throw new IllegalArgumentException("不支持的排名模板：" + template);
         }
     }
 
     private List<RankingConfig.Criterion> parsePriorityCriteria(List<String> priorities,
                                                                 RankingConfig base) {
         if (priorities == null || priorities.isEmpty()) {
-            throw new IllegalArgumentException("at least one ranking criterion is required");
+            throw new IllegalArgumentException("至少需要配置一项排名指标");
         }
 
         List<RankingConfig.Criterion> criteria = new ArrayList<>();
         Set<RankingConfig.Criterion> seen = new HashSet<>();
         for (String value : priorities) {
             if (StrUtil.isBlank(value)) {
-                throw new IllegalArgumentException("ranking criterion cannot be blank");
+                throw new IllegalArgumentException("排名指标不能为空");
             }
             RankingConfig.Criterion criterion;
             try {
                 criterion = RankingConfig.Criterion.valueOf(value);
             } catch (IllegalArgumentException ex) {
-                throw new IllegalArgumentException("unsupported ranking criterion: " + value);
+                throw new IllegalArgumentException("不支持的排名指标：" + value);
             }
             if (!seen.add(criterion)) {
-                throw new IllegalArgumentException("ranking criteria cannot repeat: " + value);
+                throw new IllegalArgumentException("排名指标不能重复：" + value);
             }
             criteria.add(criterion);
         }
