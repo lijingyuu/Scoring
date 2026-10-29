@@ -78,6 +78,7 @@ const cfg = {
   dbUser: String(args['db-user'] || 'scoring_app'),
   dbPass: String(args['db-pass'] || 'lijingyu'),
   dbHost: String(args['db-host'] || '127.0.0.1'),
+  dbPort: String(args['db-port'] || '3306'),
   stopAt: 0,
 }
 
@@ -771,7 +772,7 @@ async function playMatch(t, m, user, opts = {}) {
     headers: { 'X-Match-Lock-Token': token },
     body,
     expect: { kind: 'ok' },
-    tolerate: ['already finished', '执裁会话已失效'],
+    tolerate: ['比赛已结束', '执裁会话已失效'],
     capture: false,
   })
 
@@ -805,8 +806,8 @@ async function saveValidLineup(t, m, user, lockToken, worker) {
     const libero = (team.members || []).find((x) => x.libero)
     return {
       court,
-      // 自由人绑定必须同时给出合法对角副攻位（0/3 号位）
-      middlePairIndexes: libero ? [0, 3] : [],
+      // 自由人绑定必须同时给出合法对位搭档（2/3 号位互为对位）
+      middlePairIndexes: libero ? [2, 3] : [],
       libero1Id: libero?.id || '',
       libero2Id: '',
     }
@@ -866,7 +867,7 @@ async function generateKnockout(t, admin, worker) {
     t.phase = 'knockout'
     return true
   }
-  if (String(r.message || '').includes('并列')) {
+  if (String(r.message || '').includes('同分')) {
     return fillOverridesAndGenerate(t, admin, worker)
   }
   return false
@@ -1504,7 +1505,7 @@ async function probeTour() {
   fixtures.push(fresh)
   await call({
     action: 'archive.unfinished', tier: 'probe', method: 'PUT', path: `/api/v1/tournaments/${fresh.id}/archive`,
-    token: creator.token, expect: { kind: 'reject', status: 500, business500: true }, capture: false,
+    token: creator.token, expect: { kind: 'reject', status: 400, msg: '赛事尚未全部完赛' }, capture: false,
   })
 
   consoleLog('===== 探针巡演结束 =====')
@@ -1577,7 +1578,7 @@ async function scenarioConcurrentLock(t, worker) {
       headers: { 'X-Match-Lock-Token': tokens[idx] }, body: buildFinish(t, m), expect: { kind: 'any' }, capture: false,
     })
     if (fr.ok) recordProbe('scenario.lockHolderCanFinish', true, `status=${fr.status}`)
-    else if (!String(fr.message || '').includes('already finished')) recordProbe('scenario.lockHolderCanFinish', false, `status=${fr.status} msg=${fr.message || ''}`)
+    else if (!String(fr.message || '').includes('比赛已结束')) recordProbe('scenario.lockHolderCanFinish', false, `status=${fr.status} msg=${fr.message || ''}`)
   }
 }
 
@@ -1600,7 +1601,7 @@ async function scenarioConcurrentFinish(t, worker) {
   })))
   const ok = results.filter((r) => r.ok).length
   const fiveHundred = results.filter((r) => r.status >= 500).length
-  const already = results.filter((r) => String(r.message || '').includes('already finished')).length
+  const already = results.filter((r) => String(r.message || '').includes('比赛已结束')).length
   if (already === 0) {
     recordProbe('scenario.concurrentFinishSingleSuccess', ok === 1 && fiveHundred === 0,
       `success=${ok}/3 5xx=${fiveHundred}`)
@@ -1678,31 +1679,27 @@ async function scenarioTeamCaptainChaos(t, worker) {
 }
 
 async function scenarioDeleteMemberInLineup(t, worker) {
-  // 找一场已保存阵容的比赛，删除其首发并期待拒绝
-  const matches = await fetchMatches(t, worker)
-  const finished = matches.filter((m) => m.status === 2)
-  for (const m of finished.reverse()) {
-    const rec = await call({
-      action: 'scenario.deleteGuard.lineup', tier: 'scenario', worker,
-      path: `/api/v1/matches/${m.id}/lineup-config?gameNo=1`, token: t.owner.token,
-      expect: { kind: 'any' }, capture: false,
-    })
-    const lineup = rec.ok ? rec.data.data : null
-    const court = lineup?.left?.court || []
-    if (!court.length) continue
-    const team = t.teamOf(m.leftPlayerId)
-    if (!team) continue
-    const memberInCourt = (team.members || []).find((x) => x.id === court[0])
-    if (!memberInCourt) continue
-    const del = await call({
-      action: 'scenario.deleteGuard.remove', tier: 'scenario', worker, method: 'PUT',
-      path: `/api/v1/tournaments/${t.id}/teams/${team.id}`, token: t.owner.token,
-      body: { removeMemberIds: [memberInCourt.id] }, expect: { kind: 'any' }, capture: false,
-    })
-    recordProbe('scenario.deleteMemberInLineupRejected', !del.ok && del.status === 400,
-      `status=${del.status} msg=${del.message || ''}`)
-    return
-  }
+  // 直接从库中取一条已保存的排球阵容，删除其首发应被守卫拒绝
+  const row = dbQuery(`
+    SELECT c.left_court_json FROM match_lineup_config c
+    JOIN match_record m ON m.id = c.match_id
+    WHERE m.tournament_id = '${t.id}' AND c.left_court_json IS NOT NULL AND c.left_court_json <> ''
+    LIMIT 1;
+  `)
+  if (!row) return
+  let court = []
+  try { court = JSON.parse(row) } catch { return }
+  const memberId = Array.isArray(court) ? court[0] : null
+  if (!memberId) return
+  const participantId = dbQuery(`SELECT participant_id FROM tournament_team_member WHERE id='${memberId}' LIMIT 1;`)
+  if (!participantId) return
+  const del = await call({
+    action: 'scenario.deleteGuard.remove', tier: 'scenario', worker, method: 'PUT',
+    path: `/api/v1/tournaments/${t.id}/teams/${participantId}`, token: t.owner.token,
+    body: { removeMemberIds: [memberId] }, expect: { kind: 'any' }, capture: false,
+  })
+  recordProbe('scenario.deleteMemberInLineupRejected', !del.ok && del.status === 400,
+    `status=${del.status} msg=${del.message || ''}`)
 }
 
 async function scenarioFiveFailures(t, worker) {
@@ -1939,7 +1936,7 @@ const chaosActions = [
       await call({
         action: 'chaos.archiveUnfinished', tier: 'chaos', worker: w, method: 'PUT',
         path: `/api/v1/tournaments/${t.id}/archive`, token: t.owner.token,
-        expect: { kind: 'reject', status: 500, business500: true }, capture: false,
+        expect: { kind: 'reject', status: 400, msg: '赛事尚未全部完赛' }, capture: false,
       })
     },
   },
@@ -2023,7 +2020,7 @@ const chaosActions = [
         path: `/api/v1/matches/${m.id}/lineup-config`, token: u.token,
         headers: { 'X-Match-Lock-Token': lockToken },
         body: { gameNo: 1, serveSide: 'left', left: { court: members }, right: { court: members } },
-        expect: { kind: 'reject', status: 400, msg: 'exactly 6' }, tolerate: ['already finished'], capture: false,
+        expect: { kind: 'reject', status: 400, msg: '每队场上必须恰好 6 名队员' }, tolerate: ['比赛已结束'], capture: false,
       })
     },
   },
@@ -2077,7 +2074,7 @@ function pickChaosAction() {
 function dbQuery(sql) {
   try {
     const out = execFileSync('mysql', [
-      `-h${cfg.dbHost}`, `-u${cfg.dbUser}`, `-p${cfg.dbPass}`, '-N', '-B', cfg.db, '-e', sql,
+      `-h${cfg.dbHost}`, `-P${cfg.dbPort}`, `-u${cfg.dbUser}`, `-p${cfg.dbPass}`, '-N', '-B', cfg.db, '-e', sql,
     ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 })
     return out.trim()
   } catch (e) {
@@ -2199,7 +2196,7 @@ async function matchWorker(id) {
       if (r.done) {
         t.status = 2
         t.phase = 'finished'
-        if (chance(0.5)) {
+        if (chance(0.15)) {
           const a = await call({
             action: 'archive.auto', tier: 'chaos', worker, method: 'PUT',
             path: `/api/v1/tournaments/${t.id}/archive`, token: t.owner.token,

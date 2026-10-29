@@ -134,7 +134,8 @@ function table(headers, lines) {
 // ---------- 覆盖 ----------
 const covered = new Set(rows.map((r) => r.action))
 const missing = EXPECTED_PROBES.filter((p) => !covered.has(p))
-const probeRows = rows.filter((r) => r.tier === 'probe' && r.action.startsWith('probe:'))
+const probeRows = rows.filter((r) => r.tier === 'probe' && String(r.action || '').startsWith('probe:') && !String(r.action).startsWith('probe:scenario.'))
+const scenarioRows = rows.filter((r) => String(r.action || '').startsWith('probe:scenario.'))
 const probeFail = probeRows.filter((r) => r.verdict !== 'PASS')
 const probeTotal = probeRows.length
 const probePass = probeRows.filter((r) => r.verdict === 'PASS').length
@@ -175,7 +176,7 @@ if (fs.existsSync(backendLog)) {
 // ---------- 发现汇总 ----------
 const bugGroups = group([...bugs, ...bugs5xx])
 const reject500Groups = group(rows.filter((r) => r.verdict === 'REJECT_500'))
-const englishGroups = group(english.filter((r) => r.status >= 400))
+const englishGroups = group(english.filter((r) => r.status >= 400 && !/^success$/i.test(String(r.message || ''))))
 const observed5xx = group(observed.filter((r) => r.status >= 500))
 
 const findings = {
@@ -190,6 +191,11 @@ const findings = {
   },
   verdicts: summary.stats?.verdicts || {},
   probes: { total: probeTotal, pass: probePass, fail: probeFail },
+  scenarioInvariants: {
+    total: scenarioRows.length,
+    pass: scenarioRows.filter((r) => r.verdict === 'PASS').length,
+    fail: scenarioRows.filter((r) => r.verdict !== 'PASS').length,
+  },
   bugs: bugGroups,
   reject500: reject500Groups,
   english: englishGroups,
@@ -216,7 +222,8 @@ md.push(table(['指标', '数值'], [
   `| 动作总数 | ${rows.length} |`,
   `| 完赛比赛 | ${summary.stats?.matchesFinished ?? '-'} |`,
   `| 创建赛事 | ${summary.stats?.tournamentsCreated ?? '-'} |`,
-  `| 探针不变式 | ${probePass}/${probeTotal} 通过（失败 ${probeFail}） |`,
+  `| 探针巡演 | ${probePass}/${probeTotal} 通过（失败 ${probeFail}） |`,
+  `| 场景不变式 | ${scenarioRows.filter((r) => r.verdict === 'PASS').length}/${scenarioRows.length} 通过 |`,
   `| 真实缺陷 BUG / 5xx | ${bugs.length} / ${bugs5xx.length} |`,
   `| 业务 500（状态码体验） | ${reject500Groups.reduce((s, g) => s + g.count, 0)} |`,
   `| 英文错误文案 | ${englishGroups.reduce((s, g) => s + g.count, 0)} |`,
