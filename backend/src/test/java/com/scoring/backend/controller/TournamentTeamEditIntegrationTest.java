@@ -177,6 +177,53 @@ class TournamentTeamEditIntegrationTest {
                 .andExpect(jsonPath("$.data.teams[0].memberCount").value(8));
     }
 
+    /**
+     * player.name / tournament_team_member.name 列宽 64：超长必须在校验层以 400 拦下，
+     * 不能漏到数据库截断异常炸成 500（2026-10-29 混沌冒烟 P1）。
+     */
+    @Test
+    void nameLength_over64_rejectedWith400() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String longName = "超".repeat(65);
+
+        // 改队名超长
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("name", longName))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("队名不能超过64个字符"));
+
+        // 追加队员超长（球衣号未占用，确保失败只能来自姓名长度）
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "addMembers", List.of(java.util.Map.of("name", longName, "jerseyNumber", 99))))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("队员姓名不能超过64个字符"));
+
+        // 修改已有队员姓名超长
+        TournamentTeamMember first = tournamentTeamMemberMapper.selectList(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)).get(0);
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of(
+                                "updateMembers", List.of(java.util.Map.of("memberId", first.getId(), "name", longName))))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("队员姓名不能超过64个字符"));
+
+        // 边界：恰好 64 字符应成功
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(java.util.Map.of("name", "好".repeat(64)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+    }
+
     @Test
     void finishedTournament_shouldAllowRenameAndMemberEdit() throws Exception {
         String tournamentId = createVolleyballTournament();

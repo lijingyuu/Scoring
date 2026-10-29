@@ -90,6 +90,12 @@ public class TournamentCreationFactory {
     private static final int MAX_KNOCKOUT_ROUNDS = 10;
     private static final int MAX_DIVISIONS = 16;
     private static final int MAX_DIVISION_NAME_LENGTH = 64;
+    /** tournament.name 列宽 VARCHAR(128)，超长会以数据库截断异常炸成 500，须在校验层拦下 */
+    private static final int MAX_TOURNAMENT_NAME_LENGTH = 128;
+    /** player.name 列宽 VARCHAR(64)（队名/选手名同表同列，双打组合名=两名成员拼接也受此限） */
+    private static final int MAX_PARTICIPANT_NAME_LENGTH = 64;
+    /** tournament_team_member.name 列宽 VARCHAR(64) */
+    private static final int MAX_MEMBER_NAME_LENGTH = 64;
     private static final String DEFAULT_DIVISION_NAME = "默认组别";
     private static final String REFEREE_PASSWORD_PATTERN = "^\\d{8,}$";
 
@@ -146,6 +152,9 @@ public class TournamentCreationFactory {
         accessGuard.requireCompletedProfile(creatorUserId);
         if (req == null || StrUtil.isBlank(req.getName())) {
             throw new IllegalArgumentException("\u8d5b\u4e8b\u540d\u79f0\u4e0d\u80fd\u4e3a\u7a7a");
+        }
+        if (req.getName().trim().length() > MAX_TOURNAMENT_NAME_LENGTH) {
+            throw new IllegalArgumentException("\u8d5b\u4e8b\u540d\u79f0\u4e0d\u80fd\u8d85\u8fc7" + MAX_TOURNAMENT_NAME_LENGTH + "\u4e2a\u5b57\u7b26");
         }
 
         int sportType = resolveSportType(req);
@@ -1046,6 +1055,10 @@ public class TournamentCreationFactory {
                     } else {
                         clean.setName(p.getName().trim());
                     }
+                    if (clean.getName().length() > MAX_PARTICIPANT_NAME_LENGTH) {
+                        throw new IllegalArgumentException((doubles ? "双打组合名称" : "选手名称")
+                                + "不能超过" + MAX_PARTICIPANT_NAME_LENGTH + "个字符");
+                    }
                     clean.setSeed(p.getSeed());
                     return clean;
                 })
@@ -1083,10 +1096,18 @@ public class TournamentCreationFactory {
         if (CollUtil.isEmpty(rawMembers)) {
             return List.of();
         }
-        return rawMembers.stream()
-                .filter(member -> member != null && StrUtil.isNotBlank(member))
-                .map(String::trim)
-                .collect(Collectors.toList());
+        List<String> members = new ArrayList<>();
+        for (String rawMember : rawMembers) {
+            if (rawMember == null || StrUtil.isBlank(rawMember)) {
+                continue;
+            }
+            String member = rawMember.trim();
+            if (member.length() > MAX_MEMBER_NAME_LENGTH) {
+                throw new IllegalArgumentException("双打成员姓名不能超过" + MAX_MEMBER_NAME_LENGTH + "个字符");
+            }
+            members.add(member);
+        }
+        return members;
     }
 
     private List<CreateTournamentReq.TeamEntry> normalizeVolleyballTeams(List<CreateTournamentReq.TeamEntry> rawTeams) {
@@ -1107,8 +1128,12 @@ public class TournamentCreationFactory {
             if (team == null || StrUtil.isBlank(team.getName())) {
                 continue;
             }
+            String teamName = team.getName().trim();
+            if (teamName.length() > MAX_PARTICIPANT_NAME_LENGTH) {
+                throw new IllegalArgumentException("队伍名称不能超过" + MAX_PARTICIPANT_NAME_LENGTH + "个字符");
+            }
             CreateTournamentReq.TeamEntry cleanTeam = new CreateTournamentReq.TeamEntry();
-            cleanTeam.setName(team.getName().trim());
+            cleanTeam.setName(teamName);
             cleanTeam.setSeed(team.getSeed());
             cleanTeam.setMembers(volleyball
                     ? normalizeVolleyballMembers(team.getMembers(), cleanTeam.getName())
@@ -1137,8 +1162,12 @@ public class TournamentCreationFactory {
                 if (member == null || StrUtil.isBlank(member.getName())) {
                     continue;
                 }
+                String memberName = member.getName().trim();
+                if (memberName.length() > MAX_MEMBER_NAME_LENGTH) {
+                    throw new IllegalArgumentException("队员姓名不能超过" + MAX_MEMBER_NAME_LENGTH + "个字符");
+                }
                 CreateTournamentReq.TeamMemberEntry cleanMember = new CreateTournamentReq.TeamMemberEntry();
-                cleanMember.setName(member.getName().trim());
+                cleanMember.setName(memberName);
                 cleanMember.setJerseyNumber(keepJerseyNumber ? member.getJerseyNumber() : null);
                 cleanMember.setLibero(keepJerseyNumber && Boolean.TRUE.equals(member.getLibero()));
                 cleanMember.setCaptain(Boolean.TRUE.equals(member.getCaptain()));

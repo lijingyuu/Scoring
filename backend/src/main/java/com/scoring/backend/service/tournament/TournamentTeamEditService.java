@@ -47,6 +47,8 @@ public class TournamentTeamEditService {
 
     private static final int SPORT_VOLLEYBALL = 1;
     private static final int PARTICIPANT_TEAM = 1;
+    /** player.name / tournament_team_member.name 列宽 VARCHAR(64)，超长会以数据库截断异常炸成 500，须在校验层拦下 */
+    private static final int MAX_NAME_LENGTH = 64;
 
     private final TournamentMapper tournamentMapper;
     private final PlayerMapper playerMapper;
@@ -160,6 +162,9 @@ public class TournamentTeamEditService {
         if (StrUtil.isBlank(name)) {
             throw new IllegalArgumentException(nameLabel + "不能为空");
         }
+        if (name.length() > MAX_NAME_LENGTH) {
+            throw new IllegalArgumentException(nameLabel + "不能超过" + MAX_NAME_LENGTH + "个字符");
+        }
         if (StrUtil.equals(name, participant.getName())) {
             return false;
         }
@@ -245,6 +250,9 @@ public class TournamentTeamEditService {
             String name = update.getName() == null ? null : StrUtil.trim(update.getName());
             if (name != null && StrUtil.isBlank(name)) {
                 throw new IllegalArgumentException("队员姓名不能为空");
+            }
+            if (name != null && name.length() > MAX_NAME_LENGTH) {
+                throw new IllegalArgumentException("队员姓名不能超过" + MAX_NAME_LENGTH + "个字符");
             }
             if (volleyball && update.getJerseyNumber() != null && update.getJerseyNumber() <= 0) {
                 throw new IllegalArgumentException(participant.getName() + " 球衣号码必须为正整数");
@@ -493,8 +501,12 @@ public class TournamentTeamEditService {
         return rawMembers.stream()
                 .filter(member -> member != null && StrUtil.isNotBlank(member.getName()))
                 .map(member -> {
+                    String name = member.getName().trim();
+                    if (name.length() > MAX_NAME_LENGTH) {
+                        throw new IllegalArgumentException("队员姓名不能超过" + MAX_NAME_LENGTH + "个字符");
+                    }
                     UpdateTournamentTeamReq.TeamMemberEntry clean = new UpdateTournamentTeamReq.TeamMemberEntry();
-                    clean.setName(member.getName().trim());
+                    clean.setName(name);
                     clean.setJerseyNumber(volleyball ? member.getJerseyNumber() : null);
                     clean.setLibero(volleyball && Boolean.TRUE.equals(member.getLibero()));
                     clean.setCaptain(Boolean.TRUE.equals(member.getCaptain()));
