@@ -9,18 +9,30 @@
           <p>{{ knockoutBanner.desc }}</p>
         </div>
       </div>
-      <div v-if="canGenerateKnockout" class="banner-action">
+      <div class="banner-action banner-action-group">
         <button
+          v-if="canGenerateKnockout"
           class="secondary-action small"
           type="button"
           :disabled="generating"
-          @click="handleGenerateKnockout"
+          @click="openPreview"
         >
-          {{ generating ? '生成中...' : '生成淘汰赛' }}
+          预览并生成淘汰赛
         </button>
-      </div>
-      <div v-else-if="knockoutGenerated" class="banner-action">
-        <button class="ghost-action small" type="button" @click="$emit('switch-to-knockout')">
+        <button
+          v-if="canManageKnockout && hasUnresolvedTie && !knockoutGenerated"
+          class="ghost-action small"
+          type="button"
+          @click="openQualification"
+        >
+          确认出线名单
+        </button>
+        <button
+          v-if="!canGenerateKnockout && knockoutGenerated"
+          class="ghost-action small"
+          type="button"
+          @click="$emit('switch-to-knockout')"
+        >
           查看淘汰赛对阵 &rarr;
         </button>
       </div>
@@ -41,6 +53,14 @@
             </span>
           </div>
           <span class="muted">{{ groupPlayersCount(group) }} 个参赛单位</span>
+          <button
+            v-if="canManageKnockout && hasUnresolvedTie && !knockoutGenerated && groupNeedsConfirmation(group)"
+            class="text-action"
+            type="button"
+            @click="openQualification"
+          >
+            确认出线名单
+          </button>
         </div>
 
         <!-- 积分榜 -->
@@ -115,12 +135,36 @@
     <div v-else class="panel empty-state">
       暂未查到小组赛程数据
     </div>
+
+    <!-- 淘汰赛预览 → 确认生成 -->
+    <KnockoutPreviewModal
+      :visible="previewVisible"
+      :preview="previewData"
+      :loading="previewLoading"
+      :generating="generating"
+      :error="previewError"
+      @close="previewVisible = false"
+      @confirm="confirmGenerateKnockout"
+    />
+
+    <!-- 出线资格人工覆盖 -->
+    <QualificationOverrideModal
+      :visible="qualificationVisible"
+      :standings-data="standingsData"
+      :qualifiers-per-group="qualifiersPerGroup"
+      :saving="qualificationSaving"
+      :error="qualificationError"
+      @close="qualificationVisible = false"
+      @confirm="confirmQualification"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
 import MatchCard from './MatchCard.vue'
+import KnockoutPreviewModal from '../manage/KnockoutPreviewModal.vue'
+import QualificationOverrideModal from '../manage/QualificationOverrideModal.vue'
 import {
   findStandings,
   getStandingCellText,
@@ -129,7 +173,11 @@ import {
   groupName,
   resolveStandingColumns,
 } from '../../utils/groupStandings'
-import { generateTournamentKnockout } from '../../services/api'
+import {
+  generateTournamentKnockout,
+  previewTournamentKnockout,
+  updateQualificationOverrides,
+} from '../../services/api'
 
 const props = defineProps({
   tournamentId: { type: String, required: true },
@@ -145,6 +193,17 @@ const props = defineProps({
 const emit = defineEmits(['click-match', 'switch-to-knockout', 'refresh-schedule'])
 
 const generating = ref(false)
+
+// 淘汰赛预览弹窗状态
+const previewVisible = ref(false)
+const previewLoading = ref(false)
+const previewData = ref(null)
+const previewError = ref('')
+
+// 出线人工覆盖弹窗状态
+const qualificationVisible = ref(false)
+const qualificationSaving = ref(false)
+const qualificationError = ref('')
 
 const groups = computed(() => {
   return Array.isArray(props.groupsData?.groups) ? props.groupsData.groups : []
@@ -229,14 +288,14 @@ const knockoutBanner = computed(() => {
       type: 'warn',
       icon: '⚠️',
       title: '存在同分待裁定',
-      desc: '积分榜存在无法自动判定的并列名次，需裁判/主办方确认出线名单后方可生成淘汰赛。',
+      desc: '积分榜存在无法自动判定的并列名次，请通过「确认出线名单」人工裁定后方可生成淘汰赛。',
     }
   }
   return {
     type: 'ready',
     icon: '✨',
     title: '小组赛已全部打完',
-    desc: '出线名单已决出，赛事创建者可点击生成淘汰赛晋级对阵。',
+    desc: '出线名单已决出，赛务管理员可点击「预览并生成淘汰赛」查看预估对阵并确认生成。',
   }
 })
 
@@ -276,17 +335,59 @@ function getRounds(group) {
   return groupMatchesByRound(group?.matches)
 }
 
-async function handleGenerateKnockout() {
-  if (!confirm('确认生成淘汰赛对阵？生成后小组出线者将排入淘汰赛签表。')) return
+/** 先拉预览再弹窗确认，确认后才真正 generate */
+async function openPreview() {
+  previewVisible.value = true
+  previewError.value = ''
+  previewData.value = null
+  previewLoading.value = true
+  try {
+    previewData.value = await previewTournamentKnockout(props.tournamentId, props.divisionId)
+  } catch (err) {
+    previewError.value = err?.message || '获取淘汰赛预览失败'
+  } finally {
+    previewLoading.value = false
+  }
+}
+
+async function confirmGenerateKnockout() {
+  if (generating.value) return
   generating.value = true
+  previewError.value = ''
   try {
     await generateTournamentKnockout(props.tournamentId, props.divisionId)
+    previewVisible.value = false
     emit('refresh-schedule')
     emit('switch-to-knockout')
   } catch (err) {
-    alert(err?.message || '生成淘汰赛失败')
+    previewError.value = err?.message || '生成淘汰赛失败'
   } finally {
     generating.value = false
+  }
+}
+
+function groupNeedsConfirmation(group) {
+  const rows = findStandings(props.standingsData, group?.groupNo ?? group?.group_no)
+  return rows.some((standing) => standing?.tieUnresolved === true)
+}
+
+function openQualification() {
+  qualificationError.value = ''
+  qualificationVisible.value = true
+}
+
+async function confirmQualification(overrides) {
+  if (qualificationSaving.value || !Array.isArray(overrides) || !overrides.length) return
+  qualificationSaving.value = true
+  qualificationError.value = ''
+  try {
+    await updateQualificationOverrides(props.tournamentId, props.divisionId, overrides)
+    qualificationVisible.value = false
+    emit('refresh-schedule')
+  } catch (err) {
+    qualificationError.value = err?.message || '提交出线名单失败'
+  } finally {
+    qualificationSaving.value = false
   }
 }
 </script>

@@ -60,8 +60,42 @@
           </div>
           <TournamentTable :items="favorites" empty-text="还没有收藏赛事" />
         </section>
+
+        <!-- 已归档：仅创建者本人可见的折叠区，列表内可取消归档 -->
+        <section v-if="archived.length" class="panel archived-panel">
+          <div class="panel-head">
+            <h2>已归档</h2>
+            <button class="ghost-action small" type="button" @click="archivedExpanded = !archivedExpanded">
+              {{ archivedExpanded ? '收起' : `展开（${archived.length} 场）` }}
+            </button>
+          </div>
+          <p v-show="archivedExpanded" class="muted archived-hint">
+            已归档赛事对全员只读，仅你（创建者）可见；取消归档后恢复到「我创建的赛事」。
+          </p>
+          <TournamentTable v-show="archivedExpanded" :items="archived" empty-text="暂无归档赛事">
+            <template #actions="{ item }">
+              <button class="text-action" type="button" :disabled="unarchiving" @click="askUnarchive(item)">
+                取消归档
+              </button>
+            </template>
+          </TournamentTable>
+        </section>
       </template>
     </main>
+
+    <ConfirmDialog
+      :visible="!!pendingUnarchive"
+      title="确认取消归档"
+      :message="[
+        `确定取消归档「${pendingUnarchive?.name || ''}」吗？`,
+        '取消归档后赛事恢复出现在赛事大厅，并按各自权限恢复访问与操作。',
+      ]"
+      confirm-text="确认恢复"
+      :loading="unarchiving"
+      :error="unarchiveError"
+      @cancel="closeUnarchive"
+      @confirm="confirmUnarchive"
+    />
   </div>
 </template>
 
@@ -70,35 +104,47 @@ import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   clearToken,
+  fetchArchivedTournaments,
   fetchCreatedTournaments,
   fetchFavoriteTournaments,
   fetchMe,
   searchTournaments,
+  unarchiveTournament,
 } from '../services/api'
 import TournamentTable from '../components/TournamentTable.vue'
 import ThemeSwitcher from '../components/ThemeSwitcher.vue'
+import ConfirmDialog from '../components/manage/ConfirmDialog.vue'
 
 const router = useRouter()
 const profile = ref(null)
 const created = ref([])
 const favorites = ref([])
+const archived = ref([])
+const archivedExpanded = ref(false)
 const searchResults = ref([])
 const keyword = ref('')
 const searchMode = ref(false)
 const error = ref('')
 
+const pendingUnarchive = ref(null)
+const unarchiving = ref(false)
+const unarchiveError = ref('')
+
 async function loadHome() {
   error.value = ''
   searchMode.value = false
   try {
-    const [me, createdList, favoriteList] = await Promise.all([
+    const [me, createdList, favoriteList, archivedList] = await Promise.all([
       fetchMe(),
       fetchCreatedTournaments(),
       fetchFavoriteTournaments(),
+      // 归档列表仅创建者本人有数据；失败不阻塞主页加载
+      fetchArchivedTournaments().catch(() => []),
     ])
     profile.value = me
     created.value = createdList || []
     favorites.value = favoriteList || []
+    archived.value = archivedList || []
   } catch (err) {
     error.value = err?.message || '加载失败'
   }
@@ -150,6 +196,33 @@ function openGroupAssignments(item) {
   router.push(`/tournaments/${item.id}/group-assignments`)
 }
 
+// —— 取消归档（功能 7） ——
+function askUnarchive(item) {
+  unarchiveError.value = ''
+  pendingUnarchive.value = item
+}
+
+function closeUnarchive() {
+  if (unarchiving.value) return
+  pendingUnarchive.value = null
+  unarchiveError.value = ''
+}
+
+async function confirmUnarchive() {
+  if (!pendingUnarchive.value || unarchiving.value) return
+  unarchiving.value = true
+  unarchiveError.value = ''
+  try {
+    await unarchiveTournament(pendingUnarchive.value.id)
+    archived.value = archived.value.filter((item) => item.id !== pendingUnarchive.value.id)
+    pendingUnarchive.value = null
+  } catch (err) {
+    unarchiveError.value = err?.message || '取消归档失败'
+  } finally {
+    unarchiving.value = false
+  }
+}
+
 onMounted(loadHome)
 </script>
 
@@ -163,5 +236,14 @@ onMounted(loadHome)
   border-radius: 8px;
   font-size: 14px;
   line-height: 1.6;
+}
+
+.archived-panel .panel-head {
+  align-items: center;
+}
+
+.archived-hint {
+  margin-bottom: 12px;
+  font-size: 13px;
 }
 </style>

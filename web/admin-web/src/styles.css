@@ -2612,3 +2612,469 @@ td span {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   赛事管理区（TournamentScheduleView）与各管理弹窗共用样式。
+   全部复用既有主题令牌与组件模式（panel/message-modal/按钮族）。
+   ============================================================ */
+
+/* 归档只读横幅 */
+.archived-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--warn-gold);
+  border-radius: 8px;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* 管理区面板 */
+.manage-panel .panel-head {
+  align-items: center;
+}
+
+.manage-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.manage-stack {
+  display: grid;
+  gap: 18px;
+  padding-top: 10px;
+}
+
+.manage-block {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(var(--tint-rgb), 0.04);
+}
+
+.manage-block-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.manage-block-head h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.manage-block-head .muted {
+  font-size: 12px;
+}
+
+.manage-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.manage-loading,
+.manage-empty {
+  margin: 0;
+  font-size: 13px;
+}
+
+.archive-reason {
+  margin: 0;
+  font-size: 13px;
+  color: var(--warn-ink);
+}
+
+/* 现场执裁徽章（赛务管理员沿用 sport-badge 主色） */
+.sport-badge.role-scorer {
+  color: var(--accent-2);
+  border-color: rgba(var(--accent-2-rgb), 0.3);
+  background: rgba(var(--accent-2-rgb), 0.12);
+}
+
+/* 裁判名单表 */
+.referee-table-wrap,
+.teams-table-wrap {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.referee-table,
+.teams-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.referee-table th,
+.referee-table td,
+.teams-table th,
+.teams-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.referee-table thead th,
+.teams-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.referee-table tbody tr:last-child td,
+.teams-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.col-actions {
+  width: 90px;
+  text-align: right !important;
+}
+
+.referee-user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.referee-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+.referee-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.14);
+}
+
+/* 创建者改两级口令 */
+.referee-password-area {
+  display: grid;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.referee-password-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.referee-password-grid label {
+  display: grid;
+  gap: 4px;
+}
+
+.referee-password-grid label span {
+  padding-left: 2px;
+  font-size: 13px;
+}
+
+.password-hint {
+  margin: 0;
+  font-size: 12px;
+}
+
+.password-inline-error {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* 表单型弹窗（编辑队伍/淘汰赛预览/出线确认） */
+.form-modal {
+  width: min(680px, calc(100vw - 48px));
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+}
+
+.modal-error-text {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: var(--danger-soft);
+  background: rgba(var(--danger-rgb), 0.14);
+  font-size: 13px;
+}
+
+.danger-action {
+  color: var(--danger);
+  border-color: rgba(var(--danger-rgb), 0.5);
+  background: rgba(var(--danger-rgb), 0.1);
+}
+
+.danger-action:hover,
+.danger-action:focus-visible {
+  color: #fff;
+  background: var(--danger);
+}
+
+/* 队伍编辑弹窗 */
+.team-name-field {
+  display: grid;
+  gap: 4px;
+}
+
+.team-name-field span {
+  padding-left: 2px;
+  font-size: 13px;
+}
+
+.member-section {
+  display: grid;
+  gap: 8px;
+}
+
+.member-section h4 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.member-row .member-name-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.member-row .member-jersey-input {
+  width: 88px;
+  flex: 0 0 88px;
+}
+
+.add-role-toggle {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.member-hint {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* 排名规则卡片 */
+.ranking-rule-summary {
+  display: grid;
+  gap: 6px;
+}
+
+.ranking-rule-current {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.ranking-priorities {
+  margin: 0;
+  font-size: 12px;
+}
+
+.ranking-edit-area {
+  display: grid;
+  gap: 8px;
+}
+
+.ranking-select-label {
+  display: grid;
+  gap: 4px;
+  max-width: 420px;
+}
+
+.ranking-select-label span {
+  padding-left: 2px;
+  font-size: 13px;
+}
+
+.ranking-desc {
+  margin: 0;
+  font-size: 12px;
+}
+
+.ranking-save-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.locked-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+/* 淘汰赛预览弹窗 */
+.preview-modal .preview-warn {
+  padding: 10px 12px;
+  border: 1px solid var(--warn-gold);
+  border-radius: 6px;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.preview-match-list {
+  display: grid;
+  gap: 6px;
+}
+
+.preview-match-row {
+  display: grid;
+  grid-template-columns: 70px 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(var(--tint-rgb), 0.04);
+  font-size: 14px;
+}
+
+.preview-slot-index {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.preview-side {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.preview-side small {
+  font-size: 11px;
+}
+
+.preview-vs {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.preview-meta {
+  margin: 0;
+  font-size: 12px;
+}
+
+/* 出线人工确认弹窗 */
+.qualification-modal {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.qualification-group {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.qualification-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.qualification-group-head .muted {
+  font-size: 12px;
+}
+
+.qualification-candidates {
+  display: grid;
+  gap: 6px;
+}
+
+.qualification-candidate {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.qualification-candidate input {
+  width: auto;
+  min-height: 0;
+}
+
+.qualification-candidate.checked {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.candidate-name {
+  font-weight: 600;
+}
+
+.candidate-stat {
+  font-size: 12px;
+}
+
+/* 淘汰赛横幅多按钮并排 */
+.banner-action-group {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+  .referee-password-grid {
+    grid-template-columns: 1fr;
+  }
+  .preview-match-row {
+    grid-template-columns: 1fr auto;
+  }
+  .preview-slot-index,
+  .preview-side small {
+    display: none;
+  }
+}
+
+/* 队伍编辑弹窗：待删除队员行 */
+.member-row-pending-delete {
+  opacity: 0.65;
+}
+
+.member-delete-label {
+  flex: 1;
+  min-width: 0;
+  color: #ff8a8a;
+  font-size: 13px;
+  text-decoration: line-through;
+  word-break: break-all;
+}

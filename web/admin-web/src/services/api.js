@@ -171,3 +171,112 @@ export function generateTournamentKnockout(tournamentId, divisionId) {
     method: 'POST',
   })
 }
+
+/** 淘汰赛预览：仅计算不落库，返回 KnockoutPreviewVO（全部完赛/同分待裁定/预估对阵） */
+export function previewTournamentKnockout(tournamentId, divisionId) {
+  if (divisionId) {
+    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/knockout-preview`, {
+      method: 'POST',
+    })
+  }
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/knockout-preview`, {
+    method: 'POST',
+  })
+}
+
+/** 归档（创建者专属，后端要求赛事全部完赛 status=2） */
+export function archiveTournament(tournamentId) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/archive`, { method: 'PUT' })
+}
+
+/** 取消归档（创建者专属） */
+export function unarchiveTournament(tournamentId) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/unarchive`, { method: 'PUT' })
+}
+
+/** 我归档的赛事（仅创建者本人可见） */
+export function fetchArchivedTournaments() {
+  return apiRequest('/tournaments/mine/archived')
+}
+
+/** 裁判名单：创建者拿全量、赛务管理员（ADMIN）只拿现场执裁（SCORER），前端直接渲染返回值 */
+export function fetchTournamentReferees(tournamentId) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/referees`)
+}
+
+/** 移除裁判：吊销其授权并清除执裁锁 */
+export function removeTournamentReferee(tournamentId, refereeUserId) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/referees/${encodeURIComponent(refereeUserId)}`, {
+    method: 'DELETE',
+  })
+}
+
+/** 创建者修改两级口令：password=现场执裁 / adminPassword=赛务编排，均可选但至少一个 */
+export function updateTournamentRefereePassword(tournamentId, payload) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/referee-password`, {
+    method: 'POST',
+    body: payload,
+  })
+}
+
+/** 两级口令认证：成功返回 { granted, grantRole, referees[] } */
+export function authenticateTournamentReferee(tournamentId, password) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/referee-auth`, {
+    method: 'POST',
+    body: { password },
+  })
+}
+
+/** 队伍与队员名单（个人赛返回选手名单、成员为空） */
+export function fetchTournamentTeams(tournamentId) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/teams`)
+}
+
+/**
+ * 编辑队伍：name（改名，个人赛即选手姓名）/ addMembers（追加队员）/
+ * updateMembers（修改已有队员姓名/号码，不支持删除队员）。
+ */
+export function updateTournamentTeam(tournamentId, participantId, payload) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/teams/${encodeURIComponent(participantId)}`, {
+    method: 'PUT',
+    body: payload,
+  })
+}
+
+/** 排名规则查询（division 变体优先）：含 template/priorities/locked/canUpdate */
+export function fetchRankingConfig(tournamentId, divisionId) {
+  if (divisionId) {
+    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/ranking-config`)
+  }
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/ranking-config`)
+}
+
+/** 排名规则修改：body { template }，模板清单见 utils/rankingOptions */
+export function updateRankingConfig(tournamentId, divisionId, template) {
+  const body = { template }
+  if (divisionId) {
+    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/ranking-config`, {
+      method: 'PUT',
+      body,
+    })
+  }
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/ranking-config`, {
+    method: 'PUT',
+    body,
+  })
+}
+
+/** 出线资格人工覆盖：overrides = [{ groupNo, rankSlot, playerId }] */
+export function updateQualificationOverrides(tournamentId, divisionId, overrides) {
+  const body = { overrides }
+  if (divisionId) {
+    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/qualification-overrides`, {
+      method: 'PUT',
+      body,
+    })
+  }
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/qualification-overrides`, {
+    method: 'PUT',
+    body,
+  })
+}
