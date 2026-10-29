@@ -98,12 +98,16 @@ public class TournamentAccessGuard {
      * 用于出线资格覆盖、淘汰赛预览与生成等编排决策操作；SCORER（现场执裁）不在放行范围。
      */
     public void requireCreatorOrAdmin(String userId, String tournamentId) {
-        Tournament tournament = requireTournament(tournamentId);
+        requireCreatorOrAdmin(userId, requireTournament(tournamentId));
+    }
+
+    /** 同上，但复用调用方已加载（且可能已加锁）的赛事实体，避免重复查询。 */
+    public void requireCreatorOrAdmin(String userId, Tournament tournament) {
         requireNotArchived(tournament);
         if (StrUtil.equals(userId, tournament.getCreatorUserId())) {
             return;
         }
-        if (hasAdminGrant(userId, tournamentId)) {
+        if (hasAdminGrant(userId, tournament.getId())) {
             return;
         }
         throw new IllegalArgumentException("仅创建者或赛务管理员可操作");

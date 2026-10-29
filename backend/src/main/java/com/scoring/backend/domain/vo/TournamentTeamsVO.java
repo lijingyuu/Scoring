@@ -9,6 +9,8 @@ public class TournamentTeamsVO {
     private Integer participantType;
     private Integer teamMatchTemplate;
     private Boolean creator;
+    /** 当前用户是否可编辑队伍（未归档且（创建者或 ADMIN 授权））。前端编辑入口与 team-edit 页面校验统一以此为准。 */
+    private Boolean canEdit;
     /** 赛事聚合状态（0 未开始/1 进行中/2 已结束），前端用于个人赛「未开赛才可改名」的门槛展示 */
     private Integer tournamentStatus;
      /** 是否有任何开赛痕迹（记分/执裁锁/完赛/退赛）。个人赛前端据此判断是否可改名。 */
@@ -26,6 +28,8 @@ public class TournamentTeamsVO {
     public void setTeamMatchTemplate(Integer teamMatchTemplate) { this.teamMatchTemplate = teamMatchTemplate; }
     public Boolean getCreator() { return creator; }
     public void setCreator(Boolean creator) { this.creator = creator; }
+    public Boolean getCanEdit() { return canEdit; }
+    public void setCanEdit(Boolean canEdit) { this.canEdit = canEdit; }
     public Integer getTournamentStatus() { return tournamentStatus; }
     public void setTournamentStatus(Integer tournamentStatus) { this.tournamentStatus = tournamentStatus; }
      public Boolean getStarted() { return started; }

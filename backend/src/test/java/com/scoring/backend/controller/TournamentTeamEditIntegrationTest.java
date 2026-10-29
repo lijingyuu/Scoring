@@ -3,14 +3,22 @@ package com.scoring.backend.controller;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scoring.backend.ScoringBackendApplication;
+import com.scoring.backend.domain.entity.MatchEvent;
+import com.scoring.backend.domain.entity.MatchLineupConfig;
 import com.scoring.backend.domain.entity.Player;
+import com.scoring.backend.domain.entity.TeamMatchItem;
 import com.scoring.backend.domain.entity.Tournament;
  import com.scoring.backend.domain.entity.MatchRecord;
+ import com.scoring.backend.mapper.MatchEventMapper;
+ import com.scoring.backend.mapper.MatchLineupConfigMapper;
  import com.scoring.backend.mapper.MatchRecordMapper;
+import com.scoring.backend.mapper.TeamMatchItemMapper;
 import com.scoring.backend.domain.entity.TournamentTeamMember;
+import com.scoring.backend.domain.entity.TournamentRefereeGrant;
 import com.scoring.backend.domain.entity.User;
 import com.scoring.backend.mapper.PlayerMapper;
 import com.scoring.backend.mapper.TournamentMapper;
+import com.scoring.backend.mapper.TournamentRefereeGrantMapper;
 import com.scoring.backend.mapper.TournamentTeamMemberMapper;
 import com.scoring.backend.mapper.UserMapper;
 import com.scoring.backend.service.AuthService;
@@ -39,8 +47,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 创建者编辑队伍（改队名/追加队员/修改队员姓名号码）集成测试。
- * 有意不覆盖：增删队伍、删除队员（需求收窄，接口不支持）。
+ * 创建者编辑队伍（改队名/追加队员/修改队员姓名号码/队长、删除队员）集成测试。
+ * 有意不覆盖：增删队伍（需求收窄，接口不支持）。
  */
 @SpringBootTest(classes = ScoringBackendApplication.class)
 @AutoConfigureMockMvc
@@ -78,8 +86,20 @@ class TournamentTeamEditIntegrationTest {
      @Autowired
      private MatchRecordMapper matchRecordMapper;
 
+     @Autowired
+     private TournamentRefereeGrantMapper tournamentRefereeGrantMapper;
+
     @Autowired
     private UserMapper userMapper;
+
+    @Autowired
+    private TeamMatchItemMapper teamMatchItemMapper;
+
+    @Autowired
+    private MatchLineupConfigMapper matchLineupConfigMapper;
+
+    @Autowired
+    private MatchEventMapper matchEventMapper;
 
     @MockBean
     private AuthService authService;
@@ -87,7 +107,11 @@ class TournamentTeamEditIntegrationTest {
     @BeforeEach
     void setUp() {
         when(authService.verifyToken(anyString())).thenReturn("user-1");
+        tournamentRefereeGrantMapper.delete(new QueryWrapper<>());
         tournamentTeamMemberMapper.delete(new QueryWrapper<>());
+        matchEventMapper.delete(new QueryWrapper<>());
+        matchLineupConfigMapper.delete(new QueryWrapper<>());
+        teamMatchItemMapper.delete(new QueryWrapper<>());
         playerMapper.delete(new QueryWrapper<>());
         tournamentMapper.delete(new QueryWrapper<>());
         tournamentDivisionMapper.delete(new QueryWrapper<>());
@@ -154,7 +178,7 @@ class TournamentTeamEditIntegrationTest {
     }
 
     @Test
-    void finishedTournament_renameAllowedButMemberEditRejected() throws Exception {
+    void finishedTournament_shouldAllowRenameAndMemberEdit() throws Exception {
         String tournamentId = createVolleyballTournament();
         String teamId = firstTeamId(tournamentId, "雷暴");
         Tournament finished = new Tournament();
@@ -166,8 +190,11 @@ class TournamentTeamEditIntegrationTest {
                         .header("Authorization", "Bearer test-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"addMembers\": [{\"name\": \"完赛后加人\", \"jerseyNumber\": 9}]}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("赛事已完赛，仅允许修改队名"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        assertEquals(7, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
 
         mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
                         .header("Authorization", "Bearer test-token")
@@ -175,6 +202,7 @@ class TournamentTeamEditIntegrationTest {
                         .content("{\"name\": \"完赛改名\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
+        assertEquals("完赛改名", playerMapper.selectById(teamId).getName());
     }
 
     @Test
@@ -266,7 +294,47 @@ class TournamentTeamEditIntegrationTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
-                .andExpect(jsonPath("$.message").value("only creator can operate this tournament"));
+                .andExpect(jsonPath("$.message").value("仅创建者或赛务管理员可操作"));
+
+        assertEquals("雷暴", playerMapper.selectById(teamId).getName());
+    }
+
+    @Test
+    void adminReferee_canRenameTeamAndAppendMembers() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        grantRole(tournamentId, "user-2", TournamentRefereeGrant.GRANT_ROLE_ADMIN);
+        when(authService.verifyToken(eq("other-token"))).thenReturn("user-2");
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer other-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "管理员改名", "addMembers": [{"name": "管理员加人", "jerseyNumber": 9}]}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        assertEquals("管理员改名", playerMapper.selectById(teamId).getName());
+        assertEquals(7, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+    }
+
+    @Test
+    void scorerReferee_cannotRenameTeam() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        grantRole(tournamentId, "user-2", TournamentRefereeGrant.GRANT_ROLE_SCORER);
+        when(authService.verifyToken(eq("other-token"))).thenReturn("user-2");
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer other-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "越权改名"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("仅创建者或赛务管理员可操作"));
 
         assertEquals("雷暴", playerMapper.selectById(teamId).getName());
     }
@@ -451,7 +519,7 @@ class TournamentTeamEditIntegrationTest {
      }
  
      @Test
-     void updateTeam_individual_afterStart_shouldReject() throws Exception {
+     void updateTeam_individual_afterStart_shouldAllowRename() throws Exception {
          String tournamentId = createBadmintonIndividualTournament();
          String playerId = firstPlayerId(tournamentId, "选手甲");
  
@@ -471,8 +539,10 @@ class TournamentTeamEditIntegrationTest {
                          .content("""
                                  {"name": "开赛后改名"}
                                  """))
-                 .andExpect(status().isBadRequest())
-                 .andExpect(jsonPath("$.message").value("个人赛仅未开赛时支持修改选手姓名"));
+                 .andExpect(status().isOk())
+                 .andExpect(jsonPath("$.code").value(0));
+
+         assertEquals("开赛后改名", playerMapper.selectById(playerId).getName());
      }
  
      @Test
@@ -508,6 +578,501 @@ class TournamentTeamEditIntegrationTest {
                  .andExpect(jsonPath("$.message").value("选手姓名不能为空"));
      }
 
+    @Test
+    void removeRegularMember_succeeds() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberId = findMemberId(teamId, 3);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["%s"]}
+                                """.formatted(memberId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        assertEquals(5, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+        assertEquals(null, tournamentTeamMemberMapper.selectById(memberId));
+    }
+
+    @Test
+    void removeMember_inLineupConfig_rejected() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberId = findMemberId(teamId, 2);
+        String matchId = firstMatchId(tournamentId);
+
+        MatchLineupConfig lineup = new MatchLineupConfig();
+        lineup.setMatchId(matchId);
+        lineup.setGameNo(1);
+        lineup.setLeftCourtJson("[\"%s\"]".formatted(memberId));
+        lineup.setRightCourtJson("[]");
+        lineup.setLeftMiddlePairIndexesJson("[]");
+        lineup.setRightMiddlePairIndexesJson("[]");
+        lineup.setServeSide("left");
+        matchLineupConfigMapper.insert(lineup);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["%s"]}
+                                """.formatted(memberId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("该队员已出现在比赛记录（阵容/团体子场）中，不可删除"));
+
+        assertEquals(6, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+    }
+
+    @Test
+    void removeMember_inTeamMatchItem_rejected() throws Exception {
+        String tournamentId = createBadmintonTeamTournament();
+        String teamId = firstTeamId(tournamentId, "鹰队");
+        String memberId = findMemberId(teamId, null);
+
+        TeamMatchItem item = new TeamMatchItem();
+        item.setMatchId("match-fake");
+        item.setTournamentId(tournamentId);
+        item.setDisplayOrder(1);
+        item.setItemCode("M1");
+        item.setItemName("男单");
+        item.setPlayerCount(1);
+        item.setLeftMemberIdsJson("[\"%s\"]".formatted(memberId));
+        item.setRightMemberIdsJson("[]");
+        item.setStatus(0);
+        teamMatchItemMapper.insert(item);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["%s"]}
+                                """.formatted(memberId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("该队员已出现在比赛记录（阵容/团体子场）中，不可删除"));
+    }
+
+    @Test
+    void removeMember_inMatchEventSnapshot_rejected() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberId = findMemberId(teamId, 2);
+        String matchId = firstMatchId(tournamentId);
+
+        MatchEvent event = new MatchEvent();
+        event.setMatchId(matchId);
+        event.setEventSeq(1);
+        event.setEventType("roster_snapshot");
+        event.setGameNo(1);
+        event.setLeftScore(0);
+        event.setRightScore(0);
+        event.setServeSide("left");
+        event.setPayloadJson("{\"leftMembers\":[{\"id\":\"%s\",\"name\":\"二号\"}],\"rightMembers\":[]}".formatted(memberId));
+        matchEventMapper.insert(event);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["%s"]}
+                                """.formatted(memberId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("该队员已出现在比赛记录（阵容/团体子场）中，不可删除"));
+    }
+
+    @Test
+    void removeCaptain_withoutReplacement_rejected() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String captainId = findMemberId(teamId, 1);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["%s"]}
+                                """.formatted(captainId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("雷暴 全队必须有且仅有1名队长"));
+
+        assertEquals(6, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+    }
+
+    @Test
+    void removeCaptain_andSetNewCaptain_sameRequest_succeeds() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String captainId = findMemberId(teamId, 1);
+        String successorId = findMemberId(teamId, 2);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "removeMemberIds": ["%s"],
+                                  "updateMembers": [{"memberId": "%s", "captain": true}]
+                                }
+                                """.formatted(captainId, successorId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        assertEquals(5, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+        assertEquals(null, tournamentTeamMemberMapper.selectById(captainId));
+        assertEquals(true, tournamentTeamMemberMapper.selectById(successorId).getCaptain());
+        assertEquals(1, tournamentTeamMemberMapper.selectList(new QueryWrapper<TournamentTeamMember>()
+                .eq("participant_id", teamId).eq("is_captain", true)).size());
+    }
+
+    @Test
+    void setCaptain_alone_succeeds_oldCaptainAutoUnset() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String oldCaptainId = findMemberId(teamId, 1);
+        String successorId = findMemberId(teamId, 3);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"updateMembers": [{"memberId": "%s", "captain": true}]}
+                                """.formatted(successorId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        assertEquals(true, tournamentTeamMemberMapper.selectById(successorId).getCaptain());
+        assertEquals(false, tournamentTeamMemberMapper.selectById(oldCaptainId).getCaptain());
+    }
+
+    @Test
+    void setCaptain_explicitFalseOnOldCaptain_succeeds() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String oldCaptainId = findMemberId(teamId, 1);
+        String successorId = findMemberId(teamId, 3);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "updateMembers": [
+                                    {"memberId": "%s", "captain": true},
+                                    {"memberId": "%s", "captain": false}
+                                  ]
+                                }
+                                """.formatted(successorId, oldCaptainId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        assertEquals(true, tournamentTeamMemberMapper.selectById(successorId).getCaptain());
+        assertEquals(false, tournamentTeamMemberMapper.selectById(oldCaptainId).getCaptain());
+    }
+
+    @Test
+    void setCaptain_twoInOneRequest_rejected() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberTwo = findMemberId(teamId, 2);
+        String memberThree = findMemberId(teamId, 3);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "updateMembers": [
+                                    {"memberId": "%s", "captain": true},
+                                    {"memberId": "%s", "captain": true}
+                                  ]
+                                }
+                                """.formatted(memberTwo, memberThree)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("雷暴 同一请求只能将一名队员设为队长"));
+
+        assertEquals(true, tournamentTeamMemberMapper.selectById(findMemberId(teamId, 1)).getCaptain());
+    }
+
+    @Test
+    void removeMember_releasedJersey_reusableByNewMember() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberTwo = findMemberId(teamId, 2);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "removeMemberIds": ["%s"],
+                                  "addMembers": [{"name": "接替二号", "jerseyNumber": 2}]
+                                }
+                                """.formatted(memberTwo)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        assertEquals(6, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+        TournamentTeamMember replacement = tournamentTeamMemberMapper.selectOne(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId).eq("jersey_number", 2));
+        assertEquals("接替二号", replacement.getName());
+    }
+
+    @Test
+    void removeAndUpdateSameMember_conflictRejected() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberTwo = findMemberId(teamId, 2);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "removeMemberIds": ["%s"],
+                                  "updateMembers": [{"memberId": "%s", "name": "同名冲突"}]
+                                }
+                                """.formatted(memberTwo, memberTwo)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("同一队员不能同时删除和修改"));
+
+        assertEquals("二号", tournamentTeamMemberMapper.selectById(memberTwo).getName());
+    }
+
+    @Test
+    void removeNonexistentMember_rejected() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["not-exist"]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("队员不存在或已被删除"));
+    }
+
+    @Test
+    void adminReferee_canRemoveMember() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberId = findMemberId(teamId, 3);
+        grantRole(tournamentId, "user-2", TournamentRefereeGrant.GRANT_ROLE_ADMIN);
+        when(authService.verifyToken(eq("other-token"))).thenReturn("user-2");
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer other-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["%s"]}
+                                """.formatted(memberId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        assertEquals(5, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+    }
+
+    @Test
+    void scorerReferee_cannotRemoveMember() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberId = findMemberId(teamId, 3);
+        grantRole(tournamentId, "user-2", TournamentRefereeGrant.GRANT_ROLE_SCORER);
+        when(authService.verifyToken(eq("other-token"))).thenReturn("user-2");
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer other-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["%s"]}
+                                """.formatted(memberId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("仅创建者或赛务管理员可操作"));
+
+        assertEquals(6, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+    }
+
+    @Test
+    void archivedTournament_removeMemberRejected() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberId = findMemberId(teamId, 3);
+        Tournament tournament = tournamentMapper.selectById(tournamentId);
+        tournament.setArchived(true);
+        tournamentMapper.updateById(tournament);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["%s"]}
+                                """.formatted(memberId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value(409));
+
+        assertEquals(6, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+    }
+
+    @Test
+    void updateTeam_individual_withRemoveMemberIds_shouldReject() throws Exception {
+        String tournamentId = createBadmintonIndividualTournament();
+        String playerId = firstPlayerId(tournamentId, "选手甲");
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, playerId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["whatever"]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("个人赛仅支持修改选手姓名"));
+    }
+
+    @Test
+    void doublesFormTournament_removeMember_rejected() throws Exception {
+        // 个人双打形态：participantType=0 但搭档名单存在 tournament_team_member（历史/双打数据）。
+        // 不得因成员数据兜底误判为团体赛：双打按 participant id 引用，删搭档会破坏结构。
+        String tournamentId = createBadmintonIndividualTournament();
+        String playerId = firstPlayerId(tournamentId, "选手甲");
+        insertDoublesPartner(tournamentId, playerId, "搭档一", true, 1);
+        insertDoublesPartner(tournamentId, playerId, "搭档二", false, 2);
+        String memberId = tournamentTeamMemberMapper.selectOne(new QueryWrapper<TournamentTeamMember>()
+                .eq("participant_id", playerId).last("LIMIT 1")).getId();
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, playerId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": ["%s"]}
+                                """.formatted(memberId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("个人赛仅支持修改选手姓名"));
+
+        assertEquals(2, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", playerId)));
+    }
+
+    @Test
+    void doublesFormTournament_addMembers_rejected() throws Exception {
+        String tournamentId = createBadmintonIndividualTournament();
+        String playerId = firstPlayerId(tournamentId, "选手甲");
+        insertDoublesPartner(tournamentId, playerId, "搭档一", true, 1);
+        insertDoublesPartner(tournamentId, playerId, "搭档二", false, 2);
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, playerId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"addMembers": [{"name": "不该有的第三人"}]}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("个人赛仅支持修改选手姓名"));
+
+        assertEquals(2, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", playerId)));
+    }
+
+    @Test
+    void removeAllMembers_rejected_withKeepOneMessage() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        List<String> allMemberIds = tournamentTeamMemberMapper.selectList(
+                        new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId))
+                .stream().map(TournamentTeamMember::getId).toList();
+        assertEquals(6, allMemberIds.size());
+        String removeJson = allMemberIds.stream()
+                .map(id -> "" + '"' + id + '"')
+                .reduce((a, b) -> a + "," + b).orElseThrow();
+
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"removeMemberIds": [%s]}
+                                """.formatted(removeJson)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("队伍至少保留1名队员"));
+
+        assertEquals(6, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+    }
+
+    @Test
+    void removeThenAdd_displayOrder_continuesFromMaxNotSize() throws Exception {
+        String tournamentId = createVolleyballTournament();
+        String teamId = firstTeamId(tournamentId, "雷暴");
+        String memberFive = findMemberId(teamId, 5);
+        String memberSix = findMemberId(teamId, 6);
+
+        // 第一步：删 2 人（displayOrder 5、6）再补 1 人 → 补位者拿 7，名单变为 {1,2,3,4,7}
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "removeMemberIds": ["%s", "%s"],
+                                  "addMembers": [{"name": "补位七", "jerseyNumber": 7}]
+                                }
+                                """.formatted(memberFive, memberSix)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        // 第二步：再删 2 人（displayOrder 4、7）加 1 人 → 新队员 displayOrder 应为原 max+1 = 8，
+        // 而非按 size 基线算出的 6/7（复用或跳跃）
+        String memberFour = findMemberId(teamId, 4);
+        String memberSeven = findMemberId(teamId, 7);
+        mockMvc.perform(put("/api/v1/tournaments/{id}/teams/{participantId}", tournamentId, teamId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "removeMemberIds": ["%s", "%s"],
+                                  "addMembers": [{"name": "新队员", "jerseyNumber": 9}]
+                                }
+                                """.formatted(memberFour, memberSeven)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        TournamentTeamMember added = tournamentTeamMemberMapper.selectOne(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId).eq("jersey_number", 9));
+        assertNotNull(added);
+        assertEquals("新队员", added.getName());
+        assertEquals(8, added.getDisplayOrder());
+        assertEquals(4, tournamentTeamMemberMapper.selectCount(
+                new QueryWrapper<TournamentTeamMember>().eq("participant_id", teamId)));
+    }
+
+    private void insertDoublesPartner(String tournamentId, String participantId, String name,
+                                      boolean captain, int displayOrder) {
+        TournamentTeamMember member = new TournamentTeamMember();
+        member.setTournamentId(tournamentId);
+        member.setParticipantId(participantId);
+        member.setName(name);
+        member.setCaptain(captain);
+        member.setDisplayOrder(displayOrder);
+        tournamentTeamMemberMapper.insert(member);
+    }
+
+    private void grantRole(String tournamentId, String userId, String grantRole) {
+        TournamentRefereeGrant grant = new TournamentRefereeGrant();
+        grant.setId("grant-" + tournamentId + "-" + userId);
+        grant.setTournamentId(tournamentId);
+        grant.setUserId(userId);
+        grant.setGrantRole(grantRole);
+        tournamentRefereeGrantMapper.insert(grant);
+    }
+
     private String findMemberId(String teamId, Integer jerseyNumber) {
         TournamentTeamMember member = tournamentTeamMemberMapper.selectOne(new QueryWrapper<TournamentTeamMember>()
                 .eq("participant_id", teamId)
@@ -515,6 +1080,14 @@ class TournamentTeamEditIntegrationTest {
                 .last("LIMIT 1"));
         assertNotNull(member);
         return member.getId();
+    }
+
+    private String firstMatchId(String tournamentId) {
+        MatchRecord match = matchRecordMapper.selectOne(new QueryWrapper<MatchRecord>()
+                .eq("tournament_id", tournamentId)
+                .last("LIMIT 1"));
+        assertNotNull(match);
+        return match.getId();
     }
 
     private String createVolleyballTournament() throws Exception {

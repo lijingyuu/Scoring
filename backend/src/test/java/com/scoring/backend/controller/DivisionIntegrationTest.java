@@ -618,10 +618,11 @@ class DivisionIntegrationTest {
          assertEquals(2, matchRecordMapper.selectCount(new QueryWrapper<MatchRecord>()
                  .eq("division_id", divisionB).eq("stage_type", 0)));
  
-         // 小组赛未完时预览应被拒绝（与既有单组别行为一致：IllegalStateException → 5xx）
+         // 小组赛未完时预览应被拒绝（前置校验：IllegalArgumentException → 400，中文 message 直达前端）
          mockMvc.perform(post("/api/v1/tournaments/{id}/divisions/{did}/knockout-preview", tournamentId, divisionA)
                          .header("Authorization", "Bearer test-token"))
-                 .andExpect(status().is5xxServerError());
+                 .andExpect(status().isBadRequest())
+                 .andExpect(jsonPath("$.message").value("小组赛尚未全部完赛，暂不能预览/生成淘汰赛"));
  
          // 打完两组的全部小组赛
          finishAllMatches(divisionA, "user-division");

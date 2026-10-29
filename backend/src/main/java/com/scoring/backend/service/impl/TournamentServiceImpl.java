@@ -8,6 +8,7 @@ import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.scoring.backend.common.ConflictException;
 import com.scoring.backend.common.DuplicateKeySupport;
 import com.scoring.backend.domain.dto.CreateTournamentReq;
 import com.scoring.backend.domain.dto.GenerateKnockoutReq;
@@ -557,7 +558,11 @@ public class TournamentServiceImpl implements TournamentService {
         vo.setSportType(safeSportType(tournament));
         vo.setParticipantType(safeParticipantType(tournament));
         vo.setTeamMatchTemplate(safeTeamMatchTemplate(tournament));
-        vo.setCreator(StrUtil.isNotBlank(currentUserId) && StrUtil.equals(currentUserId, tournament.getCreatorUserId()));
+        boolean creator = StrUtil.isNotBlank(currentUserId) && StrUtil.equals(currentUserId, tournament.getCreatorUserId());
+        vo.setCreator(creator);
+        // 可编辑口径与后端 updateTeam 守卫一致：未归档且（创建者或 ADMIN 授权），SCORER/匿名/陌生人均 false。
+        // 前端 teams.vue 编辑入口与 team-edit.vue 页面级校验统一消费该字段，避免 ADMIN 被页面误拦。
+        vo.setCanEdit(!accessGuard.isArchived(tournament) && (creator || accessGuard.hasAdminGrant(currentUserId, tournamentId)));
         vo.setTournamentStatus(tournament.getStatus());
          vo.setStarted(teamEditService.hasStartedAnyMatch(tournamentId));
         vo.setTeamMatchItems(resolveTeamMatchItems(tournament));
@@ -598,7 +603,8 @@ public class TournamentServiceImpl implements TournamentService {
             throw new IllegalArgumentException("only group plus knockout tournaments can preview knockout");
         }
         if (Boolean.TRUE.equals(division.getKnockoutGenerated())) {
-            throw new IllegalStateException("knockout bracket already generated");
+            // 已生成属调用方可预期的业务状态冲突，用 409 直达前端（IllegalStateException 会被兜底成 500）
+            throw new ConflictException("淘汰赛已生成，无需重复操作");
         }
 
         GroupedKnockoutContext context = loadGroupedKnockoutContext(tournament, division);
@@ -639,7 +645,8 @@ public class TournamentServiceImpl implements TournamentService {
             throw new IllegalArgumentException("组别不存在: " + division.getId());
         }
         if (Boolean.TRUE.equals(lockedDivision.getKnockoutGenerated())) {
-            throw new IllegalStateException("knockout bracket already generated");
+            // 已生成属调用方可预期的业务状态冲突，用 409 直达前端（IllegalStateException 会被兜底成 500）
+            throw new ConflictException("淘汰赛已生成，无需重复操作");
         }
 
         GroupedKnockoutContext context = loadGroupedKnockoutContext(tournament, lockedDivision);
@@ -682,16 +689,17 @@ public class TournamentServiceImpl implements TournamentService {
         List<Player> players = rankingService.loadPlayers(division.getId());
         List<MatchRecord> groupMatches = rankingService.loadGroupMatches(division.getId());
         GroupStandingsVO standingsVO = rankingService.buildStandingsVO(tournament, division, players, groupMatches);
+        // 以下均为用户可预期的前置校验失败：中文消息 + IllegalArgumentException 走 400 直达前端
         if (!Boolean.TRUE.equals(standingsVO.getAllGroupMatchesFinished())) {
-            throw new IllegalStateException("group matches are not finished");
+            throw new IllegalArgumentException("小组赛尚未全部完赛，暂不能预览/生成淘汰赛");
         }
         if (Boolean.TRUE.equals(standingsVO.getHasUnresolvedTie())) {
-            throw new IllegalArgumentException("group ranking has unresolved tie");
+            throw new IllegalArgumentException("小组排名存在未决的同分，请先人工确认出线名单");
         }
 
         BracketEngine.KnockoutPlan plan = bracketEngine.buildGroupedKnockoutPlan(standingsVO);
         if (plan.slots().size() != safeInt(division.getKnockoutSlots())) {
-            throw new IllegalStateException("qualifier count does not match knockout slots");
+            throw new IllegalArgumentException("出线名额与淘汰赛签位数不匹配，请检查排名配置");
         }
         return new GroupedKnockoutContext(players, standingsVO, plan);
     }

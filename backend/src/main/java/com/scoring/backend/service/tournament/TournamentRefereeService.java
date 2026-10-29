@@ -102,7 +102,10 @@ public class TournamentRefereeService {
         TournamentRefereeAccessVO vo = new TournamentRefereeAccessVO();
         vo.setGranted(true);
         vo.setGrantRole(effectiveRole);
-        vo.setReferees(buildRefereeVOList(tournamentId));
+        // 名单分级：赛务管理员可见现场执裁名单，普通执裁裁判（SCORER）响应不带名单
+        vo.setReferees(TournamentRefereeGrant.GRANT_ROLE_ADMIN.equals(effectiveRole)
+                ? buildRefereeVOList(tournament, TournamentRefereeGrant.GRANT_ROLE_SCORER)
+                : List.of());
         return vo;
     }
 
@@ -189,10 +192,17 @@ public class TournamentRefereeService {
     }
 
     public List<TournamentRefereeVO> listReferees(String userId, String tournamentId) {
-        accessGuard.requireTournament(tournamentId);
-        // 双级口令模型：裁判名单含角色信息，仅创建者与赛务管理员（ADMIN）可见，普通执裁裁判不可见
-        accessGuard.requireCreatorOrAdmin(userId, tournamentId);
-        return buildRefereeVOList(tournamentId);
+        Tournament tournament = accessGuard.requireTournament(tournamentId);
+        accessGuard.requireNotArchived(tournament);
+        // 双级口令模型分级可见：创建者见全量名单；赛务管理员（ADMIN）仅见现场执裁（SCORER）名单；
+        // 普通执裁裁判与无权用户不可见
+        if (StrUtil.equals(userId, tournament.getCreatorUserId())) {
+            return buildRefereeVOList(tournament, null);
+        }
+        if (accessGuard.hasAdminGrant(userId, tournamentId)) {
+            return buildRefereeVOList(tournament, TournamentRefereeGrant.GRANT_ROLE_SCORER);
+        }
+        throw new IllegalArgumentException("仅创建者或赛务管理员可查看");
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -200,14 +210,22 @@ public class TournamentRefereeService {
         Tournament tournament = accessGuard.requireTournament(tournamentId);
         accessGuard.requireNotArchived(tournament);
 
-        // 只有创建者可以移除裁判
-        if (!StrUtil.equals(userId, tournament.getCreatorUserId())) {
-            throw new IllegalArgumentException("只有创建者可以移除裁判");
+        // 创建者可移除任意裁判；赛务管理员（ADMIN）仅可移除现场执裁（SCORER）级裁判
+        boolean isCreator = StrUtil.equals(userId, tournament.getCreatorUserId());
+        boolean isAdmin = !isCreator && accessGuard.hasAdminGrant(userId, tournamentId);
+        if (!isCreator && !isAdmin) {
+            throw new IllegalArgumentException("仅创建者或赛务管理员可移除裁判");
         }
 
         // 不能移除创建者自己（虽然创建者不会出现在裁判列表中）
         if (StrUtil.equals(refereeUserId, tournament.getCreatorUserId())) {
             throw new IllegalArgumentException("不能移除赛事创建者");
+        }
+        if (isAdmin) {
+            String targetRole = accessGuard.findRefereeRole(refereeUserId, tournamentId);
+            if (!TournamentRefereeGrant.GRANT_ROLE_SCORER.equals(targetRole)) {
+                throw new IllegalArgumentException("赛务管理员仅可移除现场执裁裁判");
+            }
         }
 
         tournamentRefereeGrantMapper.delete(
@@ -395,18 +413,33 @@ public class TournamentRefereeService {
 
         vo.setRefereeGranted(isReferee);
         vo.setCanOperateMatches(isCreator || isReferee);
-        vo.setCanManageReferees(isCreator);
+        // 创建者可管理全部裁判；赛务管理员（ADMIN）仅可移除 SCORER 级裁判
+        vo.setCanManageReferees(isCreator || isAdmin);
         vo.setRefereeRole(isReferee ? refereeRole : null);
         // 编排操作（出线覆盖/排签）：创建者或 ADMIN；未启用编排密码的赛事自然退化为仅创建者
         vo.setCanManageKnockout(isCreator || isAdmin);
     }
 
-    private List<TournamentRefereeVO> buildRefereeVOList(String tournamentId) {
+    /**
+     * 构建裁判名单 VO；创建者本人的授权行一律过滤（创建者权限内生，不需口令授权，也不应出现在可移除名单里）。
+     *
+     * @param grantRole 非空时只返回该角色的授权；SCORER 需同时包含历史空角色记录
+     */
+    private List<TournamentRefereeVO> buildRefereeVOList(Tournament tournament, String grantRole) {
+        QueryWrapper<TournamentRefereeGrant> wrapper = new QueryWrapper<TournamentRefereeGrant>()
+                .eq("tournament_id", tournament.getId());
+        if (TournamentRefereeGrant.GRANT_ROLE_SCORER.equals(grantRole)) {
+            wrapper.and(w -> w.eq("grant_role", TournamentRefereeGrant.GRANT_ROLE_SCORER)
+                    .or().isNull("grant_role")
+                    .or().eq("grant_role", ""));
+        } else if (StrUtil.isNotBlank(grantRole)) {
+            wrapper.eq("grant_role", grantRole);
+        }
         List<TournamentRefereeGrant> grants = tournamentRefereeGrantMapper.selectList(
-                new QueryWrapper<TournamentRefereeGrant>()
-                        .eq("tournament_id", tournamentId)
-                        .orderByAsc("create_time")
-        );
+                        wrapper.orderByAsc("create_time")
+                ).stream()
+                .filter(grant -> !StrUtil.equals(grant.getUserId(), tournament.getCreatorUserId()))
+                .collect(Collectors.toList());
 
         if (CollUtil.isEmpty(grants)) {
             return List.of();
