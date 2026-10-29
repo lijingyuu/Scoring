@@ -148,3 +148,56 @@ export function defaultBaseTemplateForRankingMode(mode, sportType = 0) {
   if (mode === TEAM_RANKING_MODE) return 'BADMINTON_TEAM_COMMON_1'
   return Number(sportType) === 1 ? 'FIVB_VOLLEYBALL' : 'BADMINTON_COMMON_1'
 }
+
+/**
+ * 排名模板清单（建赛流程与赛程页排名配置共用同一份文案）。
+ * mode: STANDARD / TEAM / RELAY；sportType: 0 羽毛球、1 排球。
+ */
+export function getRankingTemplateOptions(mode, sportType = 0, customSummary = '') {
+  const customOption = { value: 'CUSTOM', name: '自定义', desc: customSummary }
+  if (Number(sportType) === 1) {
+    return [
+      {
+        value: 'FIVB_VOLLEYBALL',
+        name: 'FIVB标准规则',
+        desc: '胜场、比赛积分、胜负局比、得失分比，再看直接交手。',
+      },
+      {
+        value: 'VOLLEYBALL_COMMON_1',
+        name: '胜场数/胜局数/得失分比',
+        desc: '先按胜场数排名，若胜场数相同，依次对比胜局数、得失分比',
+      },
+      customOption,
+    ]
+  }
+  if (mode === RELAY_RANKING_MODE) {
+    return [
+      {
+        value: 'BADMINTON_RELAY_COMMON_1',
+        name: '胜场数/两队直胜/小分得失比',
+        desc: '先按胜场数排名，若两队胜场相同先看直接交手，再看小分得失比。',
+      },
+      customOption,
+    ]
+  }
+  const commonOption = mode === TEAM_RANKING_MODE
+    ? {
+        value: 'BADMINTON_TEAM_COMMON_1',
+        name: '常用模板一',
+        desc: '胜场；两队直胜，多队看场内大分、场内局、局内小分。',
+      }
+    : {
+        value: 'BADMINTON_COMMON_1',
+        name: '胜场数/净胜局/得失分比',
+        desc: '先按胜场数排名，若胜场数相同，依次对比净胜局、得失分比。',
+      }
+  return [
+    {
+      value: 'BWF_BADMINTON',
+      name: 'BWF标准规则',
+      desc: '胜场优先；两人同分先看直胜，再看净胜局、净胜分。',
+    },
+    commonOption,
+    customOption,
+  ]
+}
