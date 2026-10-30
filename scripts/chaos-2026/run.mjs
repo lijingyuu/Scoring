@@ -887,7 +887,8 @@ async function fillOverridesAndGenerate(t, admin, worker) {
   const overrides = []
   for (const g of s.data.data.groups || []) {
     for (const row of g.standings || []) {
-      if (row.tieUnresolved) overrides.push({ groupNo: g.groupNo, rankSlot: row.rank, playerId: row.playerId })
+      // 只提交出线线内的待裁定槽位：后端要求恰好覆盖 requiredSlots，全量提交 tieUnresolved 会超交线外 rank 被 400 拒绝（夜测 R9×24 根因）
+      if (row.tieUnresolved && row.rank <= t.shape.qualifiers) overrides.push({ groupNo: g.groupNo, rankSlot: row.rank, playerId: row.playerId })
     }
   }
   if (!overrides.length) return false
