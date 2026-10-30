@@ -601,7 +601,7 @@ public class TournamentServiceImpl implements TournamentService {
         }
         requireNotArchived(tournament);
         if (TYPE_GROUP != division.getTournamentType()) {
-            throw new IllegalArgumentException("only group plus knockout tournaments can preview knockout");
+            throw new IllegalArgumentException("仅小组赛+淘汰赛制赛事可预览淘汰赛");
         }
         if (Boolean.TRUE.equals(division.getKnockoutGenerated())) {
             // 已生成属调用方可预期的业务状态冲突，用 409 直达前端（IllegalStateException 会被兜底成 500）
@@ -639,7 +639,7 @@ public class TournamentServiceImpl implements TournamentService {
         }
         requireNotArchived(tournament);
         if (TYPE_GROUP != division.getTournamentType()) {
-            throw new IllegalArgumentException("only group plus knockout tournaments can generate knockout");
+            throw new IllegalArgumentException("仅小组赛+淘汰赛制赛事可生成淘汰赛");
         }
         TournamentDivision lockedDivision = tournamentDivisionMapper.selectByIdForUpdate(division.getId());
         if (lockedDivision == null) {
