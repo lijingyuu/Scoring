@@ -818,7 +818,7 @@ function samePair(left, right) {
   );
 }
 
-function sanitizeLiberoSetup(side) {
+function sanitizeLiberoSetup(side, rosterMembers = null) {
   if (!teamDraftComplete(side)) {
     clearLiberoSetup(side);
     return;
@@ -827,8 +827,9 @@ function sanitizeLiberoSetup(side) {
   const draft =
     actualSide === "right" ? draftRightCourt.value : draftLeftCourt.value;
   const onCourt = new Set(draft.filter(Boolean));
-  const members =
-    actualSide === "right"
+  const members = Array.isArray(rosterMembers)
+    ? rosterMembers
+    : actualSide === "right"
       ? rightTeam.value.members || []
       : leftTeam.value.members || [];
   const memberIds = new Set(members.map((member) => member.id));
@@ -1114,7 +1115,7 @@ function resetCurrentEditorLiberoSetup() {
   activeLiberoKey.value = "libero1Id";
 }
 
-function applyDraftFromState(state) {
+function applyDraftFromState(state, rosters = null) {
   const normalized = normalizeMatchState(state);
   displaySideSwapped.value = false;
   screenLeftParticipantSide.value = normalizeParticipantSide(
@@ -1139,8 +1140,8 @@ function applyDraftFromState(state) {
   pendingMiddlePairIndexes.value = [];
   activeLiberoKey.value = "libero1Id";
   ensureReportMetaDraft(normalized.reportMetaDraft);
-  sanitizeLiberoSetup("left");
-  sanitizeLiberoSetup("right");
+  sanitizeLiberoSetup("left", rosters?.leftMembers || null);
+  sanitizeLiberoSetup("right", rosters?.rightMembers || null);
 }
 
 function buildBaseState() {
@@ -1194,9 +1195,12 @@ function swapStartingSides() {
   const previousLeftTeam = leftTeam.value;
   const previousRightTeam = rightTeam.value;
   const swappedState = swapMatchStateSides(buildCurrentLineupState());
-  applyDraftFromState(swappedState);
   leftTeam.value = previousRightTeam;
   rightTeam.value = previousLeftTeam;
+  applyDraftFromState(swappedState, {
+    leftMembers: previousRightTeam?.members,
+    rightMembers: previousLeftTeam?.members,
+  });
   backToSetupHome();
   persistCurrentLineupDraft(swappedState);
 }

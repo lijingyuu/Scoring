@@ -397,4 +397,49 @@ describe('Volleyball Scoreboard: force full games (BO3 打满三局)', () => {
     expect(sb.currentGameNo.value).toBe(3)
     expect(sb.isTransitioningToNextGame.value).toBe(true)
   })
+
+  /** 场景 5：自由人绑定跨局继承——非空 libero setup 必须随 2:0 → 第三局过渡一起继承 */
+  it('打满三局开启：2:0 进第三局时非空自由人绑定随过渡继承', async () => {
+    const matchId = 'm_ff_libero_inherit'
+    const sb = createScoreboard({ forceFullGames: true, matchId })
+    sb.matchId.value = matchId
+    const snap = sb.buildSnapshot()
+    snap.leftLiberoSetup = { pairIndexes: [2, 3], libero1Id: 'A7', libero2Id: 'A7' }
+    snap.rightLiberoSetup = { pairIndexes: [2, 3], libero1Id: 'B7', libero2Id: 'B7' }
+    sb.applyState(snap)
+    sb.persistState()
+
+    const seeded = loadMatchState(matchId)
+    expect(seeded.leftLiberoSetup.libero1Id).toBe('A7')
+    expect(seeded.rightLiberoSetup.libero1Id).toBe('B7')
+
+    sb.currentGameNo.value = 2
+    sb.leftGameWins.value = 1
+    sb.rightGameWins.value = 0
+    sb.leftScore.value = 25
+    sb.rightScore.value = 20
+    sb.finishGame('left')
+    await vi.advanceTimersByTimeAsync(2200)
+
+    const cached = loadMatchState(matchId)
+    expect(cached.currentGameNo).toBe(3)
+    expect(cached.lineupReady).toBe(false)
+    // 跨局换边后屏左侧变为 B 队，绑定随屏侧一起交换
+    expect(cached.screenLeftParticipantSide).toBe('right')
+    expect(cached.leftLiberoSetup.libero1Id).toBe('B7')
+    expect(cached.leftLiberoSetup.libero2Id).toBe('B7')
+    expect(cached.rightLiberoSetup.libero1Id).toBe('A7')
+    expect(cached.rightLiberoSetup.libero2Id).toBe('A7')
+    expect([...cached.leftLiberoSetup.pairIndexes].sort()).toEqual([2, 3])
+    expect([...cached.rightLiberoSetup.pairIndexes].sort()).toEqual([2, 3])
+
+    const transition = (cached.matchEvents || [])
+      .filter((item) => item.type === 'side_switch' && Number(item.gameNo) === 3)
+      .at(-1)
+    expect(transition?.payload?.reason).toBe('between_games')
+    expect(transition?.syncStatus).toBe('synced')
+    expect(transition?.payload?.runtime?.leftLiberoSetup?.libero1Id).toBe('B7')
+    expect(transition?.payload?.runtime?.rightLiberoSetup?.libero1Id).toBe('A7')
+    expect(transition?.payload?.runtime?.leftLiberoSetup?.pairIndexes).toEqual([2, 3])
+  })
 })
