@@ -13,6 +13,25 @@ import {
 import { useScoreboard } from './composables/useScoreboard'
 
 /**
+ * 记分牌无头动作词典（首发页动作见 lineup-flow-fuzzer 的 LINEUP_FLOW_ACTIONS）。
+ * 新增用户可见按钮时必须同步此表、
+ * 实际动作分派与《测试策略.md》§10.1 清单，三者缺一即为覆盖缺口。
+ */
+export const VOLLEYBALL_FUZZER_ACTIONS = Object.freeze([
+  'SCORE',
+  'UNDO',
+  'SUBSTITUTION',
+  'TIMEOUT',
+  'CONFIRM_CAPTAIN',
+  'CONFIRM_SIDE_SWITCH',
+  'KEEP_CURRENT_SIDE',
+  'ROTATE_STARTING_LINEUP',
+  'NEXT_GAME_TRANSITION',
+  'REENTER_RELOAD',
+  'HOSTILE_SUB',
+])
+
+/**
  * 确定性伪随机数发生器 (Mulberry32)
  * 只要 seed 一致，产生的所有随机数和动作流 100% 幂等可复现。
  */
@@ -42,7 +61,9 @@ export function createPRNG(initialSeed = 123456789) {
 /**
  * 随机生成比赛规则与双队花名册大名单
  */
-export function generateMatchScenario(prng, matchIndex = 1) {
+export function generateMatchScenario(prng, matchIndex = 1, options = {}) {
+  // §10.4：默认非空绑定；空绑定只能由用例显式 opt-out。
+  const bindLibero = options.liberoMode !== 'empty'
   const bestOf = prng.choice([3, 5])
   const gamesToWin = Math.ceil(bestOf / 2)
   const pointsToWin = prng.choice([25, 21])
@@ -79,6 +100,9 @@ export function generateMatchScenario(prng, matchIndex = 1) {
   const rightStartingCourt = ['B_4', 'B_3', 'B_2', 'B_5', 'B_6', 'B_1']
 
   const initialServeSide = prng.choice(['left', 'right'])
+  // 保持默认场景的随机序列不变：空绑定 opt-out 也消耗同样两次 randBool
+  const leftLibero2Id = prng.randBool(0.3) ? 'A_8' : ''
+  const rightLibero2Id = prng.randBool(0.3) ? 'B_8' : ''
 
   return {
     matchId: `match_fuzz_${matchIndex}_${prng.seed}`,
@@ -97,18 +121,103 @@ export function generateMatchScenario(prng, matchIndex = 1) {
       leftCourt: leftStartingCourt,
       rightCourt: rightStartingCourt,
       leftLiberoSetup: {
-        pairIndexes: [2, 3], // 副攻对角
-        libero1Id: 'A_7',
-        libero2Id: prng.randBool(0.3) ? 'A_8' : '',
+        pairIndexes: bindLibero ? [2, 3] : [], // 副攻对角
+        libero1Id: bindLibero ? 'A_7' : '',
+        libero2Id: bindLibero ? leftLibero2Id : '',
       },
       rightLiberoSetup: {
-        pairIndexes: [2, 3],
-        libero1Id: 'B_7',
-        libero2Id: prng.randBool(0.3) ? 'B_8' : '',
+        pairIndexes: bindLibero ? [2, 3] : [],
+        libero1Id: bindLibero ? 'B_7' : '',
+        libero2Id: bindLibero ? rightLibero2Id : '',
       },
       serveSide: initialServeSide,
     },
   }
+}
+
+function normalizeLiberoBinding(setup) {
+  const pairIndexes = Array.isArray(setup?.pairIndexes)
+    ? setup.pairIndexes.map((n) => Number(n)).filter((n) => Number.isInteger(n)).sort((a, b) => a - b)
+    : []
+  return {
+    pairIndexes,
+    libero1Id: setup?.libero1Id || '',
+    libero2Id: setup?.libero2Id || '',
+  }
+}
+
+function signatureOfBinding(binding, ignorePairIndexes = false) {
+  return [
+    binding.libero1Id,
+    binding.libero2Id,
+    ignorePairIndexes ? '*' : binding.pairIndexes.join(','),
+  ].join('|')
+}
+
+function bindingMapByParticipant(state, scenario) {
+  // screenLeftParticipantSide 翻转时，屏幕左列是参赛方右队；
+  // 绑定存活必须按“队伍/参赛方”比较，不能按屏幕左右比较。
+  const flipped = state.screenLeftParticipantSide === 'right'
+  return {
+    leftTeam: {
+      team: scenario.leftTeam,
+      court: flipped ? state.rightCourt : state.leftCourt,
+      binding: normalizeLiberoBinding(flipped ? state.rightLiberoSetup : state.leftLiberoSetup),
+    },
+    rightTeam: {
+      team: scenario.rightTeam,
+      court: flipped ? state.leftCourt : state.rightCourt,
+      binding: normalizeLiberoBinding(flipped ? state.leftLiberoSetup : state.rightLiberoSetup),
+    },
+  }
+}
+
+function isBindingRosterValid(entry) {
+  const binding = entry.binding
+  const ids = [binding.libero1Id, binding.libero2Id].filter(Boolean)
+  if (!ids.length) return false
+  if (binding.pairIndexes.length !== 2) return false
+  const roster = new Set((entry.team?.members || []).map((member) => member.id))
+  const onCourt = new Set((entry.court || []).filter(Boolean))
+  return ids.every((id) => roster.has(id) && !onCourt.has(id))
+}
+
+/**
+ * 可复用的“自由人绑定存活”断言（§10.3 第 12/15 条）。
+ * 非显式编辑动作前后，同一参赛方的 libero id 不得静默丢失；
+ * pairIndexes 仅在显式轮次修正（allowPairIndexChange）时允许变化。
+ * UNDO/显式解绑等历史回滚动作可用 allowBindingChange 跳过。
+ */
+export function auditLiberoBindingSurvival(previousState, nextState, scenario, context = {}) {
+  const anomalies = []
+  if (!previousState || !nextState || !scenario) return anomalies
+  if (context.allowBindingChange) return anomalies
+
+  const before = bindingMapByParticipant(previousState, scenario)
+  const after = bindingMapByParticipant(nextState, scenario)
+  const allowPairIndexChange = !!context.allowPairIndexChange
+
+  for (const key of ['leftTeam', 'rightTeam']) {
+    const previousEntry = before[key]
+    // 绑定本身非法（名册外/在场上/对角不完整）时，sanitize 清空属于合法修正
+    if (!isBindingRosterValid(previousEntry)) continue
+    const nextEntry = after[key]
+    const sameIds = signatureOfBinding(previousEntry.binding, true)
+      === signatureOfBinding(nextEntry.binding, true)
+    const samePairs = signatureOfBinding(previousEntry.binding)
+      === signatureOfBinding(nextEntry.binding)
+    if (sameIds && (allowPairIndexChange || samePairs)) continue
+    anomalies.push({
+      severity: 'CRITICAL',
+      type: 'LIBERO_BINDING_LOST',
+      message: `${previousEntry.team?.name || key} 自由人绑定被非显式编辑改写: `
+        + `动作前 ${previousEntry.binding.libero1Id || '-'}/${previousEntry.binding.libero2Id || '-'} `
+        + `pair=[${previousEntry.binding.pairIndexes.join(',')}]，动作后 `
+        + `${nextEntry.binding.libero1Id || '-'}/${nextEntry.binding.libero2Id || '-'} `
+        + `pair=[${nextEntry.binding.pairIndexes.join(',')}]（action=${context.action || 'unknown'}）`,
+    })
+  }
+  return anomalies
 }
 
 /**
@@ -251,6 +360,11 @@ export function auditStateInvariants(state, scenario, context = {}) {
     })
   }
 
+  // ---- Invariant 5: 绑定存活（需要动作前后两帧）----
+  if (context.previousState) {
+    anomalies.push(...auditLiberoBindingSurvival(context.previousState, state, scenario, context))
+  }
+
   return anomalies
 }
 
@@ -271,6 +385,8 @@ export function extractScoreboardSnapshot(sb) {
     rightTimeouts: sb.rightTimeouts.value,
     leftCourt: sb.leftCourt.value ? [...sb.leftCourt.value] : [],
     rightCourt: sb.rightCourt.value ? [...sb.rightCourt.value] : [],
+    leftLiberoSetup: cloneLiberoSetup(sb.leftLiberoSetup?.value),
+    rightLiberoSetup: cloneLiberoSetup(sb.rightLiberoSetup?.value),
     leftCaptainMemberId: sb.captainCandidateMemberId?.value || '',
     historyStackDepth: sb.historyStack.value ? sb.historyStack.value.length : 0,
     retiredSide: sb.retiredSide.value,
@@ -421,6 +537,7 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
     hostileRejected: 0,
     timeouts: 0,
     capHits: 0,
+    rotationAdjusts: 0,
     gamesPlayed: 1,
   }
   let totalActionCount = 0
@@ -480,6 +597,7 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
 
   while (!sb.matchEnded.value && totalActionCount < maxTotalActions) {
     totalActionCount++
+    const beforeSnapshot = extractScoreboardSnapshot(sb)
 
     // 1. 决胜局 8 分换边弹窗优先处理（80% 确认换边 / 20% 保持本半场，
     //    覆盖 keepCurrentDisplaySide 分支——它有独立的倒计时与已处理标记）
@@ -496,7 +614,11 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
       vi.advanceTimersByTime(200)
 
       const switchSnapshot = extractScoreboardSnapshot(sb)
-      const switchAnomalies = auditStateInvariants(switchSnapshot, scenario, { step: totalActionCount, action: 'CONFIRM_SIDE_SWITCH' })
+      const switchAnomalies = auditStateInvariants(switchSnapshot, scenario, {
+        step: totalActionCount,
+        action: keepCurrentSide ? 'KEEP_CURRENT_SIDE' : 'CONFIRM_SIDE_SWITCH',
+        previousState: beforeSnapshot,
+      })
       if (switchAnomalies.length) {
         recordedAnomalies.push({ step: totalActionCount, action: 'CONFIRM_SIDE_SWITCH', anomalies: switchAnomalies, stateSnapshot: switchSnapshot })
       }
@@ -509,6 +631,15 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
       actionHistory.push({ step: totalActionCount, action: 'CONFIRM_CAPTAIN', side: sb.captainPromptSide.value })
       sb.confirmCaptainSelection()
       vi.advanceTimersByTime(200)
+      const captainSnapshot = extractScoreboardSnapshot(sb)
+      const captainAnomalies = auditStateInvariants(captainSnapshot, scenario, {
+        step: totalActionCount,
+        action: 'CONFIRM_CAPTAIN',
+        previousState: beforeSnapshot,
+      })
+      if (captainAnomalies.length) {
+        recordedAnomalies.push({ step: totalActionCount, action: 'CONFIRM_CAPTAIN', anomalies: captainAnomalies, stateSnapshot: captainSnapshot })
+      }
       traceFrame(totalActionCount, 'CONFIRM_CAPTAIN')
       continue
     }
@@ -516,7 +647,45 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
     // 3. 局间转换处理
     if (sb.isTransitioningToNextGame.value) {
       handleBetweenGameTransition()
+      const transitionSnapshot = extractScoreboardSnapshot(sb)
+      const transitionAnomalies = auditStateInvariants(transitionSnapshot, scenario, {
+        step: totalActionCount,
+        action: 'NEXT_GAME_TRANSITION',
+        previousState: beforeSnapshot,
+      })
+      if (transitionAnomalies.length) {
+        recordedAnomalies.push({ step: totalActionCount, action: 'NEXT_GAME_TRANSITION', anomalies: transitionAnomalies, stateSnapshot: transitionSnapshot })
+      }
       traceFrame(totalActionCount, 'NEXT_GAME_TRANSITION')
+      continue
+    }
+
+    // 3b. 0:0 首发轮次整体修正（每场至少覆盖一次）。显式动作允许
+    // pairIndexes 旋转，但必须证明 libero id 仍随队存活。
+    if (sb.canAdjustStartingRotation.value && matchStats.rotationAdjusts === 0) {
+      const rotationSide = prng.choice(['left', 'right'])
+      const direction = prng.choice(['clockwise', 'counterclockwise'])
+      actionHistory.push({
+        step: totalActionCount,
+        action: 'ROTATE_STARTING_LINEUP',
+        side: rotationSide,
+        direction,
+      })
+      sb.rotateStartingLineup(rotationSide, direction)
+      vi.advanceTimersByTime(200)
+      matchStats.rotationAdjusts++
+
+      const rotationSnapshot = extractScoreboardSnapshot(sb)
+      const rotationAnomalies = auditStateInvariants(rotationSnapshot, scenario, {
+        step: totalActionCount,
+        action: 'ROTATE_STARTING_LINEUP',
+        previousState: beforeSnapshot,
+        allowPairIndexChange: true,
+      })
+      if (rotationAnomalies.length) {
+        recordedAnomalies.push({ step: totalActionCount, action: 'ROTATE_STARTING_LINEUP', anomalies: rotationAnomalies, stateSnapshot: rotationSnapshot })
+      }
+      traceFrame(totalActionCount, 'ROTATE_STARTING_LINEUP')
       continue
     }
 
@@ -572,7 +741,10 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
 
       // 常规不变式审计
       const scoreSnapshot = extractScoreboardSnapshot(sb)
-      const stepAnomalies = auditStateInvariants(scoreSnapshot, scenario, actionItem)
+      const stepAnomalies = auditStateInvariants(scoreSnapshot, scenario, {
+        ...actionItem,
+        previousState: beforeSnapshot,
+      })
       if (stepAnomalies.length) {
         recordedAnomalies.push({ step: totalActionCount, action: 'SCORE', anomalies: stepAnomalies, stateSnapshot: scoreSnapshot })
       }
@@ -596,7 +768,13 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
         })
 
         const undoSnapshot = extractScoreboardSnapshot(sb)
-        const stepAnomalies = auditStateInvariants(undoSnapshot, scenario, { step: totalActionCount, action: 'UNDO' })
+        const stepAnomalies = auditStateInvariants(undoSnapshot, scenario, {
+          step: totalActionCount,
+          action: 'UNDO',
+          previousState: beforeSnapshot,
+          // 撤销是历史回滚，绑定可合法回到更早的快照
+          allowBindingChange: true,
+        })
         if (stepAnomalies.length) {
           recordedAnomalies.push({ step: totalActionCount, action: 'UNDO', anomalies: stepAnomalies, stateSnapshot: undoSnapshot })
         }
@@ -640,7 +818,11 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
           })
 
           const subSnapshot = extractScoreboardSnapshot(sb)
-          const stepAnomalies = auditStateInvariants(subSnapshot, scenario, { step: totalActionCount, action: 'SUBSTITUTION' })
+          const stepAnomalies = auditStateInvariants(subSnapshot, scenario, {
+            step: totalActionCount,
+            action: 'SUBSTITUTION',
+            previousState: beforeSnapshot,
+          })
           if (stepAnomalies.length) {
             recordedAnomalies.push({ step: totalActionCount, action: 'SUBSTITUTION', anomalies: stepAnomalies, stateSnapshot: subSnapshot })
           }
@@ -686,7 +868,11 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
       // 清理选择残留，避免污染后续合法动作
       sb.selectedBench.value = { side: '', memberId: '' }
       const hostileSnapshot = extractScoreboardSnapshot(sb)
-      const hostileAnomalies = auditStateInvariants(hostileSnapshot, scenario, { step: totalActionCount, action: 'HOSTILE_SUB' })
+      const hostileAnomalies = auditStateInvariants(hostileSnapshot, scenario, {
+        step: totalActionCount,
+        action: 'HOSTILE_SUB',
+        previousState: beforeSnapshot,
+      })
       const intruderOnCourt = hostileSnapshot.leftCourt.includes(intruder.id)
         || hostileSnapshot.rightCourt.includes(intruder.id)
       // 判定"被接受"只看异队球员是否出现在【被攻击屏侧】的场上；
@@ -733,9 +919,14 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
       && prng.randBool(0.02)
     ) {
       matchStats.reloads++
+      const preReloadSnapshot = extractScoreboardSnapshot(sb)
       await reenterMatchFromStorage()
       const reloadSnapshot = extractScoreboardSnapshot(sb)
-      const reloadAnomalies = auditStateInvariants(reloadSnapshot, scenario, { step: totalActionCount, action: 'REENTER_RELOAD' })
+      const reloadAnomalies = auditStateInvariants(reloadSnapshot, scenario, {
+        step: totalActionCount,
+        action: 'REENTER_RELOAD',
+        previousState: preReloadSnapshot,
+      })
       if (reloadAnomalies.length) {
         recordedAnomalies.push({
           step: totalActionCount,
@@ -863,6 +1054,7 @@ export async function runFuzzerBatch(matchCount = 10, options = {}) {
     totalHostileSubs: 0,
     totalHostileRejected: 0,
     totalTimeouts: 0,
+    totalRotationAdjusts: 0,
     totalCapHits: 0,
     matchesDecidingGameReached: 0,
     gamesPlayedHistogram: {},
@@ -876,6 +1068,7 @@ export async function runFuzzerBatch(matchCount = 10, options = {}) {
     coverage.totalHostileSubs += ms.hostileSubs || 0
     coverage.totalHostileRejected += ms.hostileRejected || 0
     coverage.totalTimeouts += ms.timeouts || 0
+    coverage.totalRotationAdjusts += ms.rotationAdjusts || 0
     coverage.totalCapHits += ms.capHits || 0
     if (ms.decidingGameReached) coverage.matchesDecidingGameReached++
     const gp = String(ms.gamesPlayed || 0)
