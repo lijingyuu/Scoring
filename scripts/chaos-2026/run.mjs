@@ -110,6 +110,8 @@ function mulberry32(a) {
 }
 
 const lockedOut = new Set()
+// 阵容持久性场景每个 match 只跑一次，避免重复改写同一 match 的跨局阵容配置
+const lineupScenarioDone = new Set()
 
 const rng = mulberry32(cfg.seed)
 const rint = (n) => Math.floor(rng() * n)
@@ -1703,6 +1705,135 @@ async function scenarioDeleteMemberInLineup(t, worker) {
     `status=${del.status} msg=${del.message || ''}`)
 }
 
+// 非空自由人绑定 × 跨局阵容持久性（2026-11-02 事故后的后端可达断言）。
+// 背景：决胜局换边丢失自由人的根因在 lineup.vue 的 swapStartingSides 页面内时序，
+// 该动作不调专属 API，HTTP 引擎无法复现；本场景只守住后端持久化与跨局回退继承：
+// 保存第 1 局（非空绑定）→ 精确读取 →（可保存第 2 局）→ 读取未保存的第 3 局，
+// 绑定不得被静默清空。页面级换边回归见 docs/testing/测试策略.md §10（第二阶段）。
+// 运行：需活后端 + mysql CLI（recordProbe/ensureGrant 依赖）。
+//   node scripts/chaos-2026/run.mjs --profile smoke --run-id <runId>
+function lineupConfigOf(resp) {
+  const d = resp?.data?.data
+  if (!d) return null
+  return {
+    exists: d.exists === true,
+    effectiveFromGameNo: d.effectiveFromGameNo == null ? null : Number(d.effectiveFromGameNo),
+    leftLibero1Id: d.config?.left?.libero1Id || '',
+    rightLibero1Id: d.config?.right?.libero1Id || '',
+    leftPair: Array.isArray(d.config?.left?.middlePairIndexes) ? d.config.left.middlePairIndexes : [],
+    leftCourt: Array.isArray(d.config?.left?.court) ? d.config.left.court : [],
+    rightCourt: Array.isArray(d.config?.right?.court) ? d.config.right.court : [],
+  }
+}
+
+function lineupBindingKept(cfg, leftLiberoId, rightLiberoId) {
+  return Boolean(cfg)
+    && cfg.leftLibero1Id === leftLiberoId
+    && cfg.rightLibero1Id === rightLiberoId
+    && cfg.leftCourt.length === 6 && cfg.leftCourt.every(Boolean)
+    && cfg.rightCourt.length === 6 && cfg.rightCourt.every(Boolean)
+}
+
+async function scenarioLineupLiberoPersistence(t, worker) {
+  if (t.shape.tournamentType !== 1 || t.archived || t.status === 2) return
+  const matches = await fetchMatches(t, worker)
+  const candidates = readyMatches(matches).filter((m) => m.stageType === 0 && !lineupScenarioDone.has(m.id))
+  if (!candidates.length) return
+
+  const m = pick(candidates)
+  await t.loadTeams(worker)
+  const left = t.teamOf(m.leftPlayerId)
+  const right = t.teamOf(m.rightPlayerId)
+  if (!left || !right) return
+  const courtOf = (team) => (team.members || []).filter((x) => !x.libero).slice(0, 6).map((x) => x.id)
+  const liberoOf = (team) => (team.members || []).find((x) => x.libero)
+  const leftCourt = courtOf(left)
+  const rightCourt = courtOf(right)
+  const leftLibero = liberoOf(left)
+  const rightLibero = liberoOf(right)
+  if (leftCourt.length !== 6 || rightCourt.length !== 6 || !leftLibero || !rightLibero) return
+
+  const user = pick(liveScorers())
+  await t.ensureGrant(user, 'SCORER', worker)
+  const lockToken = `lp_${Date.now()}_${rint(1e6)}`
+  const lock = await call({
+    action: 'scenario.lineupPersist.lock', tier: 'scenario', worker, method: 'POST',
+    path: `/api/v1/matches/${m.id}/lock`, token: user.token,
+    body: { lockToken }, expect: { kind: 'any' }, capture: false,
+  })
+  if (!lock.ok || !lock.data?.data?.success) return
+  lineupScenarioDone.add(m.id)
+
+  const release = () => call({
+    action: 'scenario.lineupPersist.release', tier: 'scenario', worker, method: 'POST',
+    path: `/api/v1/matches/${m.id}/release`, token: user.token,
+    body: { lockToken }, expect: { kind: 'any' }, capture: false,
+  })
+  const save = (gameNo) => call({
+    action: `scenario.lineupPersist.saveGame${gameNo}`, tier: 'scenario', worker, method: 'PUT',
+    path: `/api/v1/matches/${m.id}/lineup-config`, token: user.token,
+    headers: { 'X-Match-Lock-Token': lockToken },
+    body: {
+      gameNo, serveSide: 'left',
+      left: { court: leftCourt, middlePairIndexes: [2, 3], libero1Id: leftLibero.id, libero2Id: '' },
+      right: { court: rightCourt, middlePairIndexes: [2, 3], libero1Id: rightLibero.id, libero2Id: '' },
+    },
+    expect: { kind: 'ok' },
+    tolerate: ['该局比赛已结束并锁定', '该局阵容已被后续局的阵容配置锁定', '比赛已结束', '执裁会话已失效'],
+    capture: false,
+  })
+  const read = (gameNo) => call({
+    action: `scenario.lineupPersist.readGame${gameNo}`, tier: 'scenario', worker,
+    path: `/api/v1/matches/${m.id}/lineup-config?gameNo=${gameNo}`, token: user.token,
+    expect: { kind: 'ok' }, capture: false,
+  })
+
+  const save1 = await save(1)
+  if (!save1.ok) {
+    await release()
+    return
+  }
+
+  const read1 = await read(1)
+  const cfg1 = lineupConfigOf(read1)
+  recordProbe('scenario.lineupPersist.game1BindingKept',
+    read1.ok && cfg1?.exists === true && lineupBindingKept(cfg1, leftLibero.id, rightLibero.id),
+    `exists=${cfg1?.exists} left=${cfg1?.leftLibero1Id} right=${cfg1?.rightLibero1Id} pair=${JSON.stringify(cfg1?.leftPair)}`)
+
+  let effectiveFrom = 1
+  const save2 = await save(2)
+  if (save2.ok) {
+    effectiveFrom = 2
+    const read2 = await read(2)
+    const cfg2 = lineupConfigOf(read2)
+    recordProbe('scenario.lineupPersist.game2BindingKept',
+      read2.ok && cfg2?.exists === true && lineupBindingKept(cfg2, leftLibero.id, rightLibero.id),
+      `exists=${cfg2?.exists} left=${cfg2?.leftLibero1Id} right=${cfg2?.rightLibero1Id}`)
+  } else {
+    // 超时/竞态下后端可能已落库；以读取结果为准，避免把「已保存但响应丢失」判成回退错误
+    const read2 = await read(2)
+    const cfg2 = lineupConfigOf(read2)
+    if (read2.ok && cfg2?.exists === true) {
+      effectiveFrom = 2
+      recordProbe('scenario.lineupPersist.game2BindingKept',
+        lineupBindingKept(cfg2, leftLibero.id, rightLibero.id),
+        `saveRejectedButPersisted left=${cfg2?.leftLibero1Id} right=${cfg2?.rightLibero1Id}`)
+    }
+  }
+
+  // 第 3 局未显式保存：后端应按“最近局回退”返回第 1/2 局配置，绑定必须随队继承
+  const read3 = await read(3)
+  const cfg3 = lineupConfigOf(read3)
+  recordProbe('scenario.lineupPersist.carryForwardKeepsBinding',
+    read3.ok && cfg3?.exists === false
+      && cfg3.effectiveFromGameNo === effectiveFrom
+      && lineupBindingKept(cfg3, leftLibero.id, rightLibero.id),
+    `exists=${cfg3?.exists} from=${cfg3?.effectiveFromGameNo} expectFrom=${effectiveFrom} ` +
+    `left=${cfg3?.leftLibero1Id} right=${cfg3?.rightLibero1Id}`)
+
+  await release()
+}
+
 async function scenarioFiveFailures(t, worker) {
   const victim = users.scorers[11]
   const tasks = []
@@ -2244,7 +2375,7 @@ async function scenarioWorker() {
     const finished = world.tournaments.filter((t) => t.status === 2)
     const t = active.length ? pick(active) : (finished.length ? pick(finished) : null)
     if (!t || t.archived) { await sleep(1000); continue }
-    const n = round++ % 7
+    const n = round++ % 8
     try {
       if (n === 0) await scenarioConcurrentAuth(t, worker)
       else if (n === 1) await scenarioConcurrentLock(t, worker)
@@ -2253,6 +2384,7 @@ async function scenarioWorker() {
       else if (n === 4) await scenarioTeamCaptainChaos(t, worker)
       else if (n === 5) await scenarioDeleteMemberInLineup(t, worker)
       else if (n === 6) await scenarioFiveFailures(t, worker)
+      else if (n === 7) await scenarioLineupLiberoPersistence(t, worker)
       if (!t.archived) await scenarioArchivedConcurrentWrite(t, worker)
     } catch (e) {
       writeLog({ ts: new Date().toISOString(), seq: ++seq, worker, tier: 'scenario', action: 'scenario.error', verdict: 'ERROR', note: String(e).slice(0, 300) })

@@ -51,7 +51,7 @@ vi.mock('@/utils/match-lock', () => ({
 
 import { effectScope } from 'vue'
 import { useScoreboard } from './composables/useScoreboard'
-import { auditStateInvariants } from './scoreboard-fuzzer'
+import { auditStateInvariants, auditLiberoBindingSurvival } from './scoreboard-fuzzer'
 import {
   normalizeMatchState,
   swapMatchStateSides,
@@ -119,6 +119,17 @@ function generateTeam(prefix) {
 const LEFT_START = ['A_4', 'A_3', 'A_2', 'A_5', 'A_6', 'A_1']
 const RIGHT_START = ['B_4', 'B_3', 'B_2', 'B_5', 'B_6', 'B_1']
 
+// 首发页动作词典：与《测试策略.md》§10.1 对齐；新增按钮必须同步登记。
+const LINEUP_FLOW_ACTIONS = Object.freeze({
+  SCORE: 'SCORE',
+  UNDO: 'UNDO',
+  REENTER_LINEUP: 'REENTER_LINEUP',
+  CONFIRM_SIDE_SWITCH: 'CONFIRM_SIDE_SWITCH',
+  SWAP_STARTING_SIDES: 'SWAP_STARTING_SIDES',
+  SET_SERVE_SIDE: 'SET_SERVE_SIDE',
+  CONFIRM_LINEUP: 'CONFIRM_LINEUP',
+})
+
 function buildInitialCachedState(matchId, initialLineup) {
   return normalizeMatchState({
     matchId,
@@ -179,7 +190,19 @@ async function runFlowIteration(iterSeed) {
     serveSide: rnd.choice(['left', 'right']),
   }
 
-  const record = { iterSeed, matchId, games: [], failures: [] }
+  const record = {
+    iterSeed,
+    matchId,
+    games: [],
+    failures: [],
+    coverage: {
+      swapSides: 0,
+      setServeSide: 0,
+      reentries: 0,
+      undos: 0,
+      bindingChecks: 0,
+    },
+  }
   const fail = (message) => record.failures.push(message)
 
   saveMatchState(matchId, buildInitialCachedState(matchId, initialLineup))
@@ -236,6 +259,21 @@ async function runFlowIteration(iterSeed) {
     }
   }
 
+  // 非显式编辑动作前后校验绑定存活（§10.3 第 12/15 条）
+  function checkBindingSurvival(beforeSnap, action, options = {}) {
+    record.coverage.bindingChecks++
+    const afterSnap = extractSnapshot(sb)
+    const anomalies = auditLiberoBindingSurvival(
+      beforeSnap,
+      afterSnap,
+      { leftTeam, rightTeam, rules },
+      { action, ...options },
+    )
+    if (anomalies.length) {
+      fail(`[${action}] 绑定存活违规: ${anomalies.map((a) => a.message).join('; ')}`)
+    }
+  }
+
   // 首次进入（此时处理器由上一次 useScoreboard() 构造注册）
   {
     const handler = getRegisteredOnLoadHandler()
@@ -253,20 +291,25 @@ async function runFlowIteration(iterSeed) {
     const gameNo = sb.currentGameNo.value
     const gameScreenLeft = sb.screenLeftParticipantSide.value // 本局进入时的屏侧
     const target = gameNo === bestOf ? rules.decidingPointsToWin : rules.pointsToWin
-    const gameRecord = { gameNo, rallies: 0, undoBursts: 0, reentries: 0 }
+    const gameRecord = { gameNo, rallies: 0, undoBursts: 0, reentries: 0, draftActions: [] }
 
     let inner = 0
     while (!sb.matchEnded.value && !sb.isTransitioningToNextGame.value && inner++ < 400) {
       const roll = rnd.next()
+      const beforeSnap = extractSnapshot(sb)
       if (roll < 0.85) {
         sb.addScore(rnd.choice(['left', 'right']))
         vi.advanceTimersByTime(200)
         gameRecord.rallies++
+        checkBindingSurvival(beforeSnap, LINEUP_FLOW_ACTIONS.SCORE)
       } else if (roll < 0.93) {
         if (sb.historyStack.value.length > 0) {
           sb.undo()
           vi.advanceTimersByTime(250)
           gameRecord.undoBursts++
+          record.coverage.undos++
+          // 撤销是历史回滚，绑定可合法回到更早快照
+          checkBindingSurvival(beforeSnap, LINEUP_FLOW_ACTIONS.UNDO, { allowBindingChange: true })
         }
       } else {
         // 回退重填：模拟真实页面的状态持久化后，以 resumeFromScoreboard=1
@@ -290,15 +333,19 @@ async function runFlowIteration(iterSeed) {
           fail(`回退重填后比分/站位未保留: ${JSON.stringify({ before, after })}`)
         }
         gameRecord.reentries++
+        record.coverage.reentries++
+        checkBindingSurvival(beforeSnap, LINEUP_FLOW_ACTIONS.REENTER_LINEUP)
       }
       if (sb.matchEnded.value || sb.isTransitioningToNextGame.value) break
       if (sb.finalGameSideSwitchPending.value) {
+        const switchBefore = extractSnapshot(sb)
         if (rnd.bool(0.2)) {
           sb.keepCurrentDisplaySide()
         } else {
           sb.confirmDisplaySideSwitch()
         }
         vi.advanceTimersByTime(200)
+        checkBindingSurvival(switchBefore, LINEUP_FLOW_ACTIONS.CONFIRM_SIDE_SWITCH)
       }
     }
 
@@ -314,6 +361,7 @@ async function runFlowIteration(iterSeed) {
         gameEnded: sb.matchEnded.value,
       }
       expect(sb.isTransitioningToNextGame.value).toBe(true)
+      const transitionBeforeSnap = extractSnapshot(sb)
       // 真实跨局过渡：2 秒倒计时触发 goToNextLineup（此前被 fuzzer 绕过的路径）
       await vi.advanceTimersByTimeAsync(2200)
 
@@ -374,16 +422,21 @@ async function runFlowIteration(iterSeed) {
       const rebuilt = buildRecoveredCacheFromRecord(recordMock, requestedGameNo)
       expect(shouldSeedEntryDraftFromRemoteConfig(rebuilt, requestedGameNo)).toBe(true)
 
-      // 草稿变更（首发页里的各种填法）
+      // 草稿变更（首发页里的各种填法）。首局强制换边一次，保证
+      // PAGE_SWAP_STARTING_SIDES 在默认批次中必定可达。
       let draftState = cached
-      if (rnd.bool(0.3)) {
+      if (gameNo === 1 || rnd.bool(0.3)) {
         draftState = { ...draftState, ...swapMatchStateSides(draftState) }
+        gameRecord.draftActions.push(LINEUP_FLOW_ACTIONS.SWAP_STARTING_SIDES)
+        record.coverage.swapSides++
       }
       if (rnd.bool(0.4)) {
         draftState = {
           ...draftState,
           draftServeSide: draftState.draftServeSide === 'left' ? 'right' : 'left',
         }
+        gameRecord.draftActions.push(LINEUP_FLOW_ACTIONS.SET_SERVE_SIDE)
+        record.coverage.setServeSide++
       }
       // 确认上场（buildCurrentLineupState 非恢复态语义）
       const confirmed = normalizeMatchState({
@@ -411,6 +464,8 @@ async function runFlowIteration(iterSeed) {
       await enterScoreboard()
       expect(sb.lineupReady.value).toBe(true)
       expect(sb.currentGameNo.value).toBe(gameNo + 1)
+      gameRecord.draftActions.push(LINEUP_FLOW_ACTIONS.CONFIRM_LINEUP)
+      checkBindingSurvival(transitionBeforeSnap, LINEUP_FLOW_ACTIONS.CONFIRM_LINEUP)
       const confirmedParticipantServe = sb.screenLeftParticipantSide.value === 'right'
         ? (sb.currentGameStartServeSide.value === 'left' ? 'right' : 'left')
         : sb.currentGameStartServeSide.value
@@ -483,10 +538,19 @@ describe('跨局填写流混沌（真实 goToNextLineup 生命周期）', () => 
       } catch (_) { /* 忽略落盘失败 */ }
     }
 
-    console.log(`跨局填写流混沌完成: iters=${iterCount}`)
+    const coverage = allRecords.reduce((acc, r) => ({
+      swapSides: acc.swapSides + r.coverage.swapSides,
+      setServeSide: acc.setServeSide + r.coverage.setServeSide,
+      reentries: acc.reentries + r.coverage.reentries,
+      undos: acc.undos + r.coverage.undos,
+      bindingChecks: acc.bindingChecks + r.coverage.bindingChecks,
+    }), { swapSides: 0, setServeSide: 0, reentries: 0, undos: 0, bindingChecks: 0 })
+    console.log(`跨局填写流混沌完成: iters=${iterCount} coverage=${JSON.stringify(coverage)}`)
     for (const r of allRecords) {
       console.log(`  [flow] seed=${r.iterSeed} games=${JSON.stringify(r.games.map((g) => g.gameNo))} rallies=${JSON.stringify(r.games.map((g) => g.rallies))} ended=${r.matchEnded}`)
     }
+    expect(coverage.swapSides).toBeGreaterThan(0)
+    expect(coverage.bindingChecks).toBeGreaterThan(0)
     if (allFailures.length) {
       console.error('失败清单:')
       for (const f of allFailures) {
