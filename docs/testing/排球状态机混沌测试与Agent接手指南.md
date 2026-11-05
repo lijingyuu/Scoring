@@ -147,3 +147,97 @@ npm --prefix frontend run fuzz -- --matches 1 --seed <ANOMALY_SEED>
  
  ### 场景 B：针对昨晚跑出的异常直接出修复代码
  > “请阅读 `docs/testing/排球状态机混沌测试与Agent接手指南.md`。昨晚已经跑完了 1000 场混沌仿真，请读取 `outputs/fuzz-volleyball/fuzz-anomalies.json` 中的异常轨迹，分析为什么会出现断言失败，并在 `frontend/src/pages/volleyball/composables/useScoreboard.js` 中实施修复，最后运行测试验证修复效果。”
+
+---
+
+## 7. 页面级 SFC 挂载测试能力（已实施）
+
+> **状态：共享基建已落地。**
+> `frontend/src/pages/volleyball/test-utils/lineup-mount.js` 导出 `mountLineup({ matchId, tournamentId, lockToken })`；`test-utils/volleyball-page-mocks.js` 集中注册 uni/请求/锁/权限/播报等 mock 栈。`lineup-mount-force-full-inherit.test.js` 已改用该 helper，覆盖非空绑定、首局/决胜局换边、第二局屏侧交换继承与「幽灵自由人」对照。
+> 触发背景：2026-10-30「决胜局换边丢失自由人」事故（[[排球自由人绑定丢失事故复盘-20261102.md]]）。该缺陷是页面内引用时序问题，记分牌 fuzzer、后端混沌引擎都无法命中。
+
+### 7.1 为什么现有无头体系不够
+
+| 层 | 已覆盖 | 漏掉的 |
+|---|---|---|
+| `scoreboard-fuzzer.js` | 记分牌加分/撤销/换人/暂停/决胜局换边/重进 | 首发页 `lineup.vue` 的草稿组合顺序 |
+| `lineup-flow-fuzzer.test.js` | 跨局决策链、发球交替、绑定继承（走 `swapMatchStateSides`） | 页面按钮点击；`swapStartingSides` 的「先 apply 后换队」时序 |
+| `lineup-mount-force-full-inherit.test.js` + `test-utils/` | 页面挂载：非空绑定、G1/G3 换边、G2 屏侧交换继承、幽灵绑定对照；共享 `mountLineup` 与 mock 栈 | 未覆盖首发页其他按钮；绑定/重置动作未点击 |
+| `scripts/chaos-2026/run.mjs` | 后端 HTTP 比赛与权限；已补非空绑定跨局持久性场景 | 纯页面交互（0 HTTP） |
+
+结论：页面内组合动作需要**组件挂载级**覆盖，不能靠状态层或 HTTP 层替代。
+
+### 7.2 已落地的最小能力
+
+- 技术栈：`vitest` + `jsdom` + `@vue/test-utils`。
+- Mock 边界：`test-utils/volleyball-page-mocks.js` 集中注册 `@dcloudio/uni-app`（onLoad/redirectTo/showToast）、`@/utils/request`、`@/utils/match-lock`、`@/store/auth`、`@/utils/match-guard`、`use-lock-guard`、播报与导航替身。
+- 入口：`mountLineup` 按真实页面参数挂载 `lineup.vue` 并触发 onLoad，让 `loadMatch()` 走 mock 的 `GET /record` 与 `GET /lineup-config`。
+- 断言：现有用例使用 `wrapper.vm` 快照；长期建议优先黑盒——点击按钮后继续「确认上场」，检查 `request` mock 收到的 `PUT /lineup-config` 请求体，减少对 `<script setup>` 内部命名的耦合。
+
+当前用例形状：
+
+```js
+import { mountLineup } from './test-utils/lineup-mount'
+
+const wrapper = await mountLineup({ matchId: 'm_swap_g1' })
+const vm = wrapper.vm
+vm.swapStartingSides()
+await flushPromises()
+expect(vm.draftLeftLiberoSetup.libero1Id).toBe('B7')
+```
+
+后续扩展仍需补 `data-testid`（或稳定的组件选择器），不要把断言绑在「换边」文案上；改文案不应让测试失效。
+
+### 7.3 运行约束
+
+- 单独跑：`cd frontend && npx vitest run src/pages/volleyball/lineup-mount-force-full-inherit.test.js`。
+- **不要与其他 vitest 任务并发跑全量**：页面挂载会共享 jsdom/全局垫片，且并行 agent 跑测试时会互相干扰。
+- 挂载用例默认使用**非空自由人绑定** fixture；空绑定只能作为显式对照格（见 [[测试策略.md]] §10.4）。
+
+---
+
+## 8. 换边动作与不变量（已实施）
+
+### 8.1 新增动作 id
+
+| 动作 id | 前置 | 后置断言 | 现状 |
+|---|---|---|---|
+| `PAGE_SWAP_STARTING_SIDES` / `SWAP_STARTING_SIDES` | 已在首发页；两侧站位完整；绑定非空（默认 fixture） | `screenLeftParticipantSide` 翻转；左右球场镜像；左右花名册引用同步交换；`libero1Id/libero2Id` 随队存活；`pairIndexes` 不漂移 | ✅ 页面挂载 `mountLineup` + `lineup-flow-fuzzer` 每轮强制覆盖一次 |
+| `ROTATE_STARTING_LINEUP` | 记分牌 0:0 且未结束/未过渡 | `pairIndexes` 按方向旋转；`libero1Id/libero2Id` 随队存活；入口在出现比分后消失 | ✅ `scoreboard-fuzzer` 每场至少一次；`starting-rotation-adjust.test.js` |
+
+### 8.2 合取矩阵（与 [[测试策略.md]] §10.2 对齐）
+
+| 格 | 构造 | 修复前 | 修复后 |
+|---|---|---|---|
+| A × B | 非空绑定 + 点换边 | 绑定被清空（红） | 绑定存活（绿） |
+| A × ¬B | 非空绑定 + 不点换边 | 绿 | 绿 |
+| ¬A × B | 空绑定 + 点换边 | 绿（无信号） | 绿 |
+| ¬A × ¬B | 空绑定 + 不点换边 | 绿 | 绿 |
+
+只补 A × B 一格不算完成；至少保留一个对照格证明用例有区分度。
+
+### 8.3 新增不变量（已落地）
+
+`scoreboard-fuzzer.js` 导出 `auditLiberoBindingSurvival(previousState, nextState, scenario, context)`：
+
+- 类型：`LIBERO_BINDING_LOST`
+- 级别：`CRITICAL`
+- 条件：对一个**非显式编辑**动作（换边、改发球、进入下一局、恢复缓存）前后的同一**参赛方**做比较——动作前绑定合法（id 在名册内、不在场上、`pairIndexes` 完整），动作后 id 变化或为空 → 违规。
+- `context.allowPairIndexChange`：仅 `ROTATE_STARTING_LINEUP` 等显式轮次修正使用，仍校验 id 存活。
+- `context.allowBindingChange`：仅 `UNDO` 等历史回滚使用。
+- `auditStateInvariants(state, scenario, { previousState, ... })` 会自动调用该函数；`lineup-flow-fuzzer` 与 `scoreboard-fuzzer` 已逐步传入前后快照。
+- 名册外/在场上/对角不完整的旧绑定被 sanitize 清空属于合法修正，不误报。
+
+同一规则也适用于通用「禁止静默改写」（[[测试策略.md]] §10.3 第 15 条）；目前只覆盖绑定，其他输入类型仍需逐类补断言。
+
+---
+
+## 9. fuzzer 动作空间维护规则
+
+1. **一个按钮，一个动作**：新增用户可见按钮/交互，必须同步 ① 前端 fuzzer 动作词典 ② 后端混沌探针/场景 ③ [[测试策略.md]] §10.1 清单。三者缺一即为覆盖缺口。
+2. **改文案的连带责任**：修改后端错误文案时，同步 `scripts/chaos-2026/run.mjs` 的 `expect.msg` / `tolerate` 与 `audit.mjs` 的 `EXPECTED_PROBES`、分类口径；否则会把「预期拒绝」误判为 BUG，或把真缺陷吞进 `PASS_REJECT`。改前端按钮文案时同步页面测试选择器（优先 `data-testid`）。
+3. **可见条件也要测**：按钮何时出现（如 `currentGameNo === 1 || currentGameNo === bestOf`）必须作为用例前置断言；只测点击会漏掉入口条件缺陷。
+4. **新动作先证明可达**：动作加入 fuzzer 前，先用最小用例证明它能触发目标状态；否则只是「点了一下」。
+5. **发布前检查**：换边/继承/恢复类用例是否用非空绑定？新增按钮是否登记？修复用例是否在未修复版本上红过？相关不变量是否同时进入审计器与页面测试？
+
+> 完整规则、当前动作空间盘点与不变量现状见 [[测试策略.md]] §10；后端可达部分的非空绑定跨局持久性场景见 `scripts/chaos-2026/run.mjs` 的 `scenarioLineupLiberoPersistence`（本次仅做 `node --check` 语法校验，未连后端运行；需活后端 + MySQL CLI）。
