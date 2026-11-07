@@ -190,12 +190,12 @@
       <view class="settlement-card">
         <text class="settlement-title">{{ ctx.retiredSide ? '比赛已退赛结束' : '比赛结束' }}</text>
         <view class="settlement-teams">
-          <text class="settlement-team-name" :class="{ winner: ctx.leftDisplayGameWins > ctx.rightDisplayGameWins }">{{ ctx.leftDisplayTeamName || '主队' }}</text>
+          <text class="settlement-team-name" :class="{ winner: !!ctx.settlementWinnerSide }">{{ ctx.settlementWinnerTeamName || '主队' }}</text>
           <text class="settlement-team-sep">胜</text>
-          <text class="settlement-team-name" :class="{ winner: ctx.rightDisplayGameWins > ctx.leftDisplayGameWins }">{{ ctx.rightDisplayTeamName || '客队' }}</text>
+          <text class="settlement-team-name">{{ ctx.settlementLoserTeamName || '客队' }}</text>
         </view>
-        <text class="settlement-score">{{ ctx.leftDisplayGameWins }} : {{ ctx.rightDisplayGameWins }}</text>
-        <text class="settlement-games">{{ ctx.scoreSummary || '暂无局分' }}</text>
+        <text class="settlement-score">{{ ctx.settlementScoreText }}</text>
+        <text class="settlement-games">{{ ctx.settlementScoreSummary || '暂无局分' }}</text>
         <view class="settlement-actions">
           <!-- 2026-09-22 产品决定暂时下线"重新开始"入口（后端 restart API 保留作兜底）；恢复时取消下一行注释即可 -->
           <!-- <button class="settlement-btn ghost" :class="{ pending: !ctx.canResetMatch }" :disabled="!ctx.canResetMatch" @click="ctx.resetMatch">{{ ctx.resetMatchLabel }}</button> -->

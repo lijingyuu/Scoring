@@ -313,6 +313,10 @@ function leadingTeamName() {
   return leftTeamWins.value >= rightTeamWins.value ? teamName('left') : teamName('right')
 }
 
+function trailingTeamName() {
+  return leftTeamWins.value >= rightTeamWins.value ? teamName('right') : teamName('left')
+}
+
 function leadingTeamWins() {
   return Math.max(leftTeamWins.value, rightTeamWins.value)
 }
@@ -322,7 +326,7 @@ function maybePromptEarlySettlement() {
   promptOpen.value = true
   uni.showModal({
     title: '是否直接结算',
-    content: teamName('left') + ' 胜 ' + teamName('right') + '\n' + leadingTeamName() + ' 已取得 ' + leadingTeamWins() + ' 场胜利。你可以直接结算本场团体赛，也可以继续打完剩余项目。',
+    content: leadingTeamName() + ' 胜 ' + trailingTeamName() + '\n' + leadingTeamName() + ' 已取得 ' + leadingTeamWins() + ' 场胜利。你可以直接结算本场团体赛，也可以继续打完剩余项目。',
     cancelText: '继续打完',
     confirmText: '直接结算',
     success: async (res) => {

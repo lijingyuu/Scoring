@@ -181,11 +181,11 @@
         <view class="settlement-card">
           <text class="settlement-title">{{ lockTitle }}</text>
           <view class="settlement-teams">
-            <text class="settlement-team-name" :class="{ winner: leftGameWins > rightGameWins }">{{ leftTeam }}</text>
+            <text class="settlement-team-name" :class="{ winner: !!settlementWinnerSide }">{{ settlementWinnerTeamName }}</text>
             <text class="settlement-team-sep">胜</text>
-            <text class="settlement-team-name" :class="{ winner: rightGameWins > leftGameWins }">{{ rightTeam }}</text>
+            <text class="settlement-team-name">{{ settlementLoserTeamName }}</text>
           </view>
-          <text class="settlement-score">{{ leftGameWins }} : {{ rightGameWins }}</text>
+          <text class="settlement-score">{{ settlementScoreText }}</text>
           <text class="settlement-duration">总用时：{{ matchDuration }}</text>
           <view class="settlement-actions">
             <button class="new-match-btn sync-btn" @click="syncAndBack" v-if="matchId" :disabled="isReadOnly">同步结算</button>
@@ -260,6 +260,7 @@ import { buildRecoveredState, decideEntrySource, resolveEntryTeamNames } from '.
 import { deriveCourtView, parseCourtMembersParam } from './court-position'
 
 import { requireMatchOperator } from '@/utils/match-guard'
+import { resolveSettlementWinnerSide } from '@/utils/settlement-winner'
 import {
   acquireMatchLockWithRetry,
   clearMatchLockToken,
@@ -386,6 +387,26 @@ eventPipeline = createMatchEventPipeline({
     uni.showToast({ title: '比赛已被重开，本地进度已清零', icon: 'none' })
   },
 })
+
+// 结算卡片胜方（与排球各自独立判断）：退赛时以非退赛方为胜方（retire 同时把其局分
+// 补到 gamesToWin），正常结束按局分比较；卡片固定「胜方名 胜 负方名」顺序。
+const settlementWinnerSide = computed(() => resolveSettlementWinnerSide({
+  retiredSide: retiredSide.value,
+  leftGameWins: leftGameWins.value,
+  rightGameWins: rightGameWins.value,
+}))
+const settlementWinnerTeamName = computed(() => (
+  settlementWinnerSide.value === 'right' ? rightTeam.value : leftTeam.value
+))
+const settlementLoserTeamName = computed(() => (
+  settlementWinnerSide.value === 'right' ? leftTeam.value : rightTeam.value
+))
+// 局分行跟随胜方序；gameScores 与局分均为屏幕显示系（换边时已同步翻转）
+const settlementScoreText = computed(() => (
+  settlementWinnerSide.value === 'right'
+    ? `${rightGameWins.value} : ${leftGameWins.value}`
+    : `${leftGameWins.value} : ${rightGameWins.value}`
+))
 
 const showRulesModal = ref(false)
 const tempRules = reactive({
