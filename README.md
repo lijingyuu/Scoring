@@ -66,6 +66,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
  | [`docs/testing/测试策略.md`](docs/testing/测试策略.md) | 跑测命令、测试架构、已知问题、手动验收、线上混沌账号 | 写测试/验收 |
  | [`docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md`](docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md) | 羽毛球混沌仿真与回放 | 改引擎/状态机后回归 |
  | [`docs/testing/排球状态机混沌测试与Agent接手指南.md`](docs/testing/排球状态机混沌测试与Agent接手指南.md) | 排球混沌仿真与回放 | 改排球状态机后回归 |
+ | [`docs/testing/chaos-2026-排球引擎与夜间执行手册.md`](docs/testing/chaos-2026-排球引擎与夜间执行手册.md) | 排球 HTTP 混沌引擎：探针/场景/隔离实例/夜间 SOP | 跑 chaos-2026 / 部署第二实例 |
  | [`docs/plans/手写签表改造方案.md`](docs/plans/手写签表改造方案.md) | 手写签表/手写分组（drawMode）契约与落地 | 改抽签/签表链路 |
  | [`docs/plans/组别层级改造方案.md`](docs/plans/组别层级改造方案.md) | 多组别层级（division）设计与兼容层 | 改创建/组别链路 |
  | [`docs/plans/裁判权限模型与收窄方案探讨.md`](docs/plans/裁判权限模型与收窄方案探讨.md) | 裁判权限现状、越权争议（§9-4）与 4 种演进方案 | 改裁判权限/赛制推进时读 |

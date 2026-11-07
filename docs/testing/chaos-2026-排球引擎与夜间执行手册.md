@@ -1,8 +1,12 @@
-# 2026 书院杯排球赛 · 权限与赛制混沌测试交接文档
+# chaos-2026 排球引擎与夜间执行手册
 
-> 交接对象：夜间跑批 Agent。
-> 目标：用 4~5 小时、数千场真实 HTTP 比赛，把「双级裁判权限 + 管理员/创建者操作 + 赛事状态机」轰一遍，并产出可逐条复现的问题清单。
-> 编写时间：2026-10-29。对应代码：`scripts/chaos-2026/run.mjs`、`scripts/chaos-2026/audit.mjs`。
+> 适用对象：夜间跑批 Agent、白天复现/修复者、后续维护者。
+> 目标：用数小时、数千场真实 HTTP 比赛，把「双级裁判权限 + 管理员/创建者操作 + 赛事状态机」轰一遍，并产出可逐条复现的问题清单。
+> 本手册由原「权限混沌测试交接」「第二实例部署与混沌执行」「夜间混沌测试 Agent 执行 Prompt」三份文档合并而成（2026-11-07）；历史原文见 git 历史。
+> 对应代码：`scripts/chaos-2026/run.mjs`、`scripts/chaos-2026/audit.mjs`。配套：
+> - 排球前端状态机：[`排球状态机混沌测试与Agent接手指南.md`](排球状态机混沌测试与Agent接手指南.md)
+> - 通用测试规则：[`测试策略.md`](测试策略.md) §10
+> - 引擎入口速查：[`scripts/chaos-2026/README.md`](../../scripts/chaos-2026/README.md)
 
 ---
 
@@ -105,7 +109,7 @@ MySQL 若未启动：`net start mysql`（或服务名以本机为准）。
 
 ```
 setup（建账号/建赛事/铺授权）
-  → 探针巡演（约 70 条边界动作，每条都有明确预期）
+  → 探针巡演（实测 87 条 probe、146 个唯一 action，每条都有明确预期）
   → 混沌阶段（比赛驱动 + 随机权限动作 + 确定性并发场景 + 周期不变量审计）
   → 汇总/清理
 ```
@@ -138,7 +142,7 @@ setup（建账号/建赛事/铺授权）
 
 ---
 
-## 4. 探针矩阵（约 70 条边界动作）
+## 4. 探针矩阵（实测 87 条 probe / 146 个唯一 action）
 
 以下是巡演覆盖的动作分组，完整清单见 `run.mjs` 中 `probeTour()`，审查器会核对缺口（`report.md` §5）。
 
@@ -246,6 +250,7 @@ setup（建账号/建赛事/铺授权）
 | 删除已进阵容的队员 | 必 400 拒绝 |
 | 5 次错误密码后再输正确密码 | 仍被「尝试次数过多，请15分钟后再试」拦截 |
 | 归档 ⇄ 重开并发 | 两边都不允许 500 |
+| 非空自由人绑定跨局持久性 | 第 1/2 局保存绑定 + 第 3 局回退继承；`scenarioLineupLiberoPersistence`，可 `--scenario` 单跑 |
 
 ---
 
@@ -401,10 +406,276 @@ DELETE FROM app_user WHERE username LIKE 'chaos26_%';
 
 ## 11. 交接清单
 
-- [x] 引擎可在 8081 本地后端跑通，探针 21/21、场景全绿
-- [x] 覆盖约 70 条边界动作 + 8 类并发场景
+- [x] 引擎可在 8081 本地后端跑通，探针组 21/21（87 条 probe）、场景全绿
+- [x] 覆盖 87 条 probe / 146 个唯一 action + 9 类并发场景（含 `scenarioLineupLiberoPersistence`）
 - [x] 审查器能产出 `report.md` / `findings.json`
 - [x] 已知接受边缘已列（§8）
-- [ ] 夜间批实际执行（4~5h）
-- [ ] 审查报告逐条定性
-- [ ] 清理 `CHAOS_%` 赛事与 `chaos26_%` 账号
+- [x] 2026-10-30 夜间批已执行（13 轮 / 136,284 动作 / 2,756 场）
+- [x] 审查报告已逐条定性（见 [`2026书院杯排球赛-夜间混沌测试结论-20261030.md`](2026书院杯排球赛-夜间混沌测试结论-20261030.md)）
+- [ ] 清理 `CHAOS_%` 赛事与 `chaos26_%` 账号（隔离实例随拆机销毁；本地按 §9）
+
+---
+
+## 附录 A：隔离实例部署（生产服务器上的第二实例）
+
+> 来源：原第二实例手册 §1-§6/§9。目的：在**已部署的生产服务器**上，起一份与生产同代码、同运行环境的隔离实例（8082 + 独立库 `scoring_chaos`），夜间对它跑混沌。
+> 主库 `scoring_mvp`、主服务 `scoring-backend`、线上真实赛事**一律不碰**。
+
+### A.1 目标架构
+
+```
+本地开发机                         生产服务器 <SERVER_HOST>
+┌────────────────────┐            ┌─────────────────────────────────┐
+│ chaos/run.mjs      │            │ scoring-backend      :8080  ← 生产，不动
+│ chaos/audit.mjs    │            │ scoring-chaos        :8082  ← 新起，只绑 127.0.0.1
+│ mysql CLI          │            │ MySQL scoring_mvp    ← 生产库，不动
+└─────────┬──────────┘            │ MySQL scoring_chaos  ← 空库，随便造
+          │ SSH 隧道                └─────────────────────────────────┘
+          │ 18082 → 127.0.0.1:8082
+          │ 13306 → 127.0.0.1:3306
+          └──────────────────────────────────────────────────────────
+```
+
+- 第二实例**不暴露公网**（`SERVER_ADDRESS=127.0.0.1`），只能通过 SSH 隧道访问。
+- 独立库跑完直接 `DROP DATABASE`，主库零污染。
+- 同机同 jar 同 JVM 参数，功能行为与生产一致；不覆盖 nginx/TLS 层（本轮不测代理层）。
+
+### A.2 前置检查
+
+服务器：
+
+```bash
+ssh <user>@<SERVER_HOST>
+free -m                 # 至少 1GB 空闲内存
+df -h /                 # 至少 2GB 磁盘
+ss -lntp | grep 8082 || echo "8082 free"
+mysql -uroot -p -e "select version();"
+java -version           # Java 17+
+```
+
+本地：
+
+```bash
+node -v          # 需 18+（用到 fetch / AbortSignal.timeout）
+mysql --version  # 审查器与删人守卫场景要用
+```
+
+### A.3 构建与上传
+
+> 不要只按 git HEAD 构建；以当前工作区代码为准（但不要为混沌测试临时改源码）。
+
+```bash
+cd D:/LJY/grade2/Scoring/backend
+mvn -q -DskipTests package
+ls -lh target/backend-0.0.1-SNAPSHOT.jar
+```
+
+上传：
+
+```bash
+ssh <user>@<SERVER_HOST> "mkdir -p /opt/scoring-chaos"
+scp backend/target/backend-0.0.1-SNAPSHOT.jar <user>@<SERVER_HOST>:/opt/scoring-chaos/backend.jar
+```
+
+### A.4 建独立库与账号
+
+```bash
+mysql -uroot -p <<'SQL'
+CREATE DATABASE IF NOT EXISTS scoring_chaos
+  DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+
+CREATE USER IF NOT EXISTS 'scoring_chaos'@'localhost' IDENTIFIED BY '<CHAOS_DB_PASSWORD>';
+GRANT ALL PRIVILEGES ON scoring_chaos.* TO 'scoring_chaos'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+```
+
+> 密码自己定，≥16 位；只授予 `scoring_chaos.*`，不要给主库权限。Flyway 会在首次启动时自动建表。
+
+### A.5 systemd 单元
+
+`/etc/systemd/system/scoring-chaos.service`：
+
+```ini
+[Unit]
+Description=Scoring Backend (chaos instance)
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=<user>
+WorkingDirectory=/opt/scoring-chaos
+Environment=DB_URL=jdbc:mysql://127.0.0.1:3306/scoring_chaos?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&connectionCollation=utf8mb4_general_ci
+Environment=DB_USERNAME=scoring_chaos
+Environment=DB_PASSWORD=<CHAOS_DB_PASSWORD>
+Environment=JWT_SECRET=<至少32位随机串，与生产不同>
+Environment=SERVER_PORT=8082
+Environment=SERVER_ADDRESS=127.0.0.1
+Environment=APP_RATE_LIMIT_ENABLED=false
+Environment=WECHAT_APP_ID=
+Environment=WECHAT_APP_SECRET=
+ExecStart=/usr/bin/java -Xms256m -Xmx1024m -jar /opt/scoring-chaos/backend.jar
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/opt/scoring-chaos/backend.log
+StandardError=append:/opt/scoring-chaos/backend.log
+
+[Install]
+WantedBy=multi-user.target
+```
+
+启动：
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now scoring-chaos
+sudo systemctl status scoring-chaos --no-pager
+curl -s http://127.0.0.1:8082/api/v1/tournaments
+# 期望 {"code":0,"message":"success","data":[]}
+```
+
+日志：`tail -f /opt/scoring-chaos/backend.log`。
+
+### A.6 本地 SSH 隧道
+
+```bash
+ssh -N \
+  -o ServerAliveInterval=30 -o ServerAliveCountMax=3 \
+  -L 18082:127.0.0.1:8082 \
+  -L 13306:127.0.0.1:3306 \
+  <user>@<SERVER_HOST>
+```
+
+验证：
+
+```bash
+curl -s http://127.0.0.1:18082/api/v1/tournaments
+mysql -h127.0.0.1 -P13306 -uscoring_chaos -p scoring_chaos -e "select 1"
+```
+
+> 隧道断了混沌会立刻大量 `ERROR`。建议用 `autossh`，或至少保持一个独立终端窗口不要关。
+
+### A.7 小批验证（必须先跑）
+
+```bash
+cd D:/LJY/grade2/Scoring
+
+node scripts/chaos-2026/run.mjs \
+  --profile smoke --run-id sanity-<日期> \
+  --base http://127.0.0.1:18082 \
+  --db-host 127.0.0.1 --db-port 13306 --db scoring_chaos \
+  --db-user scoring_chaos --db-pass '<CHAOS_DB_PASSWORD>' \
+  --tournaments 2 --target-matches 30 --duration-min 5 --workers 3 --seed 20261029
+```
+
+验收：`summary.json` 的 `probes.fail = 0`；`BUG` 为 0；`team.rename.tooLong` 返回 400；`archive.unfinished` 返回 400；有完赛、有归档、无 `ERROR`。不通过先停下排查。
+
+### A.8 正式批
+
+```bash
+node scripts/chaos-2026/run.mjs \
+  --profile night --run-id night-<日期> \
+  --base http://127.0.0.1:18082 \
+  --db-host 127.0.0.1 --db-port 13306 --db scoring_chaos \
+  --db-user scoring_chaos --db-pass '<CHAOS_DB_PASSWORD>' \
+  --duration-min 300 --target-matches 4000 --tournaments 160 \
+  --workers 6 --seed 20261029 --pacing 100
+```
+
+说明：第二实例限流已关，可放心并发；目标 4000 场，达到后比赛 worker 退出，权限/场景 worker 继续到 300 分钟；隧道 RTT 高时吞吐下降属正常。
+
+### A.9 监控与异常处置
+
+```bash
+tail -f outputs/chaos-2026/night-<日期>/console.log
+# [心跳] 完赛 1832/4000 · 动作 48210 · BUG 3 / 5xx 1 · 剩余 7200s
+```
+
+| 现象 | 处理 |
+|---|---|
+| 大量 `ERROR` + 连接拒绝 | 隧道断了或实例挂了；恢复隧道/实例后换新 `run-id` 重跑 |
+| `BUG_5XX` 快速增长 | 记下时间窗，继续跑（不要中断），跑完优先审查 |
+| 全部 `403 无权执裁` | 可能密码被场景改掉且未恢复；属正常波动，持续 10 分钟以上再看 |
+| 磁盘/内存告警 | 停批，保留产物，先救服务器 |
+
+### A.10 审查
+
+```bash
+scp <user>@<SERVER_HOST>:/opt/scoring-chaos/backend.log logs/scoring-chaos-backend.log
+node scripts/chaos-2026/audit.mjs \
+  --run night-<日期> \
+  --backend-log logs/scoring-chaos-backend.log
+```
+
+报告：`outputs/chaos-2026/night-<日期>/report.md`。
+
+### A.11 拆除（跑完必做，先经用户确认）
+
+```bash
+# 1) 停实例
+sudo systemctl disable --now scoring-chaos
+
+# 2) 删库删账号（只删 scoring_chaos）
+mysql -uroot -p <<'SQL'
+DROP DATABASE IF EXISTS scoring_chaos;
+DROP USER IF EXISTS 'scoring_chaos'@'localhost';
+SQL
+
+# 3) 删程序与日志（产物已 scp 回本地）
+sudo rm -rf /opt/scoring-chaos /etc/systemd/system/scoring-chaos.service
+sudo systemctl daemon-reload
+
+# 4) 确认主库未被触碰
+mysql -uroot -p -e "select count(*) from scoring_mvp.tournament where name like 'CHAOS_%';"
+# 期望 0
+```
+
+### A.12 红线
+
+1. **绝不**把 `--base` 指向 `https://api.eunomia.cc` 或 `:8080`；
+2. **绝不**对 `scoring_mvp` 执行任何写/删 SQL；
+3. **绝不**改生产 systemd 单元、nginx 配置、主库账号；
+4. 第二实例只绑 `127.0.0.1`，不要开放公网端口；
+5. 混沌创建的账号/赛事只存在于 `scoring_chaos`，随库一起销毁；
+6. 部署包必须包含当前工作区需要验证的修复，否则已知问题会复现。
+
+---
+
+## 附录 B：执行 Agent 启动模板与交付格式
+
+> 来源：原「夜间混沌测试 Agent 执行 Prompt」中未被本手册正文覆盖的启动约束/交付格式。P0~P3 口径见 §10，不再重复。
+
+### B.1 环境参数（由用户填写）
+
+```text
+SERVER_HOST=<服务器地址>
+SERVER_USER=<ssh 用户名>
+CHAOS_DB_PASSWORD=<scoring_chaos 库密码>
+REPO=D:/LJY/grade2/Scoring
+BASE=http://127.0.0.1:18082
+DB_HOST=127.0.0.1
+DB_PORT=13306
+DB_NAME=scoring_chaos
+DB_USER=scoring_chaos
+```
+
+### B.2 启动约束
+
+- 先读本手册与 [`测试策略.md`](测试策略.md) §10，用 5 行说明靶区、红线、判定口径后再开跑。
+- 只允许打 `BASE`（SSH 隧道到隔离实例 8082）；发现越界风险立刻停下并向用户确认。
+- 职责是测，不是修：**不要修改仓库源码**，不要手动改数据库、不要手动归档/删除赛事。
+- 先跑 §A.7 小批验证，通过后再跑 §A.8 正式批；隧道断开换新 `run-id`，不要复用半截 run。
+- **跑完不要拆环境**，保留实例与库，等用户确认报告后再按 §A.11 拆除。
+
+### B.3 交付物
+
+1. `outputs/chaos-2026/<runId>/report.md`（审查器自动生成，不要改）；
+2. `docs/testing/2026书院杯排球赛-夜间混沌测试结论-<日期>.md`，结构：
+   - 运行参数与规模（赛事数、完赛场数、动作数、时长、run-id）
+   - 总览（探针/场景通过率、BUG/5xx/业务 500/英文文案数量）
+   - P0/P1 清单（动作名、接口、脱敏请求体、响应码/message、堆栈首行、时间戳/seq）
+   - P2/P3 清单
+   - 覆盖缺口与未覆盖原因
+   - 与历史结论的对比（F1/F2 是否已修复；F3/F4 是否仍存在）
+   - 建议修复顺序
+3. 最后用不超过 20 行向用户汇报：跑了多少、抓到几个 P0/P1、报告路径、是否需要立即修。

@@ -234,10 +234,12 @@ expect(vm.draftLeftLiberoSetup.libero1Id).toBe('B7')
 
 ## 9. fuzzer 动作空间维护规则
 
-1. **一个按钮，一个动作**：新增用户可见按钮/交互，必须同步 ① 前端 fuzzer 动作词典 ② 后端混沌探针/场景 ③ [[测试策略.md]] §10.1 清单。三者缺一即为覆盖缺口。
-2. **改文案的连带责任**：修改后端错误文案时，同步 `scripts/chaos-2026/run.mjs` 的 `expect.msg` / `tolerate` 与 `audit.mjs` 的 `EXPECTED_PROBES`、分类口径；否则会把「预期拒绝」误判为 BUG，或把真缺陷吞进 `PASS_REJECT`。改前端按钮文案时同步页面测试选择器（优先 `data-testid`）。
-3. **可见条件也要测**：按钮何时出现（如 `currentGameNo === 1 || currentGameNo === bestOf`）必须作为用例前置断言；只测点击会漏掉入口条件缺陷。
-4. **新动作先证明可达**：动作加入 fuzzer 前，先用最小用例证明它能触发目标状态；否则只是「点了一下」。
-5. **发布前检查**：换边/继承/恢复类用例是否用非空绑定？新增按钮是否登记？修复用例是否在未修复版本上红过？相关不变量是否同时进入审计器与页面测试？
-
-> 完整规则、当前动作空间盘点与不变量现状见 [[测试策略.md]] §10；后端可达部分的非空绑定跨局持久性场景见 `scripts/chaos-2026/run.mjs` 的 `scenarioLineupLiberoPersistence`（可用 `--scenario scenarioLineupLiberoPersistence` 单跑；需活后端，MySQL CLI 仅部分场景/审计依赖）。
+> 通用规则正文已收敛到 [[测试策略.md]] §10：一个按钮一个动作、改文案的连带责任、可见条件前置断言、新动作先证明可达、发布前检查，均以该节为准，本节不再重复。
+>
+> 排球侧仍需单独执行的操作细节：
+> 1. 改后端错误文案：同步 `scripts/chaos-2026/run.mjs` 的 `expect.msg` / `tolerate` 与 `audit.mjs` 的 `EXPECTED_PROBES`、分类口径，否则会把预期拒绝误判为 BUG，或把真缺陷吞进 `PASS_REJECT`；改前端按钮文案时同步页面测试选择器（优先 `data-testid`）。
+> 2. 换边/继承/恢复类页面用例必须使用非空自由人绑定 fixture；空绑定只能作显式对照（见 [[测试策略.md]] §10.4）。
+> 3. 新增排球页面按钮时，除登记动作空间外，必须同时确认 `lineup-flow-fuzzer` / `scoreboard-fuzzer` 的可达性与前后置断言。
+> 4. 发布前逐项核对：新增按钮是否登记、修复用例是否在未修复版本红过、相关不变量是否同时进入审计器与页面测试。
+>
+> 完整规则、动作空间盘点与 15 条不变量见 [[测试策略.md]] §10；后端可达部分的非空绑定跨局持久性场景见 `scripts/chaos-2026/run.mjs` 的 `scenarioLineupLiberoPersistence`（已连本地后端实跑验证通过，可用 `--scenario` 单跑；MySQL CLI 仅部分场景/审计依赖）。
