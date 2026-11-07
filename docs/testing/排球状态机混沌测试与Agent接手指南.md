@@ -240,4 +240,4 @@ expect(vm.draftLeftLiberoSetup.libero1Id).toBe('B7')
 4. **新动作先证明可达**：动作加入 fuzzer 前，先用最小用例证明它能触发目标状态；否则只是「点了一下」。
 5. **发布前检查**：换边/继承/恢复类用例是否用非空绑定？新增按钮是否登记？修复用例是否在未修复版本上红过？相关不变量是否同时进入审计器与页面测试？
 
-> 完整规则、当前动作空间盘点与不变量现状见 [[测试策略.md]] §10；后端可达部分的非空绑定跨局持久性场景见 `scripts/chaos-2026/run.mjs` 的 `scenarioLineupLiberoPersistence`（本次仅做 `node --check` 语法校验，未连后端运行；需活后端 + MySQL CLI）。
+> 完整规则、当前动作空间盘点与不变量现状见 [[测试策略.md]] §10；后端可达部分的非空绑定跨局持久性场景见 `scripts/chaos-2026/run.mjs` 的 `scenarioLineupLiberoPersistence`（可用 `--scenario scenarioLineupLiberoPersistence` 单跑；需活后端，MySQL CLI 仅部分场景/审计依赖）。

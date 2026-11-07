@@ -73,6 +73,7 @@ const cfg = {
   cleanup: String(args.cleanup || 'keep'),
   skipCoverage: Boolean(args['skip-coverage']),
   skipScenarios: Boolean(args['skip-scenarios']),
+  scenario: args.scenario ? String(args.scenario) : null,
   pacingMs: num(args.pacing, isNight ? 150 : 20),
   db: String(args.db || 'scoring_mvp'),
   dbUser: String(args['db-user'] || 'scoring_app'),
@@ -2367,6 +2368,22 @@ async function chaosWorker(id) {
   consoleLog(`[${worker}] 结束`)
 }
 
+// 确定性场景注册表：场景函数名即 --scenario 的稳定标识。
+// SCENARIO_ORDER 保持历史 round % 8 的顺序，默认行为不变。
+const SCENARIO_ORDER = [
+  scenarioConcurrentAuth,
+  scenarioConcurrentLock,
+  scenarioConcurrentFinish,
+  scenarioRevocationWhileLocked,
+  scenarioTeamCaptainChaos,
+  scenarioDeleteMemberInLineup,
+  scenarioFiveFailures,
+  scenarioLineupLiberoPersistence,
+]
+const SCENARIOS = Object.fromEntries(
+  [...SCENARIO_ORDER, scenarioArchivedConcurrentWrite].map((fn) => [fn.name, fn]),
+)
+
 async function scenarioWorker() {
   const worker = 'sc'
   let round = 0
@@ -2375,17 +2392,15 @@ async function scenarioWorker() {
     const finished = world.tournaments.filter((t) => t.status === 2)
     const t = active.length ? pick(active) : (finished.length ? pick(finished) : null)
     if (!t || t.archived) { await sleep(1000); continue }
-    const n = round++ % 8
     try {
-      if (n === 0) await scenarioConcurrentAuth(t, worker)
-      else if (n === 1) await scenarioConcurrentLock(t, worker)
-      else if (n === 2) await scenarioConcurrentFinish(t, worker)
-      else if (n === 3) await scenarioRevocationWhileLocked(t, worker)
-      else if (n === 4) await scenarioTeamCaptainChaos(t, worker)
-      else if (n === 5) await scenarioDeleteMemberInLineup(t, worker)
-      else if (n === 6) await scenarioFiveFailures(t, worker)
-      else if (n === 7) await scenarioLineupLiberoPersistence(t, worker)
-      if (!t.archived) await scenarioArchivedConcurrentWrite(t, worker)
+      if (cfg.scenario) {
+        consoleLog(`[${worker}] 执行筛选场景 ${cfg.scenario}`)
+        await SCENARIOS[cfg.scenario](t, worker)
+      } else {
+        const n = round++ % SCENARIO_ORDER.length
+        await SCENARIO_ORDER[n](t, worker)
+        if (!t.archived) await scenarioArchivedConcurrentWrite(t, worker)
+      }
     } catch (e) {
       writeLog({ ts: new Date().toISOString(), seq: ++seq, worker, tier: 'scenario', action: 'scenario.error', verdict: 'ERROR', note: String(e).slice(0, 300) })
     }
@@ -2454,7 +2469,14 @@ async function cleanup() {
 
 async function main() {
   const t0 = Date.now()
+  if (cfg.scenario && !SCENARIOS[cfg.scenario]) {
+    console.error(`未知场景: ${cfg.scenario}`)
+    console.error('可用场景:')
+    for (const name of Object.keys(SCENARIOS)) console.error(`  - ${name}`)
+    process.exit(1)
+  }
   await setupWorld()
+  if (cfg.scenario) consoleLog(`单场景筛选: ${cfg.scenario}（scenarioWorker 只执行该场景）`)
 
   if (!cfg.skipCoverage) {
     await probeTour()
@@ -2477,6 +2499,13 @@ async function main() {
   clearInterval(heartbeat)
   writeSummary({ elapsedMs: Date.now() - t0 })
   await cleanup()
+  if (cfg.scenario) {
+    const total = probeResults.length
+    const failed = probeResults.filter((p) => !p.pass).length
+    consoleLog(total
+      ? `[单场景] ${cfg.scenario}: 断言 ${total} 条，失败 ${failed} 条`
+      : `[单场景] 警告: ${cfg.scenario} 未产生断言（前置条件未满足）`)
+  }
   consoleLog(`===== 结束: 完赛 ${stats.matchesFinished} 场 / 动作 ${stats.actions} 条 / BUG ${stats.verdicts.BUG} + 5xx ${stats.verdicts.BUG_5XX} =====`)
   consoleLog(`产物目录: ${cfg.outDir}`)
   consoleLog(`下一步: node scripts/chaos-2026/audit.mjs --run ${cfg.runId}`)
