@@ -180,18 +180,14 @@
           <view class="settlement-teams">
             <text
               class="settlement-team-name"
-              :class="settlementTeamClass('left')"
-              >{{ teamName("left") }}</text
+              :class="{ winner: !!settlementWinnerSide }"
+              >{{ settlementWinnerTeamName }}</text
             >
             <text class="settlement-team-sep">胜</text>
-            <text
-              class="settlement-team-name"
-              :class="settlementTeamClass('right')"
-              >{{ teamName("right") }}</text
-            >
+            <text class="settlement-team-name">{{ settlementLoserTeamName }}</text>
           </view>
           <text class="settlement-score"
-            >{{ leftScore }} : {{ rightScore }}</text
+            >{{ settlementScoreText }}</text
           >
           <view class="settlement-actions">
             <button
@@ -216,6 +212,7 @@ import { request } from "@/utils/request";
 import { useScoreAnnouncer } from "@/composables/useScoreAnnouncer";
 
 import { requireMatchOperator } from "@/utils/match-guard";
+import { resolveSettlementWinnerSide } from "@/utils/settlement-winner";
 import {
   acquireMatchLockWithRetry,
   clearMatchLockToken,
@@ -397,13 +394,24 @@ function displayTeamName(visualSide) {
   return teamName(originalSideOfVisual(visualSide));
 }
 
-function settlementTeamClass(side) {
-  const leftWon = leftScore.value > rightScore.value;
-  const rightWon = rightScore.value > leftScore.value;
-  return {
-    winner: (side === "left" && leftWon) || (side === "right" && rightWon),
-  };
-}
+const settlementWinnerSide = computed(() =>
+  resolveSettlementWinnerSide({
+    leftGameWins: leftScore.value,
+    rightGameWins: rightScore.value,
+  }),
+);
+// 结算卡片沿用原始侧坐标系（与页面显示侧无关），胜方名/比分前置，理论并列保持左前右后
+const settlementWinnerTeamName = computed(() =>
+  settlementWinnerSide.value === "right" ? teamName("right") : teamName("left"),
+);
+const settlementLoserTeamName = computed(() =>
+  settlementWinnerSide.value === "right" ? teamName("left") : teamName("right"),
+);
+const settlementScoreText = computed(() =>
+  settlementWinnerSide.value === "right"
+    ? `${rightScore.value} : ${leftScore.value}`
+    : `${leftScore.value} : ${rightScore.value}`,
+);
 
 function scoreOf(side) {
   return side === "left" ? leftScore.value : rightScore.value;

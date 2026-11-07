@@ -8,6 +8,7 @@ import { useScoreAnnouncer } from '@/composables/useScoreAnnouncer'
 import { useLockGuard } from '@/composables/use-lock-guard'
 
 import { requireMatchOperator } from '@/utils/match-guard'
+import { resolveSettlementWinnerSide } from '@/utils/settlement-winner'
 import { acquireMatchLockWithRetry, clearMatchLockToken, createMatchLockToken, loadMatchLockToken, matchLockHeader, releaseMatchLock, saveMatchLockToken, startMatchLockHeartbeat } from '@/utils/match-lock'
 import {
   buildHistoryEntry,
@@ -331,6 +332,38 @@ export function useScoreboard() {
   const rightDisplayGameWins = computed(() => rightGameWins.value)
   const displayServeSide = computed(() => serveSide.value)
   const winnerDisplayName = computed(() => formatTeamName(winnerName.value))
+  // 结算卡片胜方：退赛时以非退赛方为胜方（retire 同时把其局分补到 gamesToWin），
+  // 与 syncAndBack 的 winnerSide 判定同源；正常结束则按局分比较。
+  const settlementWinnerSide = computed(() => resolveSettlementWinnerSide({
+    retiredSide: retiredSide.value,
+    leftGameWins: leftGameWins.value,
+    rightGameWins: rightGameWins.value,
+  }))
+  // 结算卡片固定「胜方名 胜 负方名」顺序，winner 高亮落在胜方名上
+  const settlementWinnerTeamName = computed(() => {
+    if (settlementWinnerSide.value === 'left') return leftDisplayTeamName.value
+    if (settlementWinnerSide.value === 'right') return rightDisplayTeamName.value
+    return leftDisplayTeamName.value
+  })
+  const settlementLoserTeamName = computed(() => {
+    if (settlementWinnerSide.value === 'left') return rightDisplayTeamName.value
+    if (settlementWinnerSide.value === 'right') return leftDisplayTeamName.value
+    return rightDisplayTeamName.value
+  })
+  // 局分行/逐局小分跟随胜方序；gameScores 与局分均为屏幕显示系（换边时已同步翻转）
+  const settlementScoreText = computed(() => (
+    settlementWinnerSide.value === 'right'
+      ? `${rightDisplayGameWins.value} : ${leftDisplayGameWins.value}`
+      : `${leftDisplayGameWins.value} : ${rightDisplayGameWins.value}`
+  ))
+  const settlementScoreSummary = computed(() => {
+    const winnerFirst = settlementWinnerSide.value === 'right'
+    return gameScores.value
+      .map((item) => (winnerFirst
+        ? `${item.rightScore}:${item.leftScore}`
+        : `${item.leftScore}:${item.rightScore}`))
+      .join(', ')
+  })
   const leftCourtDisplaySlots = computed(() => buildCourtDisplaySlots('left'))
   const rightCourtDisplaySlots = computed(() => buildCourtDisplaySlots('right'))
   const captainPromptSide = computed(() => captainPromptQueue.value[0] || '')
@@ -3056,6 +3089,11 @@ onLoad(async (options) => {
     rightDisplayGameWins,
     displayServeSide,
     winnerDisplayName,
+    settlementWinnerSide,
+    settlementWinnerTeamName,
+    settlementLoserTeamName,
+    settlementScoreText,
+    settlementScoreSummary,
     leftCourtDisplaySlots,
     rightCourtDisplaySlots,
     captainPromptSide,
