@@ -31,6 +31,7 @@ Scoring-dev/
 .claude/
 .pi/
 .codex/
+.workbuddy/
 .vscode/
 
 # Agent 协作规则文档（仅本机维护，规则本身入库、文件不入库）
