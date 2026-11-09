@@ -298,6 +298,31 @@ function deriveScreenSideFromPreviousRuntime(record, requestedGameNo) {
 }
 
 /**
+ * legacy 帧（无 base*Court 字段的旧客户端事件）兜底：live court 含自由人投影，
+ * 直接当 base 会把自由人烙进法理阵容，轮转后成为换人/下一局草稿的漂移源。
+ * 语义对齐 useScoreboard.buildCleanCourt：被自由人占据的槽位按 liberoRuntime
+ * 的 roleNPlayerId 锚定还原；无锚定时置空（诚实缺员，交由上层重建），
+ * 绝不保留自由人投影。
+ */
+function restoreBaseCourtFromRuntime(court, liberoSetup, liberoRuntime) {
+  if (!Array.isArray(court)) return court;
+  const libero1Id = liberoSetup?.libero1Id || '';
+  const libero2Id = liberoSetup?.libero2Id || '';
+  const boundLiberoIds = new Set([libero1Id, libero2Id].filter(Boolean));
+  const runtime = liberoRuntime || {};
+  return court.map((memberId, slotIndex) => {
+    if (!boundLiberoIds.has(memberId)) return memberId;
+    if (runtime.role1SlotIndex === slotIndex && runtime.role1PlayerId && !boundLiberoIds.has(runtime.role1PlayerId)) {
+      return runtime.role1PlayerId;
+    }
+    if (runtime.role2SlotIndex === slotIndex && runtime.role2PlayerId && !boundLiberoIds.has(runtime.role2PlayerId)) {
+      return runtime.role2PlayerId;
+    }
+    return '';
+  });
+}
+
+/**
  * 进入第 N 局（N>1）首发填写页时，若本地缓存不是运行时恢复态、且不含任何
  * 自由人线索（典型场景：缓存由服务端记录重建，而携带绑定的局间过渡事件
  * 尚未同步到服务端），则应以服务端按局生效配置（上一局确认结果）补齐
@@ -381,6 +406,13 @@ function buildRecoveredCacheFromRecord(record, requestedGameNo) {
     }));
   }
 
+  // legacy 帧缺 base 字段时按自由人锚定去投影还原，绝不把含自由人投影的 live court 当 base
+  // （runtime 为 null 的重建路径下两值为 undefined，与非 runtime 分支的字段缺席语义一致）
+  const recoveredBaseLeftCourt = runtime?.baseLeftCourt
+    || restoreBaseCourtFromRuntime(runtime?.leftCourt, runtime?.leftLiberoSetup, runtime?.leftLiberoRuntime);
+  const recoveredBaseRightCourt = runtime?.baseRightCourt
+    || restoreBaseCourtFromRuntime(runtime?.rightCourt, runtime?.rightLiberoSetup, runtime?.rightLiberoRuntime);
+
   return {
     currentGameNo: Number(requestedGameNo || 1),
     leftScore: cachedLeftScore,
@@ -417,13 +449,13 @@ function buildRecoveredCacheFromRecord(record, requestedGameNo) {
       rightLiberoRuntime: runtime.rightLiberoRuntime,
       leftCaptainMemberId: runtime.leftCaptainMemberId,
       rightCaptainMemberId: runtime.rightCaptainMemberId,
-      baseLeftCourt: runtime.baseLeftCourt || runtime.leftCourt,
-      baseRightCourt: runtime.baseRightCourt || runtime.rightCourt,
-      startingLeftCourt: runtime.startingLeftCourt || startingDraftLeftCourt || runtime.baseLeftCourt || runtime.leftCourt,
-      startingRightCourt: runtime.startingRightCourt || startingDraftRightCourt || runtime.baseRightCourt || runtime.rightCourt,
+      baseLeftCourt: recoveredBaseLeftCourt,
+      baseRightCourt: recoveredBaseRightCourt,
+      startingLeftCourt: runtime.startingLeftCourt || startingDraftLeftCourt || recoveredBaseLeftCourt,
+      startingRightCourt: runtime.startingRightCourt || startingDraftRightCourt || recoveredBaseRightCourt,
       // 阵容草稿必须从局初开局首发阵容派生，严禁使用含局中轮转的 live/base court：
-      draftLeftCourt: runtime.startingLeftCourt || startingDraftLeftCourt || runtime.baseLeftCourt || runtime.leftCourt,
-      draftRightCourt: runtime.startingRightCourt || startingDraftRightCourt || runtime.baseRightCourt || runtime.rightCourt,
+      draftLeftCourt: runtime.startingLeftCourt || startingDraftLeftCourt || recoveredBaseLeftCourt,
+      draftRightCourt: runtime.startingRightCourt || startingDraftRightCourt || recoveredBaseRightCourt,
       // 草稿发球方取该局开局发球方（与 goToNextLineup 的语义一致），
       // runtime.serveSide 是“当前”发球方，只属于现场恢复，不属于开局。
       draftServeSide: runtime.currentGameStartServeSide || runtime.serveSide,
