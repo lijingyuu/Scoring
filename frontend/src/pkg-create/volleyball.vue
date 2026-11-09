@@ -236,7 +236,9 @@
           <input class="input" v-model="teamDraft.name" placeholder="球队名称" />
 
           <view class="draft-tools">
-            <button class="sample-btn" @click="fillTestMembers">填入测试样例</button>
+            <button class="sample-btn" @click="fillTestMembers('A')">样例A</button>
+            <button class="sample-btn" @click="fillTestMembers('B')">样例B</button>
+            <button class="sample-btn" @click="fillTestMembers('C')">样例C</button>
             <button class="sample-btn" @click="addDraftMember">添加球员</button>
           </view>
 
@@ -593,8 +595,8 @@ function setCaptain(index) {
   teamDraft.captainIndex = teamDraft.captainIndex === index ? -1 : index
 }
 
-function fillTestMembers() {
-  const sampleNames = ['张一', '张二', '张三', '张四', '张五', '张六', '张七', '张八', '张九', '张十', '张十一', '张十二']
+function fillTestMembers(prefix) {
+  const sampleNames = Array.from({ length: 12 }, (_, index) => prefix + String(index + 1).padStart(3, '0'))
   while (teamDraft.members.length < sampleNames.length) {
     addDraftMember()
   }
@@ -603,7 +605,7 @@ function fillTestMembers() {
     member.jerseyNumber = sampleNames[index] ? String(index + 1) : ''
   })
   teamDraft.captainIndex = 0
-  uni.showToast({ title: '已填入测试样例', icon: 'none' })
+  uni.showToast({ title: '已填入样例' + prefix, icon: 'none' })
 }
 
 function normalizeTeamDraft() {
@@ -1245,7 +1247,9 @@ onShow(async () => {
 
 .draft-tools {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 12rpx;
   margin-bottom: 16rpx;
 }
 

@@ -466,18 +466,37 @@
         <scroll-view class="editor-scroll" scroll-y>
           <input class="input" v-model="teamDraft.name" placeholder="队伍名称" />
 
-          <view class="draft-tools">
-            <button class="sample-btn" @click="fillTestMembers">填入测试样例</button>
-            <button class="sample-btn" @click="addDraftMember">添加成员</button>
+          <view class="segment editor-mode-segment">
+            <view class="segment-item" :class="{ active: editorTab === 'paste' }" @click="editorTab = 'paste'">快速粘贴</view>
+            <view class="segment-item" :class="{ active: editorTab === 'manual' }" @click="editorTab = 'manual'">逐个输入</view>
           </view>
 
-          <view class="member-list">
-            <view class="member-row" v-for="(member, index) in visibleDraftMembers" :key="index">
-              <text class="member-no">{{ index + 1 }}</text>
-              <input class="member-input name" v-model="member.name" :placeholder="memberPlaceholder(index)" />
-              <view class="member-toggle captain" :class="{ active: teamDraft.captainIndex === index }" @click="setCaptain(index)">队长</view>
+          <template v-if="editorTab === 'paste'">
+            <textarea
+              class="textarea paste-textarea"
+              v-model="quickPasteText"
+              :maxlength="-1"
+              placeholder="每行一名队员，也可用逗号、顿号、空格分隔；行首序号自动忽略，第一名默认队长"
+            />
+            <button class="primary-btn paste-btn" @click="applyQuickPaste">生成名单</button>
+          </template>
+
+          <template v-else>
+            <view class="draft-tools">
+              <button class="sample-btn" @click="fillTestMembers('A')">样例A</button>
+              <button class="sample-btn" @click="fillTestMembers('B')">样例B</button>
+              <button class="sample-btn" @click="fillTestMembers('C')">样例C</button>
+              <button class="sample-btn" @click="addDraftMember">添加成员</button>
             </view>
-          </view>
+
+            <view class="member-list">
+              <view class="member-row" v-for="(member, index) in visibleDraftMembers" :key="index">
+                <text class="member-no">{{ index + 1 }}</text>
+                <input class="member-input name" v-model="member.name" :placeholder="memberPlaceholder(index)" />
+                <view class="member-toggle captain" :class="{ active: teamDraft.captainIndex === index }" @click="setCaptain(index)">队长</view>
+              </view>
+            </view>
+          </template>
         </scroll-view>
         <view class="editor-footer">
           <button class="ghost-btn" @click="closeEditor">取消</button>
@@ -498,6 +517,7 @@ import { guardProfileBeforeAction, requireProfile } from '@/store/auth'
 import { navigateBackOrHome } from '@/utils/back-navigation'
 import { useActionLock } from '@/utils/interaction-guard'
 import { request } from '@/utils/request'
+import { MAX_MEMBER_NAME_LENGTH, parseTeamPasteNames } from './team-paste'
 import {
   RANKING_CUSTOM_INPUT_PREFIX,
   RANKING_CUSTOM_RESULT_PREFIX,
@@ -554,6 +574,9 @@ const pageStyle = buildBasePortraitPageStyle()
 const submitting = ref(false)
 const editorVisible = ref(false)
 const editingIndex = ref(-1)
+// 队伍弹窗录入方式：paste=快速粘贴 / manual=逐个输入；新建默认快速粘贴，编辑已有队伍默认逐个输入
+const editorTab = ref('paste')
+const quickPasteText = ref('')
 const seed = ref(1)
 const { begin: beginNav } = useActionLock(500)
 const customRankingKey = 'create_badminton_ranking'
@@ -1177,11 +1200,14 @@ function resetDraft() {
   teamDraft.name = fresh.name
   teamDraft.captainIndex = fresh.captainIndex
   teamDraft.members.splice(0, teamDraft.members.length, ...fresh.members)
+  quickPasteText.value = ''
 }
 
 function openEditor(index = -1) {
   editingIndex.value = index
   resetDraft()
+  // 编辑已有队伍默认回到逐个输入，避免空粘贴框误触「生成名单」覆盖现有成员
+  editorTab.value = index >= 0 ? 'manual' : 'paste'
   if (index >= 0) {
     const team = form.teams[index]
     teamDraft.name = team.name
@@ -1207,8 +1233,8 @@ function addDraftMember() {
 }
 
 
-function fillTestMembers() {
-  const sampleNames = ["张一","张二","张三","张四","张五","张六","张七","张八","张九","张十","张十一","张十二","张十三","张十四","张十五"]
+function fillTestMembers(prefix) {
+  const sampleNames = Array.from({ length: 12 }, (_, index) => prefix + String(index + 1).padStart(3, '0'))
   while (teamDraft.members.length < sampleNames.length) {
     addDraftMember()
   }
@@ -1216,7 +1242,29 @@ function fillTestMembers() {
     member.name = sampleNames[index] || ''
   })
   teamDraft.captainIndex = 0
-  uni.showToast({ title: '已填入测试样例', icon: 'none' })
+  uni.showToast({ title: '已填入样例' + prefix, icon: 'none' })
+}
+
+/**
+ * 快速粘贴：整段名单解析为成员并整批替换草稿（照 fillTestMembers 的写入模式），
+ * 第一名默认队长；随后切回逐个输入页供检查微调，
+ * 人数/队长校验仍由 saveTeam→validateTeam 把关。
+ */
+function applyQuickPaste() {
+  const names = parseTeamPasteNames(quickPasteText.value)
+  if (!names.length) {
+    uni.showToast({ title: '请先粘贴队员名单', icon: 'none' })
+    return
+  }
+  const tooLongIndex = names.findIndex((name) => name.length > MAX_MEMBER_NAME_LENGTH)
+  if (tooLongIndex >= 0) {
+    uni.showToast({ title: '第 ' + (tooLongIndex + 1) + ' 名队员姓名过长', icon: 'none' })
+    return
+  }
+  teamDraft.members.splice(0, teamDraft.members.length, ...names.map((name) => ({ name })))
+  teamDraft.captainIndex = 0
+  editorTab.value = 'manual'
+  uni.showToast({ title: '已填入 ' + names.length + ' 名队员', icon: 'none' })
 }
 
 function setCaptain(index) {
@@ -2120,9 +2168,24 @@ onShow(async () => {
   margin-top: 18rpx;
 }
 
+.editor-mode-segment {
+  margin: 16rpx 0;
+}
+
+.paste-textarea {
+  margin-top: 0;
+  min-height: 260rpx;
+}
+
+.paste-btn {
+  margin-top: 18rpx;
+}
+
 .draft-tools {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 12rpx;
   margin-bottom: 16rpx;
 }
 
