@@ -1296,8 +1296,21 @@ function buildStateFromLineupConfig(cached, lineupResponse, requestedGameNo) {
   );
 
   state.currentGameNo = Number(requestedGameNo || 1);
-  state.baseLeftCourt = cloneCourt(remoteScreenLeftCourt);
-  state.baseRightCourt = cloneCourt(remoteScreenRightCourt);
+  // 恢复语境：base 含局中轮转相位，由记分板维护；服务端按局配置只有开局阵
+  // （phase-0）。跨设备恢复（runtimeRecovered）之外，同会话活局缓存也可能已
+  // 丢失该标志（记分板 buildSnapshot 不序列化 runtimeRecovered），凡 lineupReady
+  // 且 base 有成员的活局缓存一律保留 cache 的 base——否则 settle 会按开局阵
+  // 重锚自由人角色，live court 出现重复球员（2026-11-07 生产事故根因）。
+  const keepRecoveredLiveBase = cached?.runtimeRecovered
+    || (cached?.lineupReady
+      && ((Array.isArray(cached?.baseLeftCourt) && cached.baseLeftCourt.some(Boolean))
+        || (Array.isArray(cached?.baseRightCourt) && cached.baseRightCourt.some(Boolean))));
+  state.baseLeftCourt = keepRecoveredLiveBase
+    ? cloneCourt(cached.baseLeftCourt)
+    : cloneCourt(remoteScreenLeftCourt);
+  state.baseRightCourt = keepRecoveredLiveBase
+    ? cloneCourt(cached.baseRightCourt)
+    : cloneCourt(remoteScreenRightCourt);
   state.leftLiberoSetup = keepLocalDraft
     ? (seedEntryDraftFromRemote
         ? cloneLiberoSetup(remoteScreenLeftLiberoSetup)
@@ -1319,10 +1332,13 @@ function buildStateFromLineupConfig(cached, lineupResponse, requestedGameNo) {
         ? remoteScreenServeSide
         : normalizeLineupServeSide(cached.draftServeSide))
     : remoteScreenServeSide;
-  state.currentGameStartServeSide = cached?.runtimeRecovered
+  // 发球方同属 live 字段：活局恢复（含标志已丢的同会话缓存）保留 cache 当前值，
+  // 仅真正的（下一局）填写语境才采用服务端开局/平移发球方；
+  // cache 缺该字段时回落远端值，避免被 normalize 静默折成 'left'。
+  state.currentGameStartServeSide = keepRecoveredLiveBase && cached.currentGameStartServeSide
     ? normalizeLineupServeSide(cached.currentGameStartServeSide)
     : remoteScreenServeSide;
-  state.serveSide = cached?.runtimeRecovered
+  state.serveSide = keepRecoveredLiveBase && cached.serveSide
     ? normalizeLineupServeSide(cached.serveSide)
     : remoteScreenServeSide;
   state.reportMetaDraft = normalizeReportMeta(
