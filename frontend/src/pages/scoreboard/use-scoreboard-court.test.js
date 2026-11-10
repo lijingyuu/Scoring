@@ -68,6 +68,40 @@ describe('applyCourtContext 与开局录入', () => {
     expect(setupActions[0].runtime.court.placed).toBe(true)
   })
 
+  it('开局录入带 swapSides：两队连锚点带发球权整体镜像（实际站边与路由带来的相反）', () => {
+    const { scoreboard, actions } = createCourtScoreboard()
+    makeDoubles(scoreboard)
+
+    // 弹窗显示坐标：屏幕左=乙组（原右队）、乙2 站右发球区；甲组发球、甲1 站右发球区
+    const ok = scoreboard.setupDoublesCourt({
+      serveSide: 'right',
+      leftAnchor: 1,
+      rightAnchor: 0,
+      swapSides: true,
+    })
+    expect(ok).toBe(true)
+    expect(scoreboard.leftTeam.value).toBe('乙组')
+    expect(scoreboard.rightTeam.value).toBe('甲组')
+    expect(scoreboard.leftCourtMembers.value).toEqual(['乙1', '乙2'])
+    expect(scoreboard.rightCourtMembers.value).toEqual(['甲1', '甲2'])
+    expect(scoreboard.serveSide.value).toBe('right')
+    expect(scoreboard.leftAnchorIndex.value).toBe(1)
+    expect(scoreboard.rightAnchorIndex.value).toBe(0)
+    expect(scoreboard.sidesSwapped.value).toBe(true)
+
+    // 事件 runtime 为原始坐标（swapped 再镜像回原始左右），朝向由 sidesSwapped 记录
+    const setup = actions.find((item) => item.action === 'court_setup')
+    expect(setup.runtime.sidesSwapped).toBe(true)
+    expect(setup.runtime.court.leftMembers).toEqual(['甲1', '甲2'])
+    expect(setup.runtime.court.rightMembers).toEqual(['乙1', '乙2'])
+    expect(setup.runtime.court.rightAnchor).toBe(1)
+
+    // 0:0 发球员在右发球区、接发球员斜对角（甲1 屏幕右下·发 vs 乙2 屏幕左下·接）
+    const view = viewOf(scoreboard)
+    expect(view.halves.left.slots[1]).toMatchObject({ court: 'right', player: '乙2', role: 'receiver' })
+    expect(view.halves.right.slots[0]).toMatchObject({ court: 'right', player: '甲1', role: 'server' })
+  })
+
   it('非法参数被拒绝：缺发球方 / 未注入成员 / 重复录入', () => {
     const { scoreboard } = createCourtScoreboard()
     makeDoubles(scoreboard)
@@ -242,6 +276,49 @@ describe('局间站位重选（双打第 N≥2 局开局面板）', () => {
     // 原始坐标：乙组（原屏右锚点 1）重选后变 0
     expect(nextGameSetup.prevRuntime.court.rightAnchor).toBe(1)
     expect(nextGameSetup.runtime.court.rightAnchor).toBe(0)
+  })
+
+  it('confirmNextGameCourtPlacement 带 swapSides：纠正自动换边方向，朝向全套再镜像', () => {
+    const { scoreboard, actions } = createCourtScoreboard()
+    reachSecondGamePlacement(scoreboard)
+    // confirmGameEnd 已自动换边：屏左=乙组、发球方=右（甲组）、屏左锚点=1（原右锚点）
+    expect(scoreboard.leftTeam.value).toBe('乙组')
+    expect(scoreboard.serveSide.value).toBe('right')
+    const serveSideAfterAutoSwitch = scoreboard.serveSide.value
+
+    // 弹窗显示坐标（勾了交换场地 + 重排锚点），确认后朝向整体回到甲组在屏左
+    expect(scoreboard.confirmNextGameCourtPlacement({
+      leftAnchor: 0,
+      rightAnchor: 1,
+      swapSides: true,
+    })).toBe(true)
+    expect(scoreboard.nextGameCourtPlacementPending.value).toBe(false)
+    expect(scoreboard.leftTeam.value).toBe('甲组')
+    expect(scoreboard.rightTeam.value).toBe('乙组')
+    expect(scoreboard.leftCourtMembers.value).toEqual(['甲1', '甲2'])
+    expect(scoreboard.serveSide.value).not.toBe(serveSideAfterAutoSwitch)
+    expect(scoreboard.serveSide.value).toBe('left')
+    expect(scoreboard.leftAnchorIndex.value).toBe(0)
+    expect(scoreboard.rightAnchorIndex.value).toBe(1)
+    expect(scoreboard.sidesSwapped.value).toBe(false)
+    // 历史局分随朝向镜像回来：屏左（甲组）2:0
+    expect(scoreboard.gameScores.value).toEqual([
+      { gameNo: 1, leftScore: 2, rightScore: 0, winnerSide: 'left' },
+    ])
+
+    // 事件流与朝向解耦（原始坐标恒甲左乙右），朝向差异由 sidesSwapped 记录
+    const setups = actions.filter((item) => item.action === 'court_setup')
+    const nextGameSetup = setups[1]
+    expect(nextGameSetup.prevRuntime.sidesSwapped).toBe(true)
+    expect(nextGameSetup.runtime.sidesSwapped).toBe(false)
+    expect(nextGameSetup.runtime.court.leftMembers).toEqual(['甲1', '甲2'])
+    expect(nextGameSetup.runtime.court.leftAnchor).toBe(0)
+    expect(nextGameSetup.runtime.court.rightAnchor).toBe(1)
+
+    // 0:0 甲1 屏幕左下发球、乙2 屏幕右上接发（斜对角不变量）
+    const view = viewOf(scoreboard)
+    expect(view.halves.left.slots[1]).toMatchObject({ court: 'right', player: '甲1', role: 'server' })
+    expect(view.halves.right.slots[0]).toMatchObject({ court: 'right', player: '乙2', role: 'receiver' })
   })
 
   it('pending 期间 addScore/undo/switchSides/retire 被拒且零漂移', () => {
