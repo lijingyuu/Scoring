@@ -157,19 +157,73 @@
         <text class="placement-title">{{ placementTitle }}</text>
         <view class="placement-body">
           <text class="placement-tip" v-if="nextGameCourtPlacementPending">{{ nextGameServeTip }}</text>
-          <text class="placement-tip" v-else>按挑边结果选择先发球方，并确认各队谁站右发球区（0 分从右发球区发球，接发球员斜对角站位）</text>
-          <view class="placement-row" v-if="!nextGameCourtPlacementPending">
-            <text class="placement-row-label">先发球</text>
-            <button class="placement-pick-btn" :class="{ active: placementDraft.serveSide === 'left' }" @click="placementDraft.serveSide = 'left'">{{ leftTeam }}</button>
-            <button class="placement-pick-btn" :class="{ active: placementDraft.serveSide === 'right' }" @click="placementDraft.serveSide = 'right'">{{ rightTeam }}</button>
+          <text class="placement-tip" v-else>按挑边结果选择先发球方以及左右场地归属</text>
+          <view class="placement-serve-row" v-if="!nextGameCourtPlacementPending">
+            <text class="placement-serve-label">先发球</text>
+            <button class="placement-pick-btn" :class="{ active: placementDraft.serveSide === 'left' }" @click="placementDraft.serveSide = 'left'">{{ placementLeftTeam }}</button>
+            <button class="placement-pick-btn" :class="{ active: placementDraft.serveSide === 'right' }" @click="placementDraft.serveSide = 'right'">{{ placementRightTeam }}</button>
           </view>
-          <view class="placement-row" v-for="side in ['left', 'right']" :key="'placement-' + side">
-            <text class="placement-row-label">{{ side === 'left' ? leftTeam : rightTeam }}</text>
-            <view class="placement-courts">
-              <text class="placement-court">右发球区：{{ placementMember(side, 'right') }}</text>
-              <text class="placement-court">左发球区：{{ placementMember(side, 'left') }}</text>
+          <view class="placement-court-row">
+            <button class="placement-side-swap-btn" @click="togglePlacementAnchor('left')">
+              <text>交换</text>
+              <text>站位</text>
+              <text>↑↓</text>
+            </button>
+            <view class="placement-court-board">
+            <view class="court-outline"></view>
+            <view class="court-line long-left"></view>
+            <view class="court-line short-left"></view>
+            <view class="court-line short-right"></view>
+            <view class="court-line long-right"></view>
+            <view class="court-line singles-top"></view>
+            <view class="court-line singles-bottom"></view>
+            <view class="court-line center-left"></view>
+            <view class="court-line center-right"></view>
+            <template v-if="placementCourtView.halves">
+              <view class="court-zone left">
+                <view
+                  class="placement-court-slot"
+                  v-for="slot in placementCourtView.halves.left.slots"
+                  :key="'pl-left-' + slot.court"
+                  :class="placementSlotClass(slot)"
+                >
+                  <text class="placement-slot-player" :class="{ empty: !slot.player }">{{ slot.player || '—' }}</text>
+                  <text class="placement-slot-role" :class="{ receiver: slot.role === 'receiver', hidden: !placementRolesVisible || !slot.role }">{{ placementRoleText(slot) }}</text>
+                </view>
+              </view>
+              <view class="court-net"></view>
+              <view class="court-zone right">
+                <view
+                  class="placement-court-slot"
+                  v-for="slot in placementCourtView.halves.right.slots"
+                  :key="'pl-right-' + slot.court"
+                  :class="placementSlotClass(slot)"
+                >
+                  <text class="placement-slot-player" :class="{ empty: !slot.player }">{{ slot.player || '—' }}</text>
+                  <text class="placement-slot-role" :class="{ receiver: slot.role === 'receiver', hidden: !placementRolesVisible || !slot.role }">{{ placementRoleText(slot) }}</text>
+                </view>
+              </view>
+            </template>
+            <template v-else>
+              <view class="court-zone degraded left">
+                <text class="court-team-name">{{ placementLeftTeam }}</text>
+                <text class="court-degraded-tip">双打 · 未录入站位</text>
+              </view>
+              <view class="court-net"></view>
+              <view class="court-zone degraded right">
+                <text class="court-team-name">{{ placementRightTeam }}</text>
+                <text class="court-degraded-tip">双打 · 未录入站位</text>
+              </view>
+            </template>
             </view>
-            <button class="placement-swap-btn" @click="togglePlacementAnchor(side)">交换</button>
+            <button class="placement-side-swap-btn" @click="togglePlacementAnchor('right')">
+              <text>交换</text>
+              <text>站位</text>
+              <text>↑↓</text>
+            </button>
+          </view>
+          <view class="placement-actions">
+            <button class="placement-swap-court-btn" @click="swapPlacementCourt()">⇄ 交换场地</button>
           </view>
         </view>
         <button class="placement-confirm-btn" :disabled="!nextGameCourtPlacementPending && !placementDraft.serveSide" @click="confirmPlacement">确认，开始记分</button>
@@ -661,7 +715,9 @@ function pickFirstServe(side) {
 }
 
 // 双打开局站位录入（courtPlacementPending 为 true 时强制弹窗，确认后落 lineup_snapshot 事件）
-const placementDraft = reactive({ serveSide: '', leftAnchor: 0, rightAnchor: 0 })
+// 草稿一律存「显示坐标」＝弹窗球场所见：交换场地时锚点/发球方随队一起翻转，
+// 确认时 swapSides=true 让状态机先 applySideSwitch 镜像到同一朝向再写入
+const placementDraft = reactive({ serveSide: '', leftAnchor: 0, rightAnchor: 0, courtSwapped: false })
 
 // 次局站位重选面板（nextGameCourtPlacementPending）：草稿默认=继承锚点（applySideSwitch
 // 已执行，屏幕即新朝向），不调整直接确认=延续上局相对站位，「交换」按钮照常可用；
@@ -671,6 +727,7 @@ watch(nextGameCourtPlacementPending, (pending) => {
   placementDraft.serveSide = serveSide.value
   placementDraft.leftAnchor = leftAnchorIndex.value
   placementDraft.rightAnchor = rightAnchorIndex.value
+  placementDraft.courtSwapped = false
 })
 
 // 面板标题/提示按态分派：首局选先发球方；第 N≥2 局先发球已由上局胜方自动决定，只读提示
@@ -679,12 +736,42 @@ const placementTitle = computed(() => nextGameCourtPlacementPending.value
   : '双打开局站位')
 const nextGameServeTip = computed(() => `上局胜方 ${serveSide.value === 'left' ? leftTeam.value : rightTeam.value} 先发球；规则允许每局开局重选相对站位，不调整直接确认即延续上局`)
 
-function placementMember(side, court) {
-  const members = side === 'left' ? leftCourtMembers.value : rightCourtMembers.value
-  if (members.length !== 2) return '—'
-  const anchor = side === 'left' ? placementDraft.leftAnchor : placementDraft.rightAnchor
-  const index = court === 'right' ? anchor : 1 - anchor
-  return members[index] || '—'
+// 显示坐标映射：交换场地后弹窗左半场显示的是原右队（连锚点）
+const placementLeftTeam = computed(() => placementDraft.courtSwapped ? rightTeam.value : leftTeam.value)
+const placementRightTeam = computed(() => placementDraft.courtSwapped ? leftTeam.value : rightTeam.value)
+const placementLeftMembers = computed(() => placementDraft.courtSwapped ? rightCourtMembers.value : leftCourtMembers.value)
+const placementRightMembers = computed(() => placementDraft.courtSwapped ? leftCourtMembers.value : rightCourtMembers.value)
+
+// 弹窗球场与主沙盘同一纯函数同源推导：开局恒 0:0 → 发球员自动落右发球区、
+// 接发球员自动斜对角（Law 10.1/9.1.3），两处视图不可能出现两种站位解释
+const placementCourtView = computed(() => deriveCourtView({
+  mode: 'doubles',
+  placed: true,
+  leftMembers: placementLeftMembers.value,
+  rightMembers: placementRightMembers.value,
+  leftAnchor: placementDraft.leftAnchor,
+  rightAnchor: placementDraft.rightAnchor,
+  serveSide: placementDraft.serveSide,
+  leftScore: 0,
+  rightScore: 0,
+  leftTeamName: placementLeftTeam.value,
+  rightTeamName: placementRightTeam.value,
+}))
+
+// 首局未选先发球方时不显示角色高亮（deriveCourtView 会把空发球方归一为左，直接显示会误导）
+const placementRolesVisible = computed(() => nextGameCourtPlacementPending.value || placementDraft.serveSide !== '')
+
+function placementSlotClass(slot) {
+  if (!placementRolesVisible.value) return {}
+  return {
+    'role-server': slot.role === 'server',
+    'role-receiver': slot.role === 'receiver',
+  }
+}
+
+function placementRoleText(slot) {
+  if (!placementRolesVisible.value || !slot.role || slot.role === 'partner') return ''
+  return slot.role === 'server' ? '发球' : '接发'
 }
 
 function togglePlacementAnchor(side) {
@@ -695,12 +782,23 @@ function togglePlacementAnchor(side) {
   }
 }
 
+// 交换场地：两队连锚点带发球权整体对调（显示坐标翻转，courtSwapped 供确认时落 swapSides）
+function swapPlacementCourt() {
+  placementDraft.courtSwapped = !placementDraft.courtSwapped
+  const anchor = placementDraft.leftAnchor
+  placementDraft.leftAnchor = placementDraft.rightAnchor
+  placementDraft.rightAnchor = anchor
+  placementDraft.serveSide = placementDraft.serveSide === 'left' ? 'right'
+    : placementDraft.serveSide === 'right' ? 'left' : ''
+}
+
 function confirmCourtPlacement() {
   if (!placementDraft.serveSide) return
   const ok = setupDoublesCourt({
     serveSide: placementDraft.serveSide,
     leftAnchor: placementDraft.leftAnchor,
     rightAnchor: placementDraft.rightAnchor,
+    swapSides: placementDraft.courtSwapped,
   })
   if (!ok) {
     uni.showToast({ title: '站位确认失败，请重试', icon: 'none' })
@@ -720,6 +818,7 @@ function confirmNextGamePlacement() {
   const ok = confirmNextGameCourtPlacement({
     leftAnchor: placementDraft.leftAnchor,
     rightAnchor: placementDraft.rightAnchor,
+    swapSides: placementDraft.courtSwapped,
   })
   if (!ok) {
     uni.showToast({ title: '站位确认失败，请重试', icon: 'none' })
@@ -1425,7 +1524,8 @@ onBackPress(() => {
 .court-swap-btn::after,
 .first-serve-btn::after,
 .placement-pick-btn::after,
-.placement-swap-btn::after,
+.placement-side-swap-btn::after,
+.placement-swap-court-btn::after,
 .placement-confirm-btn::after {
   border: none;
 }
@@ -1678,7 +1778,7 @@ onBackPress(() => {
   color: rgba(255, 255, 255, 0.4);
 }
 
-/* ==== 双打开局站位录入弹窗 ==== */
+/* ==== 双打开局站位录入弹窗（球场沙盘版） ==== */
 .placement-overlay {
   position: absolute;
   left: 0;
@@ -1696,12 +1796,12 @@ onBackPress(() => {
 
 .placement-card {
   width: 76vw;
-  max-width: 640rpx;
+  max-width: 600px;
   max-height: 90vh;
   display: flex;
   flex-direction: column;
   gap: 0;
-  padding: 16px 26rpx;
+  padding: 14px 24rpx;
   box-sizing: border-box;
   border-radius: 22rpx;
   border: 2rpx solid rgba(255, 255, 255, 0.16);
@@ -1712,7 +1812,7 @@ onBackPress(() => {
 
 .placement-title {
   flex-shrink: 0;
-  font-size: 18px;
+  font-size: 16px;
   line-height: 1.25;
   font-weight: 700;
   text-align: center;
@@ -1723,43 +1823,42 @@ onBackPress(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-top: 8px;
+  gap: 8px;
+  margin-top: 6px;
   overflow-y: auto;
 }
 
 .placement-tip {
-  font-size: 12px;
+  flex-shrink: 0;
+  font-size: 11px;
   line-height: 1.4;
   color: rgba(255, 255, 255, 0.72);
   text-align: center;
 }
 
-.placement-row {
+.placement-serve-row {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 12rpx;
-  padding: 6px 16rpx;
-  border: 1rpx solid rgba(255, 255, 255, 0.14);
-  border-radius: 12rpx;
+  justify-content: center;
+  gap: 10rpx;
 }
 
-.placement-row-label {
+.placement-serve-label {
   flex-shrink: 0;
-  max-width: 160rpx;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .placement-pick-btn {
-  flex: 1;
-  height: 30px;
-  line-height: 30px;
+  flex: 0 0 auto;
+  width: 9em;
+  height: 28px;
+  line-height: 28px;
   margin: 0;
-  min-width: 0;
+  padding: 0;
+  box-sizing: border-box;
   font-size: 12px;
   color: #ffffff;
   border: 1rpx solid rgba(255, 255, 255, 0.25);
@@ -1776,42 +1875,150 @@ onBackPress(() => {
   background: rgba(255, 140, 0, 0.18);
 }
 
-.placement-courts {
-  flex: 1;
-  min-width: 0;
+/* 球场行：左右「交换站位」竖键 + 中间球场（球场宽度不超过行宽 80%，与上一版约束一致） */
+.placement-court-row {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10rpx;
+}
+
+.placement-side-swap-btn {
+  flex-shrink: 0;
+  width: 44px;
+  height: 92px;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-}
-
-.placement-court {
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   font-size: 11px;
   line-height: 14px;
-  color: rgba(255, 255, 255, 0.82);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.placement-swap-btn {
-  flex-shrink: 0;
-  height: 26px;
-  line-height: 26px;
-  padding: 0 14rpx;
-  margin: 0;
-  font-size: 11px;
   color: #ffffff;
   border: 1rpx solid rgba(255, 255, 255, 0.3);
   border-radius: 8rpx;
   background: rgba(255, 255, 255, 0.08);
 }
 
+.placement-side-swap-btn text:last-child {
+  font-size: 12px;
+}
+
+/* 弹窗球场：线图复用主沙盘 .court-line/.court-net/.court-zone 百分比定位，高度 px 锁定。
+   高度压缩只落在站位格：zone 收进单打边线内区，上下窄带高度锁定不缩 */
+.placement-court-board {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-width: 68%;
+  height: 108.4px;
+  border-radius: 6rpx;
+  background: rgba(94, 197, 121, 0.06);
+}
+
+/* top/bottom = 上一版 127.5px × 单打边线 7.54% ≈ 9.6px：压缩量全部由站位格承担 */
+.placement-court-board .court-zone {
+  top: 9.6px;
+  bottom: 9.6px;
+}
+
+.placement-court-slot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 4rpx;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.placement-court-slot.role-server {
+  border: 2px solid #ff8c00;
+}
+
+.placement-court-slot.role-receiver {
+  border: 2px solid rgba(148, 163, 184, 0.55);
+  background: rgba(148, 163, 184, 0.18);
+}
+
+.placement-slot-player {
+  max-width: 80%;
+  font-size: 15px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.placement-slot-player.empty {
+  color: rgba(255, 255, 255, 0.2);
+}
+
+/* 发球/接发纵向字贴本区前发球线（靠网一侧），与主沙盘 slot-role-vertical 同款手法：
+   窄宽 + word-break 逐字竖排；visibility 隐藏保持占位，名字居中不随角色有无跳动 */
+.placement-slot-role {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  font-size: 12px;
+  line-height: 15px;
+  font-weight: 700;
+  text-align: center;
+  color: #ff8c00;
+  word-break: break-all;
+}
+
+.placement-court-board .court-zone.left .placement-slot-role {
+  right: 2px;
+}
+
+.placement-court-board .court-zone.right .placement-slot-role {
+  left: 2px;
+}
+
+.placement-slot-role.receiver {
+  color: rgba(203, 213, 225, 0.8);
+}
+
+.placement-slot-role.hidden {
+  visibility: hidden;
+}
+
+.placement-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.placement-swap-court-btn {
+  flex: 0 0 auto;
+  height: 26px;
+  line-height: 26px;
+  margin: 0;
+  padding: 0 24rpx;
+  font-size: 11px;
+  color: #ffffff;
+  border: 1rpx solid rgba(255, 255, 255, 0.3);
+  border-radius: 8rpx;
+  background: rgba(255, 255, 255, 0.08);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
 .placement-confirm-btn {
   flex-shrink: 0;
-  height: 44px;
-  line-height: 44px;
-  margin: 10px 0 0;
-  font-size: 15px;
+  height: 40px;
+  line-height: 40px;
+  margin: 8px 0 0;
+  font-size: 14px;
   font-weight: 700;
   color: #ffffff;
   border: none;

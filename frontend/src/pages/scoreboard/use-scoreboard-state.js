@@ -749,13 +749,17 @@ export function useScoreboardState(options = {}) {
    * 双打开局站位确认（录入框提交）：定先发球方与两侧谁站右发球区。
    * 0:0 的站位列 lineup_snapshot 事件（类型在后端白名单内），
    * 与既有「不在进入时写 init 基线」不冲突——这是真实状态变更。
+   * swapSides：录入面板勾了「交换场地」（实际站边与路由带来的相反）——先执行
+   * applySideSwitch 全套镜像（队名/成员/发球权/sidesSwapped，Law 8）再落锚点；
+   * 入参 serveSide/锚点一律为弹窗显示坐标，镜像后显示坐标即屏幕坐标，直接写入。
    */
-  function setupDoublesCourt({ serveSide: nextServeSide, leftAnchor, rightAnchor } = {}) {
+  function setupDoublesCourt({ serveSide: nextServeSide, leftAnchor, rightAnchor, swapSides } = {}) {
     if (!isDoublesCourt.value || courtPlaced.value) return false
     if (isReadOnly.value || isLocked.value || isPromptActive.value) return false
     if (nextServeSide !== 'left' && nextServeSide !== 'right') return false
     const prevRuntime = buildEventRuntime()
     ensureStartTime()
+    if (swapSides) applySideSwitch()
     courtPlaced.value = true
     serveSide.value = nextServeSide
     leftAnchorIndex.value = normalizeAnchorIndex(leftAnchor)
@@ -768,15 +772,19 @@ export function useScoreboardState(options = {}) {
   /**
    * 双打第 N≥2 局开局站位重选确认（面板提交）：只写两侧锚点，serveSide 不动
    * （新一局先发球由上局最后一球胜方决定，confirmGameEnd 已自动落定）。
+   * swapSides：面板勾了「交换场地」——实际站边与 confirmGameEnd 自动换边相反，
+   * 先执行 applySideSwitch 全套镜像（队名/局分/历史局分/发球权/成员/锚点），
+   * 镜像后 serveSide 与面板显示态天然一致，锚点随后按入参（显示坐标）覆盖。
    * 不入撤销栈（与 swapCourtPlayers 同先例）：误触可经「交换站位」纠回；
    * 跨局撤销语义不变——快照整体回滚自然带回 pending 与锚点当时值。
    * 事件复用 court_setup→lineup_snapshot 映射，后端零改动。
    */
-  function confirmNextGameCourtPlacement({ leftAnchor, rightAnchor } = {}) {
+  function confirmNextGameCourtPlacement({ leftAnchor, rightAnchor, swapSides } = {}) {
     if (!nextGameCourtPlacementPending.value) return false
     if (isReadOnly.value || isLocked.value) return false
     if (!isDoublesCourt.value || !courtPlaced.value) return false
     const prevRuntime = buildEventRuntime()
+    if (swapSides) applySideSwitch()
     leftAnchorIndex.value = normalizeAnchorIndex(leftAnchor)
     rightAnchorIndex.value = normalizeAnchorIndex(rightAnchor)
     nextGameCourtPlacementPending.value = false
