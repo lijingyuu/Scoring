@@ -109,7 +109,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { navigateBackOrHome } from '@/utils/back-navigation'
 import { request } from '@/utils/request'
 import { sortVolleyballMembers } from '@/utils/volleyball-team'
-import { buildUpdateTeamPayload, isVolleyballSport, validateMemberEdit, validateNewMember, validateTeamFinalState } from '@/utils/team-edit'
+import { buildUpdateTeamPayload, isVolleyballSport, validateMemberEdit, validateNewMember, validateTeamFinalState } from './utils/team-edit'
 
 // ???????????????????????? util?
 // ????????????mp-weixin ????????/????????
