@@ -68,7 +68,7 @@
         </view>
         <button class="court-swap-btn" v-if="canSwapCourt" @click="openCourtSwapSheet">交换站位</button>
       </view>
-      <view class="court-board">
+      <view class="court-board" :class="{ singles: courtView.mode === 'singles' }">
         <template v-if="!courtView.degraded">
           <view class="court-outline"></view>
           <view class="court-line long-left"></view>
@@ -1667,6 +1667,22 @@ onBackPress(() => {
 .court-zone.right {
   left: 59%;
   width: 35.33%;
+}
+
+/* 单打发球区（BWF Laws 场地图 Diagram B）：前发球线贯通到底线（含后发球线外侧窄条），
+   纵向收进单打边线内区，不含单打/双打边线间的边带 */
+.court-board.singles .court-zone.left {
+  left: 0;
+  width: 41%;
+  top: 7.54%;
+  bottom: 7.54%;
+}
+
+.court-board.singles .court-zone.right {
+  left: 59%;
+  width: 41%;
+  top: 7.54%;
+  bottom: 7.54%;
 }
 
 .court-zone.degraded {
