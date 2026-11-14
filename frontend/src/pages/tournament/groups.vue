@@ -39,7 +39,16 @@
         </view>
       </view>
 
-      <scroll-view class="group-scroll" scroll-y v-if="activeTab === 'group' && hasGroupContent">
+      <scroll-view
+        class="group-scroll"
+        scroll-y
+        refresher-enabled
+        :refresher-triggered="refresherRefreshing"
+        refresher-default-style="white"
+        refresher-background="#1a2a3a"
+        @refresherrefresh="handleListRefresh"
+        v-if="activeTab === 'group' && hasGroupContent"
+      >
         <view class="ranking-config-panel">
           <view class="ranking-config-head">
             <view class="ranking-config-title-block">
@@ -1225,10 +1234,11 @@ async function fetchBracket(tid, seq) {
   }
 }
 
-async function fetchData(tid) {
+async function fetchData(tid, options = {}) {
   if (!tid) return
+  const silent = !!options.silent
   const seq = ++fetchSeq
-  loading.value = true
+  loading.value = !silent
   isError.value = false
   knockoutPreviewVisible.value = false
   knockoutPreviewLoading.value = false
@@ -1253,11 +1263,26 @@ async function fetchData(tid) {
       knockoutMatches.value = []
       activeTab.value = 'group'
     }
+    return true
   } catch (_) {
     if (isStaleFetch(seq)) return
     isError.value = true
+    return false
   } finally {
     if (!isStaleFetch(seq)) loading.value = false
+  }
+}
+
+const refresherRefreshing = ref(false)
+async function handleListRefresh() {
+  if (refresherRefreshing.value) return
+  refresherRefreshing.value = true
+  try {
+    if (loading.value) return // onShow 加载在途：立即收回，不并发
+    const ok = await fetchData(tournamentId.value, { silent: true })
+    if (ok) uni.showToast({ title: '已刷新', icon: 'none' })
+  } finally {
+    refresherRefreshing.value = false
   }
 }
 

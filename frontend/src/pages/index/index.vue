@@ -175,15 +175,17 @@ async function fetchTournaments() {
   const query = keyword.value.trim();
   if (!query) {
     tournaments.value = [];
-    return;
+    return false;
   }
   try {
     tournaments.value = await request(
       "/api/v1/tournaments?keyword=" + encodeURIComponent(query),
       { method: "GET" },
     );
+    return true;
   } catch (_) {
     // 失败提示由 request 层统一 toast，这里只兜住 rejection（避免未处理的 Promise 报错）
+    return false;
   }
 }
 
@@ -224,10 +226,10 @@ async function toggleFavorite(item) {
 
 let listFetching = false;
 async function refreshTournamentList() {
-  if (listFetching) return;
+  if (listFetching) return false;
   listFetching = true;
   try {
-    await fetchTournaments();
+    return await fetchTournaments();
   } finally {
     listFetching = false;
   }
@@ -248,7 +250,8 @@ onPullDownRefresh(async () => {
       uni.showToast({ title: "请输入关键词", icon: "none" });
       return;
     }
-    await refreshTournamentList();
+    const ok = await refreshTournamentList();
+    if (ok) uni.showToast({ title: "已刷新", icon: "none" });
   } finally {
     uni.stopPullDownRefresh();
   }
