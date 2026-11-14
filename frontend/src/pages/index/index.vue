@@ -67,7 +67,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
+import { onPullDownRefresh, onShareAppMessage, onShareTimeline, onShow } from "@dcloudio/uni-app";
 import TournamentListCard from "@/components/TournamentListCard.vue";
 import ProfileGatePopup from "@/components/ProfileGatePopup.vue";
 import { guardProfileBeforeAction, requireProfile } from "@/store/auth";
@@ -222,12 +222,35 @@ async function toggleFavorite(item) {
   }
 }
 
+let listFetching = false;
+async function refreshTournamentList() {
+  if (listFetching) return;
+  listFetching = true;
+  try {
+    await fetchTournaments();
+  } finally {
+    listFetching = false;
+  }
+}
+
 onShow(() => {
   updateDeviceLayout();
   if (hasKeyword.value) {
-    fetchTournaments();
+    refreshTournamentList();
   } else {
     tournaments.value = [];
+  }
+});
+
+onPullDownRefresh(async () => {
+  try {
+    if (!hasKeyword.value) {
+      uni.showToast({ title: "请输入关键词", icon: "none" });
+      return;
+    }
+    await refreshTournamentList();
+  } finally {
+    uni.stopPullDownRefresh();
   }
 });
 </script>
