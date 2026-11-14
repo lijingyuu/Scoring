@@ -592,13 +592,15 @@ onLoad((options) => {
 
 let detailFetching = false
 async function refreshDetail() {
-  if (!tournamentId.value) return
-  if (detailFetching) return
+  if (!tournamentId.value) return false
+  if (detailFetching) return false
   detailFetching = true
   try {
     await fetchDetail()
+    return true
   } catch (_) {
     // 失败提示由 request 层统一 toast，这里只兜住 rejection
+    return false
   } finally {
     detailFetching = false
   }
@@ -610,7 +612,8 @@ onShow(() => {
 
 onPullDownRefresh(async () => {
   try {
-    await refreshDetail()
+    const ok = await refreshDetail()
+    if (ok) uni.showToast({ title: '已刷新', icon: 'none' })
   } finally {
     uni.stopPullDownRefresh()
   }

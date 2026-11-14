@@ -107,6 +107,7 @@
             </view>
           </movable-view>
         </movable-area>
+        <button class="bracket-refresh-btn" @tap.stop="handleManualRefresh">↻</button>
         <view class="bracket-controls">
           <button class="bracket-control-btn wide" @tap.stop="fitBracketToOverview">总览</button>
           <button class="bracket-control-btn wide" @tap.stop="resetBracketView">100%</button>
@@ -508,10 +509,11 @@ function switchDivision(d) {
   fetchData(tournamentId.value)
 }
 
-async function fetchData(tid) {
+async function fetchData(tid, options = {}) {
   if (!tid) return
+  const silent = !!options.silent
   const seq = ++fetchSeq
-  loading.value = true
+  loading.value = !silent
   isError.value = false
   fetchDivisions(seq)
 
@@ -556,11 +558,25 @@ async function fetchData(tid) {
     }
     players.value = Array.isArray(data.players) ? data.players : []
     matches.value = Array.isArray(data.matches) ? data.matches : []
+    return true
   } catch (_) {
     if (isStaleFetch(seq)) return
     isError.value = true
+    return false
   } finally {
     if (!isStaleFetch(seq)) loading.value = false
+  }
+}
+
+let manualRefreshing = false
+async function handleManualRefresh() {
+  if (!tournamentId.value || loading.value || manualRefreshing) return
+  manualRefreshing = true
+  try {
+    const ok = await fetchData(tournamentId.value, { silent: true })
+    if (ok) uni.showToast({ title: '已刷新', icon: 'none' })
+  } finally {
+    manualRefreshing = false
   }
 }
 
@@ -818,6 +834,26 @@ onShow(() => {
   border-radius: 16rpx;
   background: rgba(19, 32, 45, 0.82);
   box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.28);
+}
+
+.bracket-refresh-btn {
+  position: absolute;
+  top: 24rpx;
+  right: 24rpx;
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 50%;
+  background: rgba(19, 32, 45, 0.82);
+  border: 1rpx solid rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 40rpx;
+  line-height: 72rpx;
+  padding: 0;
+  z-index: 20;
+}
+
+.bracket-refresh-btn::after {
+  border: none;
 }
 
 .bracket-control-btn {
