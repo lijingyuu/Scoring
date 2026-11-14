@@ -235,6 +235,10 @@ async function refreshTournamentList() {
   }
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 onShow(() => {
   updateDeviceLayout();
   if (hasKeyword.value) {
@@ -250,7 +254,7 @@ onPullDownRefresh(async () => {
       uni.showToast({ title: "请输入关键词", icon: "none" });
       return;
     }
-    const ok = await refreshTournamentList();
+    const [ok] = await Promise.all([refreshTournamentList(), sleep(500)]);
     if (ok) uni.showToast({ title: "已刷新", icon: "none" });
   } finally {
     uni.stopPullDownRefresh();

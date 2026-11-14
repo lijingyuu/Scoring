@@ -1274,12 +1274,17 @@ async function fetchData(tid, options = {}) {
 }
 
 const refresherRefreshing = ref(false)
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 async function handleListRefresh() {
   if (refresherRefreshing.value) return
   refresherRefreshing.value = true
   try {
     if (loading.value) return // onShow 加载在途：立即收回，不并发
-    const ok = await fetchData(tournamentId.value, { silent: true })
+    const [ok] = await Promise.all([fetchData(tournamentId.value, { silent: true }), sleep(500)])
     if (ok) uni.showToast({ title: '已刷新', icon: 'none' })
   } finally {
     refresherRefreshing.value = false
