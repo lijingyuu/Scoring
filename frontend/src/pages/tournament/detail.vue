@@ -606,13 +606,17 @@ async function refreshDetail() {
   }
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 onShow(() => {
   refreshDetail()
 })
 
 onPullDownRefresh(async () => {
   try {
-    const ok = await refreshDetail()
+    const [ok] = await Promise.all([refreshDetail(), sleep(500)])
     if (ok) uni.showToast({ title: '已刷新', icon: 'none' })
   } finally {
     uni.stopPullDownRefresh()

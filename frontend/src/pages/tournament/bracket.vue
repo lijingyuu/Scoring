@@ -569,11 +569,16 @@ async function fetchData(tid, options = {}) {
 }
 
 let manualRefreshing = false
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 async function handleManualRefresh() {
   if (!tournamentId.value || loading.value || manualRefreshing) return
   manualRefreshing = true
   try {
-    const ok = await fetchData(tournamentId.value, { silent: true })
+    const [ok] = await Promise.all([fetchData(tournamentId.value, { silent: true }), sleep(500)])
     if (ok) uni.showToast({ title: '已刷新', icon: 'none' })
   } finally {
     manualRefreshing = false
