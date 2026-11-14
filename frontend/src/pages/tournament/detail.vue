@@ -159,7 +159,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import { onLoad, onPullDownRefresh, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { ensureAuth, guardProfileBeforeAction, needsInteractiveLogin } from '@/store/auth'
 import ProfileGatePopup from '@/components/ProfileGatePopup.vue'
 import LoginPromptPopup from '@/components/LoginPromptPopup.vue'
@@ -590,8 +590,30 @@ onLoad((options) => {
   tournamentId.value = options?.id || ''
 })
 
+let detailFetching = false
+async function refreshDetail() {
+  if (!tournamentId.value) return
+  if (detailFetching) return
+  detailFetching = true
+  try {
+    await fetchDetail()
+  } catch (_) {
+    // 失败提示由 request 层统一 toast，这里只兜住 rejection
+  } finally {
+    detailFetching = false
+  }
+}
+
 onShow(() => {
-  fetchDetail()
+  refreshDetail()
+})
+
+onPullDownRefresh(async () => {
+  try {
+    await refreshDetail()
+  } finally {
+    uni.stopPullDownRefresh()
+  }
 })
 </script>
 
