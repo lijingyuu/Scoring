@@ -113,6 +113,12 @@ function createMovableViewSim({ refs, handlers, areaWidth, areaHeight, layoutWid
     }
     const [lo, hi] = nativeRange(item.axis, native.scale)
     native[item.axis] = clampNum(item.value, lo, hi)
+    // 原生跨轴连带建模：应用 x/y 属性时会连带应用另一轴的属性值（取 ref 当前值，钳到该轴界内），
+    // 与主轴一并计入同一次 @change（detail 里 x/y 均取 native 最新值）
+    const otherAxis = item.axis === 'x' ? 'y' : 'x'
+    const [otherLo, otherHi] = nativeRange(otherAxis, native.scale)
+    const otherValue = Number(refs[otherAxis].value) || 0
+    native[otherAxis] = clampNum(otherValue, otherLo, otherHi)
     stats.changeEvents += 1
     handlers.onMove?.({
       detail: {
@@ -220,6 +226,11 @@ async function pump(sim, { maxIterations = 200, quietNeeded = 25 } = {}) {
 // 即总览态同时触发「横向总览锁定 + 纵向锁定」——抖动高发配置。
 const VIEWPORT = { width: 375, height: 280 }
 
+// 视口 300x280：sevenMatchLayout（573x408、firstRoundHeight≈396px）在 0.68 档时
+// 宽 573*0.68≈390 > 300 → 横向可滚（x 界内约 [-89.6, 0]）；
+// 高 396*0.68≈269 ≤ 280.5 → 纵向锁定档（单轴锁，另轴被动）。
+const LOCKED_VERTICAL_VIEWPORT = { width: 300, height: 280 }
+
 describe('bracket viewport scale stability (movable-view 交互模拟)', () => {
   afterEach(() => {
     delete globalThis.uni
@@ -276,5 +287,27 @@ describe('bracket viewport scale stability (movable-view 交互模拟)', () => {
     await pump(sim)
     expect(vp.scale.value).toBeCloseTo(0.775, 3)
     expect(sim.native.scale).toBeCloseTo(0.775, 3)
+  })
+
+  it('过顶垂直吸附不再联动重置横向位置（仅垂直回弹）', async () => {
+    const { vp, sim } = await setupScene({ viewport: LOCKED_VERTICAL_VIEWPORT })
+    touchStart(vp)
+    pinchStep(vp, 0.68, -60, 0)
+    release(vp)
+    await pump(sim)
+    // 锚点：缩放至 0.68 后，横向意图与原生位置均为 x=-60（界内）
+    expect(sim.native.x).toBeCloseTo(-60, 0)
+
+    // 模拟单指向下拖过画布顶部：y 越界为正，x 保持 -60
+    vp.handleTouchStart({ touches: [{ clientX: 120, clientY: 200 }] })
+    vp.handleTouchMove({ touches: [{ clientX: 120, clientY: 220 }] })
+    vp.handleMove({ detail: { x: -60, y: 15, source: 'touch' } })
+    release(vp)
+    await pump(sim)
+
+    // 核心断言：y 垂直吸回 0，x 原地保留（修复前 x 会被连带拉回过期意图值）
+    expect(sim.native.y).toBeCloseTo(0, 0)
+    expect(sim.native.x).toBeCloseTo(-60, 0)
+    expect(vp.x.value).toBeCloseTo(-60, 0)
   })
 })

@@ -271,6 +271,17 @@ export function createBracketTapGuard(now = () => Date.now(), onBlockingChange =
    function enforceLockedPosition(scaleValue) {
      const lockedOverview = isOverviewScale(scaleValue)
      const lockedVertical = isVerticalLocked(scaleValue)
+     // 写锁轴前，先把「保持不动的另一根轴」的意图值对齐原生实际值（并钳回界内）。
+     // 原生 movable-view 应用 x/y 属性时会连带应用另一轴的属性值；若意图值过期，
+     // 单轴吸附（如过顶垂直回弹）会把另一轴也拉回过期位置，用户即丢失横/纵位置。
+     if (lockedVertical && !lockedOverview) {
+       const bounds = clampBracketPosition(layoutSize(), viewport.value, { x: live.x, y: live.y }, scaleValue)
+       if (Math.abs(bounds.x - x.value) > 0.5) x.value = bounds.x
+     }
+     if (lockedOverview && !lockedVertical) {
+       const bounds = clampBracketPosition(layoutSize(), viewport.value, { x: live.x, y: live.y }, scaleValue)
+       if (Math.abs(bounds.y - y.value) > 0.5) y.value = bounds.y
+     }
      if (lockedOverview) {
        if (x.value !== 0) x.value = 0
        if (Math.abs(live.x) > 0.5) forcePositionSync(true, false)
