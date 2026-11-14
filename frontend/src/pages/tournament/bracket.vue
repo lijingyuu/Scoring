@@ -107,7 +107,7 @@
             </view>
           </movable-view>
         </movable-area>
-        <button class="bracket-refresh-btn" @tap.stop="handleManualRefresh">↻</button>
+        <button class="bracket-refresh-btn" @tap.stop="handleManualRefresh"></button>
         <view class="bracket-controls">
           <button class="bracket-control-btn wide" @tap.stop="fitBracketToOverview">总览</button>
           <button class="bracket-control-btn wide" @tap.stop="resetBracketView">100%</button>
@@ -843,11 +843,12 @@ onShow(() => {
   width: 72rpx;
   height: 72rpx;
   border-radius: 50%;
-  background: rgba(19, 32, 45, 0.82);
+  background-color: rgba(19, 32, 45, 0.82);
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%3E%3Cpath%20fill%3D%27%23ffffff%27%20d%3D%27M17.65%206.35A7.958%207.958%200%200%200%2012%204c-4.42%200-7.99%203.58-7.99%208s3.57%208%207.99%208c3.73%200%206.84-2.55%207.73-6h-2.08A5.99%205.99%200%200%201%2012%2018c-3.31%200-6-2.69-6-6s2.69-6%206-6c1.66%200%203.14.69%204.22%201.78L13%2011h7V4l-2.35%202.35z%27%2F%3E%3C%2Fsvg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 40rpx 40rpx;
   border: 1rpx solid rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-  font-size: 40rpx;
-  line-height: 72rpx;
   padding: 0;
   z-index: 20;
 }
