@@ -3,8 +3,8 @@ spring:
     name: scoring-backend
   datasource:
     # connectionCollation：把连接层排序规则钉死在旧表实际使用的 utf8mb4_general_ci，
-    # 避免换库后新表（库级默认 utf8mb4_0900_ai_ci）与旧表比较时复现 V23 式 error 1267
-    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/scoring_mvp?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&createDatabaseIfNotExist=true&connectionCollation=utf8mb4_general_ci}
+    # 避免换库后新表（库级默认 utf8mb4_0900_ai_ci）与旧表比较时复现 V23 的 error 1267
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3306/scoring_mvp?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&connectionCollation=utf8mb4_general_ci&createDatabaseIfNotExist=true}
     username: ${DB_USERNAME:scoring_app}
     password: ${DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -22,8 +22,9 @@ spring:
       mode: never
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 5MB
+      # AI 秩序册导入允许单文件 20MB（§7），其他上传端点仍按业务层大小校验
+      max-file-size: 20MB
+      max-request-size: 21MB
 
 app:
   auth:
@@ -49,3 +50,99 @@ mybatis-plus:
 
 server:
   port: 8080
+
+# AI 秩序册一键建赛（V33）LLM 配置：角色槽位 + 厂家预设池（2026-11-18 多厂家重构）。
+# key 一律环境变量注入，不入库不入 git；未配置时导入功能整体降级关闭（LLM_NOT_CONFIGURED）。
+# 切换厂家零代码：改 primary/crosscheck 槽位（LLM_PRIMARY / LLM_CROSSCHECK 环境变量或此处一行）即可。
+# 新增厂家 = providers 下加一个 profile（key 即 profile 名，任意命名）。
+llm:
+  # 主力槽位：勘探/规则映射/名册抽取；交叉槽位：同 prompt 同 schema 交叉，特殊值 none = 跳过全部交叉
+  primary: ${LLM_PRIMARY:glm}
+  crosscheck: ${LLM_CROSSCHECK:deepseek}
+  # 厂家预设池：glm（智谱）/ qwen（阿里云百炼）/ deepseek
+  providers:
+    glm:
+      api-key: ${GLM_API_KEY:}
+      base-url: ${GLM_BASE_URL:https://open.bigmodel.cn/api/paas/v4/}
+      model: ${GLM_MODEL:glm-5.3-flash}
+    qwen:
+      api-key: ${QWEN_API_KEY:}
+      base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+      model: ${QWEN_MODEL:qwen3.8-flash}
+    deepseek:
+      api-key: ${DS_API_KEY:}
+      base-url: ${DS_BASE_URL:https://api.deepseek.com}
+      model: ${DS_MODEL:deepseek-flash}
+  # 传输层客户端行为全局默认（LlmChatClient；profile 内同名属性非空时覆盖）；默认值对齐《AI建赛-LLM选型spike.md》。
+  # 非流式中转长生成（整卷结构化输出）可超 60s——2026-11-17 首测 AI 建赛导入全量 read timeout 事故根因。
+  timeout-millis: 180000
+  retry-attempts: 2
+  retry-backoff-millis: 1000
+  # 429（厂家速率限制）专用重试线，独立于 retry-attempts：多 job 并发 × 段内并行会叠加打穿账号限额
+  # （2026-11-18 job15/16 勘探段 HTTP 429 code=1302 → 整份草稿全 null 事故）。
+  # 退避 5s→10s→20s + 随机抖动；响应带 Retry-After 时优先尊重；耗尽才把 429 原文抛给上层转人工。
+  rate-limit-retry-attempts: 3
+  rate-limit-backoff-millis: 5000
+  # 空内容（0 字符）专用重试线，同样独立于 rate-limit-retry-attempts：JSON 模式下 content 为空白时
+  # 视为可重试。2026-11-19 复杂文档批次：8/8 空样本均 HTTP 200、completion_tokens 精确=max_tokens、
+  # 正文 0 字符 ⇒ thinking 吃满输出预算；旧代码把它直接交给 JSON 解析，日志伪装成「输出不是合法
+  # JSON：No content to map due to end-of-input」。退避 2s→4s（倍率 2，无抖动）；设 0 = 关闭；
+  # 耗尽后原样返回空正文（不抛异常），仍由上层结构校验重试并决定是否转人工。
+  empty-content-retry-attempts: 2
+  empty-content-backoff-millis: 2000
+  # 跨 job 全局并发硬上限（进程内 Semaphore）：默认 4 与单 job roster-parallelism=4 兼容，
+  # 两个 job 并发时总额仍被夹到 4；<=0 视为不限。注意此处显式值优先于 Java 字段默认。
+  max-concurrent-calls: 4
+  # max_tokens 是【输出总量上限（含 thinking 推理 token）】而非目标用量。旧值 8192 实测被推理吃满：
+  # job8 规则映射两次 attempt 均 completion_tokens=8192 / 正文 0 字符 → JSON 截断 → 非法 JSON → 转人工
+  # （勘探 attempt1 同样撞顶后重试才过）。16384 只放开上限，模型 JSON 写完即停，用量不随上限上涨；
+  # 与超时仍 fit：勘探 ~6-8K token < 180s 全局超时，规则映射 < 300s 任务超时（llm.tasks.rule-mapping）。
+  # 2026-11-19 同一根因第二次发作：16384 仍被复杂多形态文档的 thinking 吃满（8/8 空样本
+  # completion_tokens=16384 且正文 0 字符；同批 640 次非空调用最大只到 15016）。官方口径
+  # （docs.bigmodel.cn 核心参数页）glm-5.3-flash 默认 max_tokens=65536、上限 131072 ⇒ 32768 仍属保守。
+  # 注意：① 抬上限只能推迟撞顶，真正对症的是下面 reasoning-effort（thinking 降档）；② 若某厂家不支持
+  # 该值会直接 HTTP 400（4xx 不重试），届时在本 profile 下加一行 max-tokens: <厂家上限> 即可钉住。
+  max-tokens: 32768
+  temperature: 0.1
+  # reasoning_effort（GLM-5.2+ 支持，glm-5.3-flash 仅 max|high|low，厂家默认 max=深度思考；思考本身不可关）。
+  # 留空/注择 = 不下发该字段，请求体与改动前逐字一致。它是本次根因（thinking 吃满输出预算）最对症的旋钮，
+  # 但会改变模型行为、影响抽取质量，需主 agent 抽查后才开：候选值 low（轻量思考，预期大幅降低推理 token）。
+  # reasoning-effort: low
+  # 任务级传输参数覆盖（job6 B2）：规则映射＝整卷输入 + 长结构化 JSON 输出，非流式生成实测最慢，
+  # 旧值 180s×3 次全量重试可被放大至 ~9min 仍失败；此处单独放宽至 300s + 1 次重试（共 2 次）。
+  # 优先级：任务级 > profile 级同名属性 > 全局默认；只支持 timeout/retry，其余任务不受影响。
+  tasks:
+    rule-mapping:
+      timeout-millis: 300000
+      retry-attempts: 1
+    # 勘探（含长文档分片勘探，job24 修复）：分片输入 ~9926 字符，GLM 慢时段非流式单次实测 ~287s，
+    # 旧口径无任务级覆盖→吃全局 180s→SocketTimeoutException(Read timed out) 3 次全败→骨架缺片
+    # （teams=[]/divisions=null）→名册成员归属失败、近空壳草稿。放宽至 360s（重试次数同全局 2）。
+    recon:
+      timeout-millis: 360000
+      retry-attempts: 2
+  quota:
+    daily-parse-per-user: 5
+    # 解析配额（job25/26 修复：本两项此前只写在 yml、未接线到解析层，产品路径硬编码 60 页/20MB）。
+    # 现由 ImportJobService 传入 DocumentParseService.parse(..., ParseOptions)，改本值或设环境变量
+    # LLM_QUOTA_MAXPAGES / LLM_QUOTA_MAXFILEMB（下方占位符）均可生效；两者都没配时保持 120 页 / 20MB（2026-11-19 产品决策页数默认 60→120）。
+    # 环境变量必须走占位符：实测本 Boot 版本下裸名 LLM_QUOTA_MAXPAGES / LLM_QUOTA_MAX_PAGES 绑不到
+    # 三层嵌套键 llm.quota.max-pages（只有两层键如 LLM_MAX_CALLS_PER_JOB 能直接 relaxed bind），
+    # 详见 LlmPropertiesBindingTest。注意：上限 >20MB 还需同步放开 spring.servlet.multipart。
+    max-file-mb: ${LLM_QUOTA_MAXFILEMB:20}
+    max-pages: ${LLM_QUOTA_MAXPAGES:120}
+  # 单任务 LLM 调用上限（主力 + 交叉、含抽取级重试）。旧值 40 是单文件时代假设，A1 修复后多文件
+  # （规则 PDF + 名册 XLSX）每个 sheet 都是一次名册分片调用，14 队合法导入就需 ~40+ 次，会误撞熔断
+  # 把合法 job 判 FAILED(LLM_QUOTA)。2026-11-18 C 板勘探分片修复后大文档（29 组）约需 91-93 次，
+  # 100 余量太薄故提至 200。熔断防 runaway 的语义保留：超限仍整单中止。
+  max-calls-per-job: 200
+  # 调试落盘（job6 C）：默认关。开启后逐次将【截断后的】prompt/response 写到 debug-dump-dir
+  # （target/ 下，已 gitignore）；INFO 日志永不打完整 prompt/response（隐私 + 体量）。
+  debug-dump: false
+  debug-dump-dir: target/llm-debug
+
+# AI 导入文件落地与过期清理（§7）：文件不入库，data/import/{jobId}{ext}
+import:
+  storage-directory: ${IMPORT_STORAGE_DIR:./data/import}
+  purge-enabled: ${IMPORT_PURGE_ENABLED:false}
+  purge-cron: ${IMPORT_PURGE_CRON:0 0 3 * * *}

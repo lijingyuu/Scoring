@@ -18,6 +18,8 @@ backend/target/
 
 # 运行时上传目录（头像等用户文件，不入库）
 backend/uploads/
+# AI import file storage (data/import/*, purged with expired drafts)
+backend/data/
 
 # TTS 生成临时目录（scripts/tools/generate_xiaoxiao_audio.py 生成）
 /temp_tts_xiaoxiao_raw/
@@ -59,3 +61,12 @@ skills-lock.json
 *.njsproj
 *.sln
 *.sw?
+
+# Real tournament documents (contain real names; local eval only)
+samples/
+
+# School tournament samples (real names; local eval only)
+docs/秩序册样本/
+
+# Local LLM API keys (never commit)
+backend/config/application.yml
