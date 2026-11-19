@@ -24,21 +24,8 @@ function isAuthFailure(message) {
   return /401|登录态已失效|请先登录|无效token/i.test(message || '')
 }
 
-export async function apiRequest(path, options = {}) {
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(options.headers || {}),
-  }
-  if (!options.public && getToken()) {
-    headers.Authorization = `Bearer ${getToken()}`
-  }
-
-  const response = await fetch(API_PREFIX + path, {
-    method: options.method || 'GET',
-    headers,
-    body: options.body == null ? undefined : JSON.stringify(options.body),
-  })
-
+/** 解析 ApiResponse 统一信封；失败时按鉴权/业务错误分流（apiRequest 与 multipart 上传共用） */
+async function readApiResponse(response) {
   let body = null
   try {
     body = await response.json()
@@ -68,6 +55,64 @@ export async function apiRequest(path, options = {}) {
     if (unauthorizedHandler) unauthorizedHandler()
   }
   throw new Error(message)
+}
+
+export async function apiRequest(path, options = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  }
+  if (!options.public && getToken()) {
+    headers.Authorization = `Bearer ${getToken()}`
+  }
+
+  const response = await fetch(API_PREFIX + path, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body == null ? undefined : JSON.stringify(options.body),
+  })
+
+  return readApiResponse(response)
+}
+
+/** multipart 上传（FormData 不设 Content-Type，交浏览器带 boundary） */
+async function apiUpload(path, formData) {
+  const headers = {}
+  if (getToken()) {
+    headers.Authorization = `Bearer ${getToken()}`
+  }
+  const response = await fetch(API_PREFIX + path, { method: 'POST', headers, body: formData })
+  return readApiResponse(response)
+}
+
+/** 原始信封版请求：不抛错，返回 { code, message, data }，供提交建赛展示服务端 blockings 明细 */
+async function apiRequestEnvelope(path, options = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  }
+  if (!options.public && getToken()) {
+    headers.Authorization = `Bearer ${getToken()}`
+  }
+  const response = await fetch(API_PREFIX + path, {
+    method: options.method || 'GET',
+    headers,
+    body: options.body == null ? undefined : JSON.stringify(options.body),
+  })
+  let body = null
+  try {
+    body = await response.json()
+  } catch (_) {
+    body = null
+  }
+  if (response.status === 401) {
+    clearToken()
+    if (unauthorizedHandler) unauthorizedHandler()
+  }
+  if (body && typeof body.code === 'number') {
+    return { ok: body.code === 0, code: body.code, message: body.message || '', data: body.data }
+  }
+  return { ok: response.ok, code: response.status, message: `HTTP ${response.status}`, data: null }
 }
 
 export function register(payload) {
@@ -263,6 +308,55 @@ export function updateRankingConfig(tournamentId, divisionId, template) {
   return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/ranking-config`, {
     method: 'PUT',
     body,
+  })
+}
+
+// ===== AI 一键建赛（tournament-import，端点见 TournamentImportController） =====
+
+/**
+ * 上传秩序册并创建解析任务：multipart（file(s) + consent），返回 TournamentImportJobVO。
+ * 支持单个 File（兼容旧字段名 file）或 1~3 个 File 数组（多文件字段名 files）。
+ */
+export function createImportJob(files, consent) {
+  const list = Array.isArray(files) ? files : [files]
+  const form = new FormData()
+  const field = list.length > 1 ? 'files' : 'file'
+  list.forEach((file) => form.append(field, file))
+  form.append('consent', consent ? 'true' : 'false')
+  return apiUpload('/tournament-import/jobs', form)
+}
+
+/** 任务状态轮询（约 2s 一次），返回 TournamentImportJobVO */
+export function fetchImportJob(jobId) {
+  return apiRequest(`/tournament-import/jobs/${encodeURIComponent(jobId)}`)
+}
+
+/** 我的草稿列表：EDITING 可续核 / SUBMITTED 已建赛 / EXPIRED 已过期 */
+export function fetchImportDrafts() {
+  return apiRequest('/tournament-import/drafts')
+}
+
+/** 草稿详情：{ ...summary, draft（中间 Schema JSON）, mappingFailures[] } */
+export function fetchImportDraft(draftId) {
+  return apiRequest(`/tournament-import/drafts/${encodeURIComponent(draftId)}`)
+}
+
+/** 复核页增量保存（整份中间 Schema 覆盖），约 800ms debounce 调用 */
+export function saveImportDraft(draftId, draft) {
+  return apiRequest(`/tournament-import/drafts/${encodeURIComponent(draftId)}`, {
+    method: 'PUT',
+    body: draft,
+  })
+}
+
+/**
+ * 提交建赛（原始信封）：校验阻断时 HTTP 400 + data=ValidationResult（blockings[]），
+ * 不抛错以便复核页逐条展示服务端 blockings。成功 data={ draftId, tournamentId, status }。
+ */
+export function submitImportDraftEnvelope(draftId, options) {
+  return apiRequestEnvelope(`/tournament-import/drafts/${encodeURIComponent(draftId)}/submit`, {
+    method: 'POST',
+    body: options,
   })
 }
 
