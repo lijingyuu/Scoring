@@ -8,14 +8,13 @@ const CRITERION_LABELS = {
   MATCH_WINS: '胜场数',
   MATCH_WIN_DIFF: '净胜场',
   MATCH_WIN_RATE: '胜负场比',
+  MATCH_POINTS: '比赛积分',
   GAME_WINS: '胜局数',
   NET_GAMES: '净胜局',
-  GAME_WIN_RATE: '胜负局比',
   NET_POINTS: '净胜分',
-  POINT_WIN_RATE: '得失分比',
   TWO_WAY_HEAD_TO_HEAD: '两队直胜',
   MULTI_HEAD_TO_HEAD: '多队小循环',
-  HEAD_TO_HEAD: '胜负关系',
+  TEAM_ITEM_WINS: '大分胜场数',
   TEAM_ITEM_NET_WINS: '净胜大分',
   TEAM_ITEM_WIN_RATE: '大分得失比',
   TEAM_CHILD_GAME_WINS: '胜局数',
@@ -23,7 +22,23 @@ const CRITERION_LABELS = {
   TEAM_CHILD_GAME_WIN_RATE: '胜负局比',
   TEAM_CHILD_NET_POINTS: '净胜小分',
   TEAM_CHILD_POINT_WIN_RATE: '小分得失比',
+  GAME_WIN_RATE: '胜负局比',
+  POINT_WIN_RATE: '得失分比',
+  HEAD_TO_HEAD: '胜负关系',
 }
+
+/** 与后端 RankingConfig.Criterion 枚举同序（20 项），供有序多选控件使用 */
+export const RANKING_CRITERIA = [
+  'MATCH_WINS', 'MATCH_WIN_DIFF', 'MATCH_WIN_RATE', 'MATCH_POINTS',
+  'GAME_WINS', 'NET_GAMES', 'NET_POINTS',
+  'TWO_WAY_HEAD_TO_HEAD', 'MULTI_HEAD_TO_HEAD',
+  'TEAM_ITEM_WINS', 'TEAM_ITEM_NET_WINS', 'TEAM_ITEM_WIN_RATE',
+  'TEAM_CHILD_GAME_WINS', 'TEAM_CHILD_NET_GAMES', 'TEAM_CHILD_GAME_WIN_RATE',
+  'TEAM_CHILD_NET_POINTS', 'TEAM_CHILD_POINT_WIN_RATE',
+  'GAME_WIN_RATE', 'POINT_WIN_RATE', 'HEAD_TO_HEAD',
+]
+
+export const RANKING_CRITERION_VALUES = new Set(RANKING_CRITERIA)
 
 /** 排名模式：standard 个人 / team 团体 / relay 接力（与建赛口径一致） */
 export const RANKING_MODE_STANDARD = 'standard'

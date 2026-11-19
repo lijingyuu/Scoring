@@ -37,6 +37,17 @@
       </section>
 
       <template v-else>
+        <!-- AI 一键建赛入口卡 -->
+        <section class="panel ai-import-entry">
+          <div class="panel-head">
+            <h2>AI 一键建赛</h2>
+          </div>
+          <p class="muted entry-hint">
+            上传秩序册（Excel / 文字版 PDF / DOCX），AI 自动抽取赛制与名单并交叉校验，复核确认后一键建赛；复核草稿 7 天内可续核。
+          </p>
+          <RouterLink class="secondary-action" to="/ai-import">进入 AI 一键建赛</RouterLink>
+        </section>
+
         <section class="panel">
           <div class="panel-head">
             <h2>我创建的赛事</h2>
@@ -227,6 +238,11 @@ onMounted(loadHome)
 </script>
 
 <style scoped>
+.ai-import-entry .entry-hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+
 .profile-incomplete-banner {
   margin: 12px 24px 0;
   padding: 10px 14px;

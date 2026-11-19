@@ -7,6 +7,8 @@ import CreateTournamentView from './views/CreateTournamentView.vue'
 import DrawSlotsView from './views/DrawSlotsView.vue'
 import TournamentScheduleView from './views/TournamentScheduleView.vue'
 import GroupAssignmentsView from './views/GroupAssignmentsView.vue'
+import AiImportView from './views/AiImportView.vue'
+import AiImportReviewView from './views/AiImportReviewView.vue'
 import { getToken } from './services/api'
 import { THEME_KEY, normalizeTheme } from './themes'
 import './styles.css'
@@ -21,6 +23,8 @@ const router = createRouter({
     { path: '/login', component: LoginView },
     { path: '/lobby', component: LobbyView, meta: { auth: true } },
     { path: '/create', component: CreateTournamentView, meta: { auth: true } },
+    { path: '/ai-import', component: AiImportView, meta: { auth: true } },
+    { path: '/ai-import/drafts/:id', component: AiImportReviewView, meta: { auth: true } },
     { path: '/tournaments/:id/draw-slots', component: DrawSlotsView, meta: { auth: true } },
     { path: '/tournaments/:id/group-assignments', component: GroupAssignmentsView, meta: { auth: true } },
     { path: '/tournaments/:id/schedule', component: TournamentScheduleView, meta: { auth: true } },
