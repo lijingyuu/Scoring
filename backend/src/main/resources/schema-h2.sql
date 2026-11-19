@@ -373,3 +373,55 @@ CREATE TABLE match_event (
   CONSTRAINT uk_match_event_seq UNIQUE (match_id, event_seq)
 );
 
+
+DROP TABLE IF EXISTS tournament_import_mapping_failure;
+DROP TABLE IF EXISTS tournament_import_draft;
+DROP TABLE IF EXISTS tournament_import_job;
+
+-- V33: AI 秩序册一键建赛（与 db/migration/V33__add_tournament_import.sql 同构；H2 方言：TIMESTAMP/CLOB 替代 DATETIME/MEDIUMTEXT/TEXT）
+CREATE TABLE tournament_import_job (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  user_id VARCHAR(32) NOT NULL,
+  status VARCHAR(32) NOT NULL,
+  doc_type VARCHAR(16) NOT NULL,
+  file_name VARCHAR(255),
+  file_hash VARCHAR(128),
+  page_count INT,
+  error_code VARCHAR(64),
+  model_gl VARCHAR(64),
+  model_ds VARCHAR(64),
+  prompt_version VARCHAR(32),
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+);
+CREATE INDEX idx_job_user_created ON tournament_import_job (user_id, created_at);
+CREATE INDEX idx_job_file_hash ON tournament_import_job (file_hash);
+
+CREATE TABLE tournament_import_draft (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  job_id BIGINT NOT NULL,
+  user_id VARCHAR(32) NOT NULL,
+  schema_version INT NOT NULL,
+  draft_json CLOB NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  submitted_tournament_id VARCHAR(64),
+  expires_at TIMESTAMP NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+);
+CREATE INDEX idx_job ON tournament_import_draft (job_id);
+CREATE INDEX idx_user ON tournament_import_draft (user_id);
+
+CREATE TABLE tournament_import_mapping_failure (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  draft_id BIGINT NOT NULL,
+  division_name VARCHAR(64),
+  raw_rule_text CLOB,
+  nearest_suggestion VARCHAR(255),
+  resolution VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+);
+CREATE INDEX idx_draft ON tournament_import_mapping_failure (draft_id);
