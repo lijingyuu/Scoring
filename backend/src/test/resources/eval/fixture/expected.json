@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "sportType": 0,
+  "participantType": 0,
+  "tournament": {
+    "name": "2026 年春季教职工羽毛球赛",
+    "location": "学校体育馆"
+  },
+  "divisions": [
+    {
+      "name": "男子单打",
+      "playerCount": 1,
+      "players": [
+        { "name": "张三", "seed": 1 },
+        { "name": "李四", "seed": null },
+        { "name": "王五", "seed": null },
+        { "name": "赵六", "seed": null }
+      ],
+      "ruleMapping": {
+        "tournamentType": 1,
+        "knockoutSlots": 4,
+        "knockoutRounds": null,
+        "qualifiersPerGroup": 2,
+        "roundRobinRounds": null,
+        "rule": { "bestOf": 3, "gamesToWin": 2, "pointsToWin": 21, "decidingPointsToWin": null, "enableDeuce": true, "capPoint": 30, "forceFullGames": false },
+        "roundRules": [
+          { "stageType": 0, "roundNum": 0, "rule": { "bestOf": 3, "gamesToWin": 2, "pointsToWin": 21, "decidingPointsToWin": null, "enableDeuce": true, "capPoint": 30, "forceFullGames": false } },
+          { "stageType": 1, "roundNum": 1, "rule": { "bestOf": 3, "gamesToWin": 2, "pointsToWin": 21, "decidingPointsToWin": null, "enableDeuce": true, "capPoint": 30, "forceFullGames": false } }
+        ],
+        "rankingPriorities": null,
+        "thirdPlaceEnabled": false,
+        "drawMode": "auto",
+        "groups": null
+      }
+    },
+    {
+      "name": "男子双打",
+      "playerCount": 2,
+      "players": [
+        { "name": "张三/李四", "seed": null, "members": ["张三", "李四"] },
+        { "name": "王五/赵六", "seed": null, "members": ["王五", "赵六"] },
+        { "name": "孙七/周八", "seed": null, "members": ["孙七", "周八"] }
+      ],
+      "ruleMapping": {
+        "tournamentType": 0,
+        "knockoutSlots": null,
+        "knockoutRounds": 2,
+        "qualifiersPerGroup": null,
+        "roundRobinRounds": null,
+        "rule": { "bestOf": 1, "gamesToWin": 1, "pointsToWin": 21, "decidingPointsToWin": null, "enableDeuce": true, "capPoint": 30, "forceFullGames": false },
+        "roundRules": [],
+        "rankingPriorities": null,
+        "thirdPlaceEnabled": false,
+        "drawMode": "auto",
+        "groups": null
+      }
+    }
+  ]
+}
