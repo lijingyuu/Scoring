@@ -29,7 +29,7 @@ import java.util.List;
 public class PromptBuilder {
 
     /** 提示词版本号：改动任何提示词文本必须升版并跑黄金样本回归（实施方案 §8） */
-    public static final String PROMPT_VERSION = "v3";
+    public static final String PROMPT_VERSION = "v4";
 
     /**
      * 单片勘探路径继承的提示词版本：小文档（摘要 ≤8000 字符）<b>仍使用 v2 原文模板</b>，
@@ -85,8 +85,23 @@ public class PromptBuilder {
         String chunkNotice = "文档分片提供，本片为文档一部分（第 " + index + "/" + total
                 + " 片）；只输出本片可见的组别/队伍，元信息本片未见则 value 输出 null。\n";
         return List.of(ChatMessage.system(systemPrompt(PROMPT_VERSION)),
-                ChatMessage.user(reconTask() + chunkNotice + wrapped(docChunk)));
+                ChatMessage.user(reconTask() + chunkNotice + MULTI_GROUP_GUIDANCE + wrapped(docChunk)));
     }
+
+    /**
+     * 形态 B 多组别消歧 + 赛事名口径（v4，仅分片路径追加；单片 RECON_SINGLE=v2 逐字节不动）。
+     *
+     * <p>核心：形态 B 骨架虽省略 divisions，但分片原文里含组别标题；让模型把组别上下文嵌进队名
+     * {@code {参赛单位}（{组别}）} 即可在不改 Schema 的前提下消歧（name 仍是 string）。</p>
+     */
+    private static final String MULTI_GROUP_GUIDANCE = """
+            形态 B 多组别消歧（v4）：
+            - 团体赛若文档含多个组别/年龄组（如高中男子组、甲组男子），队名须消歧输出为 `{参赛单位}（{组别}）`，
+              例如 `北京市陈经纶中学（高中男子组）`；同一参赛单位跨组别是不同队伍，必须分别输出。
+            - 队名以报名/名单段写法为准；同一单位的全称与简称统一为报名段写法。
+            - 骨架只从报名/名单结构（队名+成员表）抽取；仅在分组表/日程/积分表中出现的队名不重复建骨架。
+            - 赛事名称以正赛名（规程标题）为准；书名号、赞助商前缀按秩序册报名口径处理。
+            """;
 
     /** 勘探任务说明（v2 原文，逐字节保留；分片路径仅在其后追加一段说明） */
     private String reconTask() {
@@ -145,6 +160,7 @@ public class PromptBuilder {
                 }
                 判定要求：
                 - status=OK：赛制可被上述字段完整表达；status=NEAR_MATCH：最接近的可表达赛制存在需人工确认的取舍，必须在 unmappableReasons 中说明；status=UNMAPPABLE：引擎表达不了（瑞士制、附加赛、跨组别混合、接力/轮转/追分赛制、预排签表等）。
+                - 形态 B（团体赛）检测到 ≥2 个组别/年龄组 ⇒ status 必为 UNMAPPABLE，unmappableReasons 须列明「多组别压单匿名组别不可表达」，nearestSuggestion 填 "manual-groups"。
                 - 文档明确分轮计分时才输出 roundRules，且必须覆盖全部轮次、不重不漏；小组赛作用域固定 stageType=0、roundNum=0；淘汰轮 stageType=1、roundNum 从 1 开始。
                 - 文档未提及的参数 value 输出 null；rule 内未提及的子字段也输出 null。
                 - tournamentType 等 value 字段不需要 evidence，整块共用顶层 evidence 数组。
@@ -216,6 +232,12 @@ public class PromptBuilder {
                     """.formatted(whitelistLine, nameField));
             // job21 精度精化（并入 v3，不另升版）：职员行过滤 + 选手编号列取值，named 与匿名分支共用本段。
             task.append(STAFF_ROW_RULE_FORM_B);
+            // ② Ring3b（v4）：recon 消歧名（{单位}（{组别}））入白名单后，名册原文多为裸单位名+组别标题，
+            // 模型须构造完整消歧名才能命中（job81：144 段「无法归属一律跳过」静默全漏）。
+            // 条件触发：仅白名单含括号消歧名时追加 ⇒ 单组别/形态A/匿名分支提示词零变化。
+            if (!anonymousUnique && names.stream().anyMatch(n -> n != null && n.contains("（"))) {
+                task.append(DISAMBIGUATED_ROSTER_GUIDANCE);
+            }
         }
         task.append(segEvidenceRule(seg)).append("\n").append(wrapped(seg.promptText()));
         return List.of(ChatMessage.system(systemPrompt()), ChatMessage.user(task.toString()));
@@ -226,6 +248,16 @@ public class PromptBuilder {
             "已知组别（只能归入这些组别，无法确定归属的参赛方一律跳过，不要编造归属）：";
     private static final String KNOWN_FORM_B =
             "已知队伍（只能归入这些队伍，无法确定归属的成员一律跳过，不要编造归属）：";
+
+    /**
+     * ② Ring3b（v4）：消歧队名匹配指引——仅形态 B 命名分支且白名单含「（」消歧名时追加。
+     * 措辞避开「分片」二字（名册提示词不引入勘探分片概念，既有锚断言）。
+     */
+    private static final String DISAMBIGUATED_ROSTER_GUIDANCE = """
+            白名单队名含组别后缀（如 广州市（甲组男子））：同一参赛单位跨组别是不同队伍。
+            名单原文以裸单位名出现时，须按片段或其上下文中的组别标题构造完整消歧队名 `{参赛单位}（{组别}）` 再归入；
+            禁止归入错误组别；片段与上下文均无法确定组别时跳过该成员。
+            """;
     /** 命名实体的 {@code name} 字段说明（旧原文逐字保留，含引号） */
     private static final String NAMED_NAME_FIELD_A = "\"<组别名，逐字照抄已知组别名>\"";
     private static final String NAMED_NAME_FIELD_B = "\"<队名，逐字照抄已知队名>\"";

@@ -32,19 +32,19 @@ class PromptBuilderTest {
         return msgs.stream().map(ChatMessage::getText).collect(Collectors.joining("\n"));
     }
 
-    /** 版本号口径：全局 v3，单片勘探继承 v2 */
+    /** 版本号口径：全局 v4，单片勘探继承 v2 */
     @Test
-    void promptVersionBumpedToV3WhileSingleChunkReconInheritsV2() {
-        assertEquals("v3", PromptBuilder.PROMPT_VERSION, "分片改造须升版（改动提示词文本必须升版）");
+    void promptVersionBumpedToV4WhileSingleChunkReconInheritsV2() {
+        assertEquals("v4", PromptBuilder.PROMPT_VERSION, "根因②四环链改提示词须升版");
         assertEquals("v2", PromptBuilder.RECON_SINGLE_PROMPT_VERSION,
                 "单片（≤8000 字符）必须继承 v2 版本号，才谈得上逐字节一致");
 
         assertTrue(joined(pb.reconMessages("示例内容")).contains("提示词版本 v2"), "单片勘探仍 v2");
-        assertTrue(joined(pb.reconMessagesChunk("示例内容", 1, 2)).contains("提示词版本 v3"), "分片勘探 v3");
-        assertTrue(joined(pb.ruleMappingMessages("示例内容", "组别「男子单打」")).contains("提示词版本 v3"),
-                "规则映射随全局版本 v3");
-        assertTrue(joined(pb.rosterMessages(true, List.of("男子单打"), rosterSeg())).contains("提示词版本 v3"),
-                "名册随全局版本 v3");
+        assertTrue(joined(pb.reconMessagesChunk("示例内容", 1, 2)).contains("提示词版本 v4"), "分片勘探 v4");
+        assertTrue(joined(pb.ruleMappingMessages("示例内容", "组别「男子单打」")).contains("提示词版本 v4"),
+                "规则映射随全局版本 v4");
+        assertTrue(joined(pb.rosterMessages(true, List.of("男子单打"), rosterSeg())).contains("提示词版本 v4"),
+                "名册随全局版本 v4");
     }
 
     /** 单片勘探：无分片措辞、无「第 x/y 片」，与 v2 时代形状一致 */
@@ -59,16 +59,16 @@ class PromptBuilderTest {
         assertTrue(user.contains("骨架顺序必须与文档中出现顺序一致"), "保序口径不得被削弱");
     }
 
-    /** 多片勘探：与单片的差异只有「版本号」与「分片说明」两处，其余逐字节相同 */
+    /** 多片勘探：在 v2 原文模板之后追加「分片说明 + 多组别消歧」，wrapped 主体仍逐字节相同 */
     @Test
-    void chunkedReconDiffersFromSingleReconOnlyByVersionAndChunkNotice() {
+    void chunkedReconAddsChunkNoticeAndMultiGroupGuidanceOnTopOfSingleTemplate() {
         String content = "[source=page,ref=4] 第四页名单标题\n[source=page,ref=4] 1 张三";
         List<ChatMessage> single = pb.reconMessages(content);
         List<ChatMessage> chunked = pb.reconMessagesChunk(content, 2, 3);
 
         String singleSys = single.get(0).getText();
         String chunkSys = chunked.get(0).getText();
-        assertEquals(singleSys.replace("提示词版本 v2", "提示词版本 v3"), chunkSys,
+        assertEquals(singleSys.replace("提示词版本 v2", "提示词版本 v4"), chunkSys,
                 "系统提示只允许版本号一处不同（其余硬性规则逐字节一致）");
 
         String singleUser = single.get(1).getText();
@@ -78,13 +78,31 @@ class PromptBuilderTest {
         assertTrue(singleBegin > 0 && chunkBegin > singleBegin, "分片说明必须插在 Spotlighting 之前");
         assertEquals(singleUser.substring(singleBegin), chunkUser.substring(chunkBegin),
                 "分片路径的 wrapped 主体（不可信声明 + 文档内容 + 结束分隔符）必须逐字节一致");
-        String inserted = chunkUser.substring(0, chunkBegin);
-        assertTrue(inserted.startsWith("任务类型：勘探"), "任务标签仍在首行");
+        String singleTask = singleUser.substring(0, singleBegin);
+        String chunkTask = chunkUser.substring(0, chunkBegin);
+        assertTrue(chunkTask.startsWith(singleTask), "分片路径不得改写 v2 既有任务措辞，只允许在其后追加");
+        String inserted = chunkTask.substring(singleTask.length());
+        assertTrue(inserted.startsWith("文档分片提供"), "任务标签/结构说明之后先接分片说明");
         assertTrue(inserted.contains("本片为文档一部分"), "多片须声明本片只是文档一部分（job14 根因措辞）");
         assertTrue(inserted.contains("第 2/3 片"), "分片序号须可核对（1 起）");
         assertTrue(inserted.contains("只输出本片可见的组别/队伍"), "骨架范围限定在本片");
         assertTrue(inserted.contains("元信息本片未见则 value 输出 null"),
                 "元信息允许缺失（否则只含名单页的片会整片校验失败）");
+        assertTrue(inserted.contains("（{组别}）") && inserted.contains("同一参赛单位跨组别"),
+                "形态 B 多组别消歧指令只在分片路径追加");
+        assertTrue(inserted.contains("报名/名单"), "骨架只从报名/名单结构抽取");
+        assertTrue(inserted.contains("正赛名"), "赛事名口径：正赛名优先");
+        assertFalse(singleUser.contains("同一参赛单位跨组别"), "单片 v2 锚严禁动：不得出现消歧指令");
+    }
+
+    /** Ring4：形态 B 检测到 ≥2 组别 ⇒ 规则映射须判 UNMAPPABLE */
+    @Test
+    void ruleMappingRequiresUnmappableForMultiGroupFormB() {
+        String user = pb.ruleMappingMessages("[source=page,ref=2] 规则内容", "整个赛事").get(1).getText();
+
+        assertTrue(user.contains("形态 B") && user.contains("多组别"), "须点明形态 B 多组别判定");
+        assertTrue(user.contains("UNMAPPABLE"), "多组别压单匿名组别不可表达 ⇒ UNMAPPABLE");
+        assertTrue(user.contains("manual-groups"), "nearestSuggestion 口径");
     }
 
     /** Spotlighting 与百炼 JSON 关键词硬约束：三类任务都不得丢 */
@@ -126,6 +144,25 @@ class PromptBuilderTest {
 
         assertFalse(formA.contains("分片") && formB.contains("分片"),
                 "名册提示词不引入勘探分片概念（名册分片是另一套机制）");
+    }
+
+    /** ② Ring3b（v4）：消歧白名单条件触发匹配指引——裸队名/形态A/匿名分支提示词零变化 */
+    @Test
+    void disambiguatedWhitelistAddsRosterMatchingGuidanceOnlyWhenNeeded() {
+        String withGroups = pb.rosterMessages(false,
+                List.of("广州市（甲组男子）", "广州市（乙组男子）"), rosterSeg()).get(1).getText();
+        assertTrue(withGroups.contains("构造完整消歧队名"), "消歧白名单须追加匹配指引（job81 静默全漏修复）");
+        assertTrue(withGroups.contains("禁止归入错误组别"), "须禁止跨组别错归");
+        assertFalse(withGroups.contains("分片"), "指引不得引入勘探分片概念");
+
+        String plain = pb.rosterMessages(false, List.of("甲队", "乙队"), rosterSeg()).get(1).getText();
+        assertFalse(plain.contains("构造完整消歧队名"), "裸队名白名单不追加（单组别文档提示词零变化）");
+
+        String formA = pb.rosterMessages(true, List.of("男子单打"), rosterSeg()).get(1).getText();
+        assertFalse(formA.contains("构造完整消歧队名"), "形态 A 不追加");
+
+        String anon = pb.rosterMessages(false, List.of(), 1, rosterSeg()).get(1).getText();
+        assertFalse(anon.contains("构造完整消歧队名"), "匿名唯一实体分支不追加");
     }
 
     /**
