@@ -15,8 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>核心口径：</p>
  * <ol>
- *   <li>{@code PROMPT_VERSION=v3}（分片勘探生效），但<b>单片勘探仍用 v2 原文模板</b>：
- *       系统提示版本号 = {@code v2}、任务文本逐字节不变、不带任何分片措辞；</li>
+ *   <li>{@code PROMPT_VERSION=v5}（全局），单片勘探 {@code RECON_SINGLE=v3}
+ *       （v3=匿名队命名规则修复 GLM 漂移；v2 字节锚时代经用户裁决结束），不带任何分片措辞；</li>
  *   <li>多片勘探只允许两处差异：系统提示的版本号一处、任务文本在 wrapped 之前插入一段分片说明；
  *       其余部分（含 Spotlighting 分隔符、不可信声明、输出结构说明）必须与单片逐字节相同；</li>
  *   <li>规则映射 / 重试的形状不得被分片改造波及；名册抽取只在「白名单空 + 骨架恰 1 个实体」
@@ -32,19 +32,31 @@ class PromptBuilderTest {
         return msgs.stream().map(ChatMessage::getText).collect(Collectors.joining("\n"));
     }
 
-    /** 版本号口径：全局 v4，单片勘探继承 v2 */
+    /** 版本号口径：全局 v5，单片勘探 v3（v3=匿名队命名规则，2026-11-20 GLM 漂移修复） */
     @Test
-    void promptVersionBumpedToV4WhileSingleChunkReconInheritsV2() {
-        assertEquals("v4", PromptBuilder.PROMPT_VERSION, "根因②四环链改提示词须升版");
-        assertEquals("v2", PromptBuilder.RECON_SINGLE_PROMPT_VERSION,
-                "单片（≤8000 字符）必须继承 v2 版本号，才谈得上逐字节一致");
+    void promptVersionBumpedToV5WhileSingleChunkReconAtV3() {
+        assertEquals("v5", PromptBuilder.PROMPT_VERSION, "提示词模板改动须升版（匿名队命名规则）");
+        assertEquals("v3", PromptBuilder.RECON_SINGLE_PROMPT_VERSION,
+                "单片勘探 v3（v2 字节锚时代结束：漂移修复经用户裁决升版）");
 
-        assertTrue(joined(pb.reconMessages("示例内容")).contains("提示词版本 v2"), "单片勘探仍 v2");
-        assertTrue(joined(pb.reconMessagesChunk("示例内容", 1, 2)).contains("提示词版本 v4"), "分片勘探 v4");
-        assertTrue(joined(pb.ruleMappingMessages("示例内容", "组别「男子单打」")).contains("提示词版本 v4"),
-                "规则映射随全局版本 v4");
-        assertTrue(joined(pb.rosterMessages(true, List.of("男子单打"), rosterSeg())).contains("提示词版本 v4"),
-                "名册随全局版本 v4");
+        assertTrue(joined(pb.reconMessages("示例内容")).contains("提示词版本 v3"), "单片勘探 v3");
+        assertTrue(joined(pb.reconMessagesChunk("示例内容", 1, 2)).contains("提示词版本 v5"), "分片勘探 v5");
+        assertTrue(joined(pb.ruleMappingMessages("示例内容", "组别「男子单打」")).contains("提示词版本 v5"),
+                "规则映射随全局版本 v5");
+        assertTrue(joined(pb.rosterMessages(true, List.of("男子单打"), rosterSeg())).contains("提示词版本 v5"),
+                "名册随全局版本 v5");
+    }
+
+    /** v3 匿名队命名规则：单/分片路径共用 base 都必须带（GLM 漂移把匿名队命名为主办者名） */
+    @Test
+    void reconBothPathsCarryAnonymousTeamNamingRule() {
+        String single = pb.reconMessages("示例内容").get(1).getText();
+        String chunked = pb.reconMessagesChunk("示例内容", 1, 2).get(1).getText();
+        for (String user : List.of(single, chunked)) {
+            assertTrue(user.contains("不得以主办者/协会/赛事名充当队名"),
+                    "匿名队命名禁令必须在位（job90/108/109 漂移修复）");
+            assertTrue(user.contains("文档未明确给出队伍名称时"), "null 口径触发条件须明确");
+        }
     }
 
     /** 单片勘探：无分片措辞、无「第 x/y 片」，与 v2 时代形状一致 */
@@ -68,7 +80,7 @@ class PromptBuilderTest {
 
         String singleSys = single.get(0).getText();
         String chunkSys = chunked.get(0).getText();
-        assertEquals(singleSys.replace("提示词版本 v2", "提示词版本 v4"), chunkSys,
+        assertEquals(singleSys.replace("提示词版本 v3", "提示词版本 v5"), chunkSys,
                 "系统提示只允许版本号一处不同（其余硬性规则逐字节一致）");
 
         String singleUser = single.get(1).getText();
