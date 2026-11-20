@@ -20,12 +20,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -338,7 +340,8 @@ public class ExtractionOrchestrator {
         boolean singleRecon = reconChunks.size() == 1;
         log.info("[抽取统计] 解析页数={} 文档字符={} 勘探摘要字符={} 摘要截断={} 勘探分片={} 路径={}",
                 doc.getPageCount(), docChars, fullSummary.length(), summaryTruncated, reconChunks.size(),
-                singleRecon ? "单片(v2)" : "分片(v3)");
+                singleRecon ? "单片(" + PromptBuilder.RECON_SINGLE_PROMPT_VERSION + ")"
+                        : "分片(" + PromptBuilder.PROMPT_VERSION + ")");
         int callsBeforeRecon = llmCalls.get();
         // 勘探分片之间互不依赖 ⇒ 与名册/规则映射同一口径并行（按下标提交、按下标取回后按片序落
         // failures 与 parts，mergeRecon 的入参顺序与串行完全一致 ⇒ 并行 == 串行，见 callReconChunks）
@@ -354,13 +357,19 @@ public class ExtractionOrchestrator {
             return finish(draft, disagreements, failures);
         }
         // 单片（含小文档）逐字节沿用旧路径：不进入合并逻辑，结果与 v2 完全一致
+        // 审查 W3：非重叠同名合并实体集 ⇒ 名册阶段禁用去重（单片路径无合并，集恒空）
+        Set<String> dedupSuppressed = new HashSet<>();
         SegmentJson.ReconResponse recon = reconParts.size() == 1
                 ? reconParts.get(0).response()
-                : mergeRecon(reconParts, failures);
+                : mergeRecon(reconParts, failures, dedupSuppressed);
+        // 审查 N3：recon 契约=骨架，单/分片路径统一裁剪越权字段（分片路径 mergeRecon 内已裁剪，此处幂等）
+        stripNonSkeletonFields(recon);
         if (recon == null) {
             failures.add("文档结构未识别，请人工补录赛事类型与名单骨架");
             return finish(draft, disagreements, failures);
         }
+        // 根因①最小诚实步：形态冲突已由 mergeRecon 落 failures ⇒ 同步把 participantType 降 low
+        downgrades.addAll(reconDowngrades(failures));
 
         draft.setSportType(stripConfidence(recon.sportType));
         draft.setTournament(stripTournament(recon.tournament));
@@ -480,7 +489,7 @@ public class ExtractionOrchestrator {
             RosterSeg seg = call.seg();
             collectMentionedEntities(formA, call.glm(), seg.sheet(), entityIndex, aliasIndex, rosterMentioned);
             MergeOutcome merged = mergeRoster(formA, call.glm(), entityIndex, aliasIndex, seg.sheet(),
-                    divisions, teams, failures);
+                    divisions, teams, failures, dedupSuppressed);
             log.info("名册分片[{}] 来源={} sheet={} 行数={} 返回实体={} 归并人数={} 归属失败={} 累计failures={}",
                     seg.label(), seg.source(), seg.sheet(), seg.lines().size(),
                     merged.entries(), merged.merged(), merged.unresolved(), failures.size());
@@ -697,9 +706,20 @@ public class ExtractionOrchestrator {
             if (fileIndex != null) {
                 sb.append("[文件").append(fileIndex).append(": ").append(fileName).append("]\n");
             }
-            for (int i = 0; i < contextLines.size(); i++) {
-                sb.append(contextLocPrefix(source, contextRefs.get(i), fileIndex))
-                  .append(' ').append(contextLines.get(i)).append('\n');
+            if (!contextLines.isEmpty() && DocumentParseService.SOURCE_PAGE.equals(source)) {
+                // ② Ring3b 修正（job89：120 组内重复=120 静默错）：PDF 续页页首上下文可能是球员行，
+                // 按数据行渲染会诱导模型重复抽取。显式标注「仅供识别组别/队名、禁止抽取」。
+                // Excel/DOCX row 组 F3 上下文=表头行，渲染逐字节不变（既有锚）。
+                sb.append("以下为本页开头上下文（仅供识别组别/队名；其中人员行可能已在前段抽取，禁止从中抽取成员/参赛方）：\n");
+                for (String ctx : contextLines) {
+                    sb.append("- ").append(ctx).append('\n');
+                }
+                sb.append("上下文结束，以下才是本段数据行：\n");
+            } else {
+                for (int i = 0; i < contextLines.size(); i++) {
+                    sb.append(contextLocPrefix(source, contextRefs.get(i), fileIndex))
+                      .append(' ').append(contextLines.get(i)).append('\n');
+                }
             }
             for (String line : lines) {
                 sb.append(locPrefix(source, ref, sheet, fileIndex)).append(' ').append(line).append('\n');
@@ -926,12 +946,16 @@ public class ExtractionOrchestrator {
      *
      * <p>F3：<b>{@code source=row} 组（Excel sheet / DOCX 段落）</b>的第 2+ 段前置该组前
      * {@link #ROSTER_CONTEXT_HEADER_LINES} 行作为表头上下文（行文本与真实 ref 成对），不占数据行预算；
-     * 第 1 段本就含这些行 ⇒ 不重复携带。PDF 页 / DOCX 表格区（{@code source=page/sheet}）行为不变。</p>
+     * 第 1 段本就含这些行 ⇒ 不重复携带。② Ring3b（v4）：<b>PDF 页组（{@code source=page}）</b>
+     * 第 2+ 段同样携带页首 {@value #ROSTER_CONTEXT_HEADER_LINES} 行上下文——多组别秩序册的组别标题
+     * 通常在页首，缺上下文时名册模型无法构造消歧队名 ⇒ 整段静默跳过（job81）。
+     * DOCX 表格区（{@code source=sheet}）行为不变。</p>
      */
     private void chunkLines(String label, String source, Object ref, String sheet, List<String> lines,
                             List<Object> refs, Integer fileIndex, String fileName, List<RosterSeg> out) {
         boolean paired = refs != null && refs.size() == lines.size();
         boolean rowGroup = DocumentParseService.SOURCE_ROW.equals(source);
+        boolean pageGroup = DocumentParseService.SOURCE_PAGE.equals(source);
         for (int from = 0; from < lines.size(); from += ROSTER_SEGMENT_MAX_LINES) {
             int to = Math.min(from + ROSTER_SEGMENT_MAX_LINES, lines.size());
             List<String> part = lines.subList(from, to);
@@ -942,7 +966,7 @@ public class ExtractionOrchestrator {
             Object segRef = partRefs.isEmpty() ? ref : partRefs.get(0);
             List<String> contextLines = null;
             List<Object> contextRefs = null;
-            if (rowGroup && from > 0) {
+            if ((rowGroup || pageGroup) && from > 0) {
                 int contextTo = Math.min(ROSTER_CONTEXT_HEADER_LINES, lines.size());
                 contextLines = new ArrayList<>(lines.subList(0, contextTo));
                 contextRefs = paired
@@ -1153,22 +1177,54 @@ public class ExtractionOrchestrator {
      * <ol>
      *   <li>元信息（sportType / participantType / tournament.name / location / drawMode / groups）
      *       取各片<b>首个非 null</b>；</li>
-     *   <li>divisions / teams 按分片顺序拼接；<b>去重仅限重叠窗口</b>：本片出现在开头
-     *       {@code overlapLines} 行（与上一片重复的尾部）中的实体，若已存在同名骨架则跳过；</li>
-     *   <li>同名实体若出现在<b>非重叠区</b>，视为真实同名组别/队伍，<b>保留两者</b>并记 warning
-     *       （防把两个真实同名组别误并成一个）。</li>
+     *   <li>divisions / teams 按分片顺序拼接；去重键 = <b>消歧后全名</b>（normalize，含组别括号）；
+     *       重叠窗口内的同名静默去重，非重叠区同名也全局合并但记 warning（防误并，不做模糊归一）；</li>
+     *   <li>重叠区命中同名时<b>字段级补齐</b>（Batch B W1）：合并后片非 null 字段而非整条丢弃，
+     *       同名字段值冲突则保留先出现值并记 failure。</li>
      * </ol>
      */
     static SegmentJson.ReconResponse mergeRecon(List<ReconPart> parts, List<String> failures) {
+        return mergeRecon(parts, failures, new HashSet<>());
+    }
+
+    /**
+     * 审查 W3：{@code dedupSuppressed} 收集「非重叠区同名全局合并」实体的归一名——
+     * 这类合并可能是两支真实队伍（分片缺组别标题致消歧名碰撞），名册阶段对其禁用去重，
+     * 防止 (姓名+号码/种子) 判重把两个真实参赛方静默删成一个（宁留重复勿删真人）。
+     */
+    static SegmentJson.ReconResponse mergeRecon(List<ReconPart> parts, List<String> failures,
+                                                Set<String> dedupSuppressed) {
         SegmentJson.ReconResponse merged = new SegmentJson.ReconResponse();
         List<Draft.DivisionDraft> divisions = new ArrayList<>();
         List<Draft.TeamDraft> teams = new ArrayList<>();
-        Set<String> divisionNames = new HashSet<>();
-        Set<String> teamNames = new HashSet<>();
+        Map<String, Integer> divisionIndex = new LinkedHashMap<>();
+        Map<String, Integer> teamIndex = new LinkedHashMap<>();
+        int groupsGiven = 0;
+        boolean groupsAligned = false;
         for (ReconPart part : parts) {
             SegmentJson.ReconResponse r = part.response();
             if (r == null) {
                 continue;
+            }
+            // 审查 B1：本片 teams 是否构成全局 teams 前缀（本片之前无队伍）⇒ 片内 groups 下标才可全局对齐
+            boolean prefixAligned = teams.isEmpty();
+            // 审查 W6：recon 契约=骨架（组别 name/playerCount/drawMode/groups；队伍 name/seed）。
+            // 名册/规则/用户操作字段非 recon 产物，模型越权输出时统一裁剪，防混入骨架或被合并静默丢弃。
+            if (r.divisions != null) {
+                for (Draft.DivisionDraft d : r.divisions) {
+                    if (d != null) {
+                        d.setPlayers(null);
+                        d.setRuleMapping(null);
+                        d.setExcluded(null);
+                    }
+                }
+            }
+            if (r.teams != null) {
+                for (Draft.TeamDraft t : r.teams) {
+                    if (t != null) {
+                        t.setMembers(null);
+                    }
+                }
             }
             if (merged.sportType == null && r.sportType != null && r.sportType.getValue() != null) {
                 merged.sportType = r.sportType;
@@ -1189,19 +1245,24 @@ public class ExtractionOrchestrator {
             }
             if (r.divisions != null) {
                 for (Draft.DivisionDraft d : r.divisions) {
-                    mergeDivision(part, d, divisions, divisionNames, failures);
+                    mergeDivision(part, d, divisions, divisionIndex, failures, dedupSuppressed);
                 }
             }
             if (r.teams != null) {
                 for (Draft.TeamDraft t : r.teams) {
-                    mergeTeam(part, t, teams, teamNames, failures);
+                    mergeTeam(part, t, teams, teamIndex, failures, dedupSuppressed);
                 }
             }
             if (merged.drawMode == null && r.drawMode != null && r.drawMode.getValue() != null) {
                 merged.drawMode = r.drawMode;
             }
-            if (merged.groups == null && r.groups != null && r.groups.getValue() != null) {
-                merged.groups = r.groups;
+            // 审查 W1：空 groups（value=[]）不算「给出」，防多片空值触发误清空+噪声 failure
+            if (r.groups != null && r.groups.getValue() != null && !r.groups.getValue().isEmpty()) {
+                groupsGiven++;
+                if (merged.groups == null) {
+                    merged.groups = r.groups;
+                    groupsAligned = prefixAligned && !teams.isEmpty();
+                }
             }
         }
         if (merged.tournament != null && merged.tournament.getName() == null
@@ -1210,18 +1271,28 @@ public class ExtractionOrchestrator {
         }
         merged.divisions = divisions.isEmpty() ? null : divisions;
         merged.teams = teams.isEmpty() ? null : teams;
-        logMetadataConflicts(parts, divisions.size(), teams.size());
+        // Batch B W10（审查 B1 补全）：多片各自给 groups，或仅非前缀片给 groups 时，
+        // 片内下标无法全局对齐（下标只在该片 teams 内成立）⇒ 不能取任一片值（会静默错排），清空并要求人工重排。
+        if (groupsGiven > 1 || (groupsGiven == 1 && !groupsAligned)) {
+            merged.groups = null;
+            failures.add("勘探分片分组明细片内下标无法全局对齐（多片各自给出或仅非首片给出），已清空 groups，请人工重排分组");
+        }
+        logMetadataConflicts(parts, divisions.size(), teams.size(), failures);
         return merged;
     }
 
     /**
-     * 分片间元信息冲突留痕（<b>只日志，不改产物</b>）：「首个非 null 胜出」是既定口径，
-     * 但后片给出不同值时若不记一行，就只能从草稿里倒推为何按 A 建赛（job14 的静默面同类问题）。
-     * groups 额外提醒「片内下标」风险：多片各自给分组明细时，下标只在该片的 teams 内成立。
+     * 分片间元信息冲突留痕：既记日志，也把「必须告知用户」的形态冲突持久化入 failures。
+     *
+     * <p>根因①最小诚实步（Spec 实施方案 line238）：participantType 多值 ⇒ 落
+     * {@code extractionFailures} 且 participantType 置信降 low（由 {@link #reconDowngrades} 接续），
+     * 把静默错变可见错；其余元信息仍只 WARN（首个非 null 胜出是既定口径）。</p>
      */
-    private static void logMetadataConflicts(List<ReconPart> parts, int divisionCount, int teamCount) {
+    private static void logMetadataConflicts(List<ReconPart> parts, int divisionCount, int teamCount,
+                                             List<String> failures) {
         Set<String> sportTypes = new HashSet<>();
-        Set<String> participantTypes = new HashSet<>();
+        // TreeSet：participantTypes 会拼进持久化 failure 文案，HashSet 迭代序不确定 ⇒ 落盘字符串抖动（审查 W7）
+        Set<String> participantTypes = new TreeSet<>();
         Set<String> names = new HashSet<>();
         Set<String> locations = new HashSet<>();
         Set<String> drawModes = new HashSet<>();
@@ -1238,7 +1309,7 @@ public class ExtractionOrchestrator {
                 addIfPresent(locations, wrappedValue(r.tournament.getLocation()));
             }
             addIfPresent(drawModes, wrappedValue(r.drawMode));
-            if (r.groups != null && wrappedValue(r.groups) != null) {
+            if (r.groups != null && wrappedValue(r.groups) != null && !wrappedValue(r.groups).isEmpty()) {
                 groupsGiven++;
             }
         }
@@ -1246,7 +1317,12 @@ public class ExtractionOrchestrator {
             log.warn("勘探分片对 sportType 给出不同值 {}，已按首个非 null 生效，请人工确认", sportTypes);
         }
         if (participantTypes.size() > 1) {
-            log.warn("勘探分片对 participantType 给出不同值 {}，已按首个非 null 生效，请人工确认", participantTypes);
+            log.warn("勘探分片对 participantType 给出不同值 {}，已按首个非 null 生效，participantType 置信降 low，请人工确认",
+                    participantTypes);
+            if (failures != null) {
+                failures.add(PARTICIPANT_TYPE_CONFLICT_PREFIX + " " + participantTypes
+                        + "，已按首个非 null 生效，participantType 置信降 low，请人工确认参赛类型");
+            }
         }
         if (names.size() > 1) {
             log.warn("勘探分片对赛事名称给出不同值 {}，已按首个非 null 生效", names);
@@ -1258,9 +1334,26 @@ public class ExtractionOrchestrator {
             log.warn("勘探分片对 drawMode 给出不同值 {}，已按首个非 null 生效，请人工确认分组口径", drawModes);
         }
         if (groupsGiven > 1 && teamCount > 0) {
-            log.warn("多个勘探分片各自给出 groups（下标仅在本片 teams 内成立），已只取首片；"
+            log.warn("多个勘探分片各自给出 groups（下标仅在本片 teams 内成立），已清空并要求人工重排；"
                     + "全局队伍数={}，请核对分组是否需人工调整", teamCount);
         }
+    }
+
+    /** 根因①：形态冲突 failure 的稳定前缀（extract 据此把 participantType 置信降 low） */
+    static final String PARTICIPANT_TYPE_CONFLICT_PREFIX = "勘探分片对 participantType 给出不同值";
+
+    /** 由 recon failures 推导需降级的路径集合（当前只有形态冲突 ⇒ participantType 降 low） */
+    static Set<String> reconDowngrades(List<String> failures) {
+        Set<String> out = new HashSet<>();
+        if (failures != null) {
+            for (String f : failures) {
+                if (f != null && f.startsWith(PARTICIPANT_TYPE_CONFLICT_PREFIX)) {
+                    out.add("participantType");
+                    break;
+                }
+            }
+        }
+        return out;
     }
 
     private static void addIfPresent(Set<String> sink, Object value) {
@@ -1269,42 +1362,120 @@ public class ExtractionOrchestrator {
         }
     }
 
+    /** 审查 W6/N3：裁剪 recon 产物中的非骨架字段（名册/规则/用户操作字段非 recon 契约，防越权输出混入 draft） */
+    private static void stripNonSkeletonFields(SegmentJson.ReconResponse recon) {
+        if (recon == null) {
+            return;
+        }
+        if (recon.divisions != null) {
+            for (Draft.DivisionDraft d : recon.divisions) {
+                if (d != null) {
+                    d.setPlayers(null);
+                    d.setRuleMapping(null);
+                    d.setExcluded(null);
+                }
+            }
+        }
+        if (recon.teams != null) {
+            for (Draft.TeamDraft t : recon.teams) {
+                if (t != null) {
+                    t.setMembers(null);
+                }
+            }
+        }
+    }
+
     private static void mergeDivision(ReconPart part, Draft.DivisionDraft d,
-                                      List<Draft.DivisionDraft> out, Set<String> seen, List<String> failures) {
+                                      List<Draft.DivisionDraft> out, Map<String, Integer> index,
+                                      List<String> failures, Set<String> dedupSuppressed) {
         if (d == null) {
             return;
         }
         String name = wrappedValue(d.getName());
         String normalized = normalize(name == null ? "" : name);
-        if (!normalized.isEmpty() && seen.contains(normalized)) {
-            if (inOverlapWindow(part, evidenceQuote(d.getName(), name))) {
-                return; // 片边界重叠窗口产生的重复：静默去重
-            }
-            failures.add("勘探分片同名组别「" + name + "」出现在非重叠区，已保留两者，请核对");
-        }
         if (!normalized.isEmpty()) {
-            seen.add(normalized);
+            Integer existing = index.get(normalized);
+            if (existing != null) {
+                Draft.DivisionDraft prev = out.get(existing);
+                mergeDivisionFields(prev, d, name, failures);
+                if (!inOverlapWindow(part, evidenceQuote(d.getName(), name))) {
+                    failures.add("勘探分片同名组别「" + name + "」出现在非重叠区，已按消歧全名合并，请核对");
+                    dedupSuppressed.add(normalized);
+                }
+                return;
+            }
+            index.put(normalized, out.size());
         }
         out.add(d);
     }
 
     private static void mergeTeam(ReconPart part, Draft.TeamDraft t,
-                                  List<Draft.TeamDraft> out, Set<String> seen, List<String> failures) {
+                                  List<Draft.TeamDraft> out, Map<String, Integer> index,
+                                  List<String> failures, Set<String> dedupSuppressed) {
         if (t == null) {
             return;
         }
         String name = wrappedValue(t.getName());
         String normalized = normalize(name == null ? "" : name);
-        if (!normalized.isEmpty() && seen.contains(normalized)) {
-            if (inOverlapWindow(part, evidenceQuote(t.getName(), name))) {
+        if (!normalized.isEmpty()) {
+            Integer existing = index.get(normalized);
+            if (existing != null) {
+                Draft.TeamDraft prev = out.get(existing);
+                mergeTeamFields(prev, t, name, failures);
+                if (!inOverlapWindow(part, evidenceQuote(t.getName(), name))) {
+                    failures.add("勘探分片同名队伍「" + name + "」出现在非重叠区，已按消歧全名合并，请核对");
+                    dedupSuppressed.add(normalized);
+                }
                 return;
             }
-            failures.add("勘探分片同名队伍「" + name + "」出现在非重叠区，已保留两者，请核对");
-        }
-        if (!normalized.isEmpty()) {
-            seen.add(normalized);
+            index.put(normalized, out.size());
         }
         out.add(t);
+    }
+
+    /** Batch B W1：重叠区命中同名的组别，合并后片非 null 字段（不整条丢弃） */
+    private static void mergeDivisionFields(Draft.DivisionDraft prev, Draft.DivisionDraft later,
+                                            String name, List<String> failures) {
+        mergeWrappedField("组别", name, "name", prev.getName(), later.getName(), prev::setName, failures);
+        mergeWrappedField("组别", name, "playerCount", prev.getPlayerCount(), later.getPlayerCount(), prev::setPlayerCount, failures);
+        mergeWrappedField("组别", name, "drawMode", prev.getDrawMode(), later.getDrawMode(), prev::setDrawMode, failures);
+        mergeWrappedField("组别", name, "groups", prev.getGroups(), later.getGroups(), prev::setGroups, failures);
+    }
+
+    /** Batch B W1：重叠区命中同名的队伍，合并后片非 null 字段（不整条丢弃） */
+    private static void mergeTeamFields(Draft.TeamDraft prev, Draft.TeamDraft later,
+                                        String name, List<String> failures) {
+        mergeWrappedField("队伍", name, "name", prev.getName(), later.getName(), prev::setName, failures);
+        mergeWrappedField("队伍", name, "seed", prev.getSeed(), later.getSeed(), prev::setSeed, failures);
+    }
+
+    /**
+     * 字段级补齐：后片非 null 且先片为 null（含整个 Wrapped 缺失）⇒ 补入（含 evidence）；
+     * 两侧均非 null 且不等 ⇒ 保留先出现值并记 failure（同名字段冲突需人工核对）。
+     */
+    private static <T> void mergeWrappedField(String kind, String entityName, String field,
+                                              Draft.Wrapped<T> prev, Draft.Wrapped<T> later,
+                                              Consumer<Draft.Wrapped<T>> setter,
+                                              List<String> failures) {
+        if (later == null || later.getValue() == null) {
+            return;
+        }
+        if (prev == null) {
+            setter.accept(later);
+            return;
+        }
+        if (prev.getValue() == null) {
+            prev.setValue(later.getValue());
+            if (prev.getEvidence() == null || prev.getEvidence().isEmpty()) {
+                prev.setEvidence(later.getEvidence());
+            }
+            return;
+        }
+        // 审查 W2：去重键已经 normalize 相等 ⇒ name 的 raw 差异（空白/全半角）不构成冲突，跳过防假阳性
+        if (!"name".equals(field) && !sameValue(prev.getValue(), later.getValue())) {
+            failures.add("重叠区同名" + kind + "「" + entityName + "」字段 " + field
+                    + " 不一致（保留先出现的值），请核对");
+        }
     }
 
     /** 实体锚点是否落在本片与上一片重叠的开头行窗口内（用于判定「重叠重复」而非真实同名） */
@@ -2240,10 +2411,10 @@ public class ExtractionOrchestrator {
      * （并行结果与串行逐字段一致）。多实体场景（命名或部分命名）归并逻辑零改动。</p>
      */
     @SuppressWarnings("unchecked")
-    private MergeOutcome mergeRoster(boolean formA, Object roster, Map<String, List<Integer>> entityIndex,
+    MergeOutcome mergeRoster(boolean formA, Object roster, Map<String, List<Integer>> entityIndex,
                                      Map<String, List<Integer>> aliasIndex, String segSheet,
                                      List<Draft.DivisionDraft> divisions, List<Draft.TeamDraft> teams,
-                                     List<String> failures) {
+                                     List<String> failures, Set<String> dedupSuppressed) {
         int entries = 0;
         int merged = 0;
         int unresolved = 0;
@@ -2268,8 +2439,25 @@ public class ExtractionOrchestrator {
                 }
                 hit.logIfFallback("组别", entry.name, size);
                 if (size > 0) {
-                    divisions.get(hit.index()).getPlayers().addAll(entry.players);
-                    merged += size;
+                    // Batch B W2：归并前按 (姓名+种子) 确定性去重（跨片段对已归并成员同样生效）
+                    // 审查 W3：非重叠同名合并实体禁用去重（可能是两个真实组别，宁留重复勿删真人）
+                    Draft.DivisionDraft target = divisions.get(hit.index());
+                    int dup = 0;
+                    if (dedupSuppressed.contains(normalize(wrappedValue(target.getName())))) {
+                        target.getPlayers().addAll(entry.players);
+                        // 审查 N1/N6：抑制去重 ⇒ 名册重叠真重复也会放行，必须可见（每实体一条 failure）
+                        String warnMsg = "组别「" + entry.name + "」为非重叠同名合并实体，名册成员未去重（防误删真人），可能含重复参赛方，请人工核对";
+                        if (!failures.contains(warnMsg)) {
+                            failures.add(warnMsg);
+                        }
+                        log.warn("名册归并去重抑制：组别「{}」为非重叠同名合并实体，保留全部参赛方防误删真人（可能含重复）", entry.name);
+                    } else {
+                        dup = mergePlayersDedup(target.getPlayers(), entry.players);
+                    }
+                    if (dup > 0) {
+                        log.warn("名册归并去重：组别「{}」剔除重复参赛方 {} 条（按姓名+种子）", entry.name, dup);
+                    }
+                    merged += size - dup;
                 }
             }
         } else {
@@ -2291,12 +2479,108 @@ public class ExtractionOrchestrator {
                 }
                 hit.logIfFallback("队伍", entry.name, size);
                 if (size > 0) {
-                    teams.get(hit.index()).getMembers().addAll(entry.members);
-                    merged += size;
+                    // Batch B W2：归并前按 (姓名+号码) 确定性去重（跨片段对已归并成员同样生效）
+                    // 审查 W3：非重叠同名合并实体禁用去重（可能是两支真实队伍，宁留重复勿删真人）
+                    Draft.TeamDraft target = teams.get(hit.index());
+                    int dup = 0;
+                    if (dedupSuppressed.contains(normalize(wrappedValue(target.getName())))) {
+                        target.getMembers().addAll(entry.members);
+                        // 审查 N1/N6：抑制去重 ⇒ 名册重叠真重复也会放行，必须可见（每实体一条 failure）
+                        String warnMsg = "队伍「" + entry.name + "」为非重叠同名合并实体，名册成员未去重（防误删真人），可能含重复成员，请人工核对";
+                        if (!failures.contains(warnMsg)) {
+                            failures.add(warnMsg);
+                        }
+                        log.warn("名册归并去重抑制：队伍「{}」为非重叠同名合并实体，保留全部成员防误删真人（可能含重复）", entry.name);
+                    } else {
+                        dup = mergeTeamMembersDedup(target.getMembers(), entry.members);
+                    }
+                    if (dup > 0) {
+                        log.warn("名册归并去重：队伍「{}」剔除重复成员 {} 条（按姓名+号码）", entry.name, dup);
+                    }
+                    merged += size - dup;
                 }
             }
         }
         return new MergeOutcome(entries, merged, unresolved);
+    }
+
+    /**
+     * Batch B W2：形态 B 归并去重——把 {@code incoming} 中与 target 已有成员或彼此之间
+     * (normalize(姓名), jerseyNumber) 完全相同的条目剔除，其余按原序追加；返回剔除数。
+     *
+     * <p>次键（号码）缺失时不判重：同名无号的两行无法区分是「重复行」还是「真实同名两人」，
+     * 宁可保留（宁缺勿误并）；排球号码唯一 ⇒ 真重复可确定性剔除。</p>
+     */
+    static int mergeTeamMembersDedup(List<Draft.TeamMemberDraft> target,
+                                     List<Draft.TeamMemberDraft> incoming) {
+        if (incoming == null || incoming.isEmpty()) {
+            return 0;
+        }
+        Set<String> keys = new HashSet<>();
+        for (Draft.TeamMemberDraft m : target) {
+            String k = teamMemberDedupKey(m);
+            if (k != null) {
+                keys.add(k);
+            }
+        }
+        int removed = 0;
+        for (Draft.TeamMemberDraft m : incoming) {
+            String k = teamMemberDedupKey(m);
+            if (k != null && !keys.add(k)) {
+                removed++;
+                continue;
+            }
+            target.add(m);
+        }
+        return removed;
+    }
+
+    private static String teamMemberDedupKey(Draft.TeamMemberDraft m) {
+        if (m == null) {
+            return null;
+        }
+        String name = normalize(wrappedValue(m.getName()));
+        Integer jersey = wrappedValue(m.getJerseyNumber());
+        if (name.isEmpty() || jersey == null) {
+            return null;
+        }
+        return name + "|" + jersey;
+    }
+
+    /** Batch B W2：形态 A 归并去重——(normalize(姓名), seed)；seed 缺失时不判重。 */
+    static int mergePlayersDedup(List<Draft.PlayerDraft> target, List<Draft.PlayerDraft> incoming) {
+        if (incoming == null || incoming.isEmpty()) {
+            return 0;
+        }
+        Set<String> keys = new HashSet<>();
+        for (Draft.PlayerDraft p : target) {
+            String k = playerDedupKey(p);
+            if (k != null) {
+                keys.add(k);
+            }
+        }
+        int removed = 0;
+        for (Draft.PlayerDraft p : incoming) {
+            String k = playerDedupKey(p);
+            if (k != null && !keys.add(k)) {
+                removed++;
+                continue;
+            }
+            target.add(p);
+        }
+        return removed;
+    }
+
+    private static String playerDedupKey(Draft.PlayerDraft p) {
+        if (p == null) {
+            return null;
+        }
+        String name = normalize(wrappedValue(p.getName()));
+        Integer seed = wrappedValue(p.getSeed());
+        if (name.isEmpty() || seed == null) {
+            return null;
+        }
+        return name + "|" + seed;
     }
 
     /** 匿名唯一实体的归属策略名（日志可观测：与 A2 回退链区分） */
