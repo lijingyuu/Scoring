@@ -356,7 +356,7 @@ public class ExtractionOrchestrator {
             failures.add("文档结构未识别，请人工补录赛事类型与名单骨架");
             return finish(draft, disagreements, failures);
         }
-        // 单片（含小文档）逐字节沿用旧路径：不进入合并逻辑，结果与 v2 完全一致
+        // 单片（含小文档）沿用旧路径：不进入合并逻辑（prompt 见 RECON_SINGLE v3，单/分片共用 base）
         // 审查 W3：非重叠同名合并实体集 ⇒ 名册阶段禁用去重（单片路径无合并，集恒空）
         Set<String> dedupSuppressed = new HashSet<>();
         SegmentJson.ReconResponse recon = reconParts.size() == 1

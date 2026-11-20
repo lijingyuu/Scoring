@@ -29,13 +29,13 @@ import java.util.List;
 public class PromptBuilder {
 
     /** 提示词版本号：改动任何提示词文本必须升版并跑黄金样本回归（实施方案 §8） */
-    public static final String PROMPT_VERSION = "v4";
+    public static final String PROMPT_VERSION = "v5";
 
     /**
      * 单片勘探路径继承的提示词版本：小文档（摘要 ≤8000 字符）<b>仍使用 v2 原文模板</b>，
      * 与 v2 时代逐字节一致（C 板 job14 欠抽取修复：分片只对长文档生效）。
      */
-    public static final String RECON_SINGLE_PROMPT_VERSION = "v2";
+    public static final String RECON_SINGLE_PROMPT_VERSION = "v3";
 
     public static final String DOC_BEGIN = "<<<UNTRUSTED_DOC_BEGIN>>>";
     public static final String DOC_END = "<<<UNTRUSTED_DOC_END>>>";
@@ -79,7 +79,7 @@ public class PromptBuilder {
      *
      * <p>与 {@link #reconMessages(String)} 的差异只有两处：系统提示版本升 {@link #PROMPT_VERSION}，
      * 任务文本追加「文档分片提供…元信息本片未见则 null」。单片路径（摘要 ≤8000 字符）<b>不走本方法</b>，
-     * 其 prompt 与 v2 逐字节一致。</p>
+     * 其 prompt 用 RECON_SINGLE v3 模板（v3=匿名队命名规则，单/分片共用 base）。</p>
      */
     public List<ChatMessage> reconMessagesChunk(String docChunk, int index, int total) {
         String chunkNotice = "文档分片提供，本片为文档一部分（第 " + index + "/" + total
@@ -89,7 +89,7 @@ public class PromptBuilder {
     }
 
     /**
-     * 形态 B 多组别消歧 + 赛事名口径（v4，仅分片路径追加；单片 RECON_SINGLE=v2 逐字节不动）。
+     * 形态 B 多组别消歧 + 赛事名口径（v4 引入，仅分片路径追加；单片不含本段）。
      *
      * <p>核心：形态 B 骨架虽省略 divisions，但分片原文里含组别标题；让模型把组别上下文嵌进队名
      * {@code {参赛单位}（{组别}）} 即可在不改 Schema 的前提下消歧（name 仍是 string）。</p>
@@ -103,7 +103,11 @@ public class PromptBuilder {
             - 赛事名称以正赛名（规程标题）为准；书名号、赞助商前缀按秩序册报名口径处理。
             """;
 
-    /** 勘探任务说明（v2 原文，逐字节保留；分片路径仅在其后追加一段说明） */
+    /**
+     * 勘探任务说明（v3：2026-11-20 GLM 模型侧漂移修复——匿名队被命名为主办者/协会名，
+     * 增「未明确给出队名 ⇒ name=null，不得以主办者/协会/赛事名充当队名」规则；
+     * 单/分片路径共用本 base，分片路径仅在其后追加说明）。
+     */
     private String reconTask() {
         return """
                 任务类型：勘探
@@ -128,6 +132,7 @@ public class PromptBuilder {
                 - groups 仅在 drawMode="manual-groups" 时填写：外层每元素为一组，内层元素为 teams 数组下标（0 起，组内顺序=文档座次）；随机抽签/未列明则省略或 value 为 null。
                 - 手写预排淘汰签表（仅给对阵表、未给分组明细）不填 drawMode/groups，交由规则映射判定 UNMAPPABLE。
                 - 骨架顺序必须与文档中出现顺序一致。
+                - 队名取报名/名单段的队伍标签；文档未明确给出队伍名称时（如标题仅为「主办者/协会名 + 球员注册名单」），name 输出 null，不得以主办者/协会/赛事名充当队名。
                 - 每个字段都要有能对回摘要原文的 evidence。
 
                 """;

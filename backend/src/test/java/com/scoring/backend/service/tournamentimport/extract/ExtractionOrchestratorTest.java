@@ -837,9 +837,9 @@ class ExtractionOrchestratorTest {
     @Test
     void promptBuilderSpotlightsUntrustedDocAndVersions() {
         PromptBuilder pb = new PromptBuilder();
-        // 根因②四环链：分片勘探升 v4；单片（≤8000 字符）沿用 v2 原文模板
-        assertEquals("v4", PromptBuilder.PROMPT_VERSION);
-        assertEquals("v2", PromptBuilder.RECON_SINGLE_PROMPT_VERSION);
+        // 全局 v5；单片 v3（v3=匿名队命名规则修复 GLM 漂移，单/分片共用 base）
+        assertEquals("v5", PromptBuilder.PROMPT_VERSION);
+        assertEquals("v3", PromptBuilder.RECON_SINGLE_PROMPT_VERSION);
 
         List<ChatMessage> recon = pb.reconMessages("[source=page,ref=1] 示例内容");
         assertEquals(2, recon.size());
@@ -2947,7 +2947,7 @@ class ExtractionOrchestratorTest {
         List<String> reconPrompts = promptLog.stream().filter(p -> p.contains("任务类型：勘探")).toList();
         assertEquals(2, reconPrompts.size(), "超预算文档必须发 2 次勘探（而不是 1 次带截断）");
         assertEquals(2, countCalls("GLM:勘探"));
-        assertTrue(reconPrompts.get(0).contains("提示词版本 v4"), "分片路径升 v4");
+        assertTrue(reconPrompts.get(0).contains("提示词版本 v5"), "分片路径随全局 v5");
         assertTrue(reconPrompts.get(0).contains("本片为文档一部分") && reconPrompts.get(0).contains("第 1/2 片"),
                 "首片prompt 须带分片说明与序号：" + reconPrompts.get(0));
         assertTrue(reconPrompts.get(1).contains("第 2/2 片"), "尾片须带序号");
@@ -2975,8 +2975,8 @@ class ExtractionOrchestratorTest {
 
         List<ChatMessage> v2Shape = new PromptBuilder().reconMessages(orchestrator.docSummary(doc));
         String expected = v2Shape.stream().map(ChatMessage::getText).collect(Collectors.joining("\n"));
-        assertEquals(expected, promptLog.get(0), "≤8000 字符文档的勘探 prompt 须与 v2 逐字节一致");
-        assertFalse(promptLog.get(0).contains("提示词版本 v4"), "单片不得升版本");
+        assertEquals(expected, promptLog.get(0), "≤8000 字符文档的勘探 prompt 须与单片模板逐字节一致");
+        assertFalse(promptLog.get(0).contains("提示词版本 v5"), "单片不得用全局版本");
         assertFalse(promptLog.get(0).contains("本片为文档一部分"), "单片不得带分片措辞");
         assertEquals(1, countCalls("GLM:勘探"), "小文档不得起多次勘探（调用数与 v2 一致）");
     }
