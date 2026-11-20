@@ -16,11 +16,13 @@ import org.mockito.stubbing.Answer;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -835,8 +837,8 @@ class ExtractionOrchestratorTest {
     @Test
     void promptBuilderSpotlightsUntrustedDocAndVersions() {
         PromptBuilder pb = new PromptBuilder();
-        // C 板 job14 修复：分片勘探升 v3；单片（≤8000 字符）沿用 v2 原文模板
-        assertEquals("v3", PromptBuilder.PROMPT_VERSION);
+        // 根因②四环链：分片勘探升 v4；单片（≤8000 字符）沿用 v2 原文模板
+        assertEquals("v4", PromptBuilder.PROMPT_VERSION);
         assertEquals("v2", PromptBuilder.RECON_SINGLE_PROMPT_VERSION);
 
         List<ChatMessage> recon = pb.reconMessages("[source=page,ref=1] 示例内容");
@@ -2425,9 +2427,9 @@ class ExtractionOrchestratorTest {
         assertNull(merged.divisions.get(1).getDrawMode(), "形态 A 组别 drawMode 仍未填（设计行为）");
     }
 
-    /** 非重叠区同名：不能全局同名合并，必须保留两者并记 warning（防真同名组被误并） */
+    /** 非重叠区同名（消歧后全名相同）：全局合并 + warning 留痕（防误并，不做模糊归一） */
     @Test
-    void mergeReconKeepsSameNameOutsideOverlapAndWarns() {
+    void mergeReconMergesSameNameOutsideOverlapWithWarning() {
         List<String> aLines = List.of("[source=page,ref=1] 第一组别：男子单打");
         String aRecon = "{\"divisions\":[{\"name\":" + wStr("男子单打", "page", 1, "第一组别：男子单打") + "}]}";
         List<String> bLines = List.of("[source=page,ref=2] 附：场地安排说明",
@@ -2438,11 +2440,466 @@ class ExtractionOrchestratorTest {
         SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
                 List.of(reconPart(aLines, 0, aRecon), reconPart(bLines, 1, bRecon)), failures);
 
-        assertEquals(2, merged.divisions.size(), "非重叠区同名不得全局合并");
-        assertEquals(List.of("男子单打", "男子单打"), divisionNames(merged.divisions));
-        assertEquals(1, failures.size(), "应只记一条同名告警：" + failures);
-        assertTrue(failures.get(0).contains("非重叠区") && failures.get(0).contains("已保留两者"),
+        assertEquals(1, merged.divisions.size(), "消歧后同名全局合并（不再仅重叠窗口）");
+        assertEquals(List.of("男子单打"), divisionNames(merged.divisions));
+        assertEquals(1, failures.size(), "应只记一条同名合并告警：" + failures);
+        assertTrue(failures.get(0).contains("非重叠区") && failures.get(0).contains("合并"),
                 "告警口径：" + failures.get(0));
+    }
+
+    /** Ring2：跨组别消歧名不同 ⇒ 天然保留两个队伍（不做模糊归一） */
+    @Test
+    void mergeReconKeepsCrossGroupDisambiguatedTeamsApart() {
+        String aRecon = "{\"participantType\":" + wNum(1, "page", 1, "甲队")
+                + ",\"teams\":[{\"name\":" + wStr("甲队（高中男子组）", "page", 1, "甲队（高中男子组）") + "}]}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("甲队（乙组男子）", "page", 2, "甲队（乙组男子）") + "}]}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲队（高中男子组）"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 甲队（乙组男子）"), 0, bRecon)), failures);
+
+        assertEquals(List.of("甲队（高中男子组）", "甲队（乙组男子）"),
+                merged.teams.stream().map(t -> val(t.getName())).toList(), "跨组别消歧名不同⇒天然保留");
+        assertTrue(failures.isEmpty(), "不应告警：" + failures);
+    }
+
+    /** Batch B W1：重叠窗口命中同名时字段级补齐（不得整条丢弃后片非 null 字段） */
+    @Test
+    void overlapDuplicateFillsMissingFieldsInsteadOfDroppingLaterChunk() {
+        String aRecon = "{\"divisions\":[{\"name\":" + wStr("男子单打", "page", 1, "第一组别：男子单打") + "}]}";
+        String bRecon = "{\"divisions\":[{\"name\":" + wStr("男子单打", "page", 1, "第一组别：男子单打")
+                + ",\"playerCount\":" + wNum(1, "page", 1, "第一组别：男子单打") + "}]}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 第一组别：男子单打"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=1] 第一组别：男子单打"), 1, bRecon)), failures);
+
+        assertEquals(1, merged.divisions.size());
+        assertEquals(Integer.valueOf(1), val(merged.divisions.get(0).getPlayerCount()),
+                "重叠重复须合并后片非 null 字段，而不是整条丢弃");
+        assertTrue(failures.isEmpty(), "无差异不得告警：" + failures);
+    }
+
+    /** Batch B W1：重叠区同名字段冲突 ⇒ 保留先出现值并记 failure */
+    @Test
+    void overlapDuplicateConflictingFieldRecordsFailureAndKeepsFirst() {
+        String aRecon = "{\"divisions\":[{\"name\":" + wStr("男子单打", "page", 1, "第一组别：男子单打")
+                + ",\"playerCount\":" + wNum(1, "page", 1, "第一组别：男子单打") + "}]}";
+        String bRecon = "{\"divisions\":[{\"name\":" + wStr("男子单打", "page", 1, "第一组别：男子单打")
+                + ",\"playerCount\":" + wNum(2, "page", 1, "第一组别：男子单打") + "}]}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 第一组别：男子单打"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=1] 第一组别：男子单打"), 1, bRecon)), failures);
+
+        assertEquals(1, merged.divisions.size());
+        assertEquals(Integer.valueOf(1), val(merged.divisions.get(0).getPlayerCount()), "冲突时保留先出现值");
+        assertEquals(1, failures.size(), failures.toString());
+        assertTrue(failures.get(0).contains("不一致"), "字段差异须留痕：" + failures.get(0));
+    }
+
+    /** Batch B W1：队伍 seed 同样字段级补齐 */
+    @Test
+    void overlapDuplicateTeamFillsSeed() {
+        String aRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队") + "}]}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队")
+                + ",\"seed\":" + wNum(3, "page", 1, "甲队") + "}]}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲队"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=1] 甲队"), 1, bRecon)), failures);
+
+        assertEquals(1, merged.teams.size());
+        assertEquals(Integer.valueOf(3), val(merged.teams.get(0).getSeed()));
+        assertTrue(failures.isEmpty(), failures.toString());
+    }
+
+    /** Batch B W10：多片各自给 groups（片内下标）⇒ 清空 groups + failure（请人工重排） */
+    @Test
+    void mergeReconClearsGroupsWhenMultipleChunksProvideGroups() {
+        String aRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队") + "}],"
+                + "\"groups\":{\"value\":[[0]]}}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("乙队", "page", 2, "乙队") + "}],"
+                + "\"groups\":{\"value\":[[0]]}}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲队"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 乙队"), 0, bRecon)), failures);
+
+        assertEquals(2, merged.teams.size());
+        assertNull(merged.groups, "多片 groups 下标无法全局对齐 ⇒ 必须清空而非只取首片");
+        assertTrue(failures.stream().anyMatch(f -> f.contains("groups") && f.contains("人工重排")),
+                "须落 extractionFailures 供复核页提示：" + failures);
+    }
+
+    // ---------- 对抗审查 round4 回归用例（B1/W1/W2/W3/W6/W7/W8/W9） ----------
+
+    /** 审查 B1：仅非前缀片给 groups ⇒ 片内下标无法全局对齐，必须清空 + failure（不得静默错排） */
+    @Test
+    void groupsOnlyInNonFirstChunkIsClearedAndFails() {
+        String aRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队") + "}]}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("乙队", "page", 2, "乙队") + "}],"
+                + "\"groups\":{\"value\":[[0]]}}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲队"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 乙队"), 0, bRecon)), failures);
+
+        assertEquals(2, merged.teams.size());
+        assertNull(merged.groups, "非首片 groups 下标指向片内队伍，取之即静默错排 ⇒ 必须清空");
+        assertTrue(failures.stream().anyMatch(f -> f.contains("groups") && f.contains("人工重排")),
+                "须落 failure 供复核页提示：" + failures);
+    }
+
+    /** 审查 B1 边界：首片给 groups + 后片只添队伍 ⇒ 下标为全局前缀，保留（防过度清空） */
+    @Test
+    void groupsFromFirstChunkKeptWhenLaterChunksOnlyAddTeams() {
+        String aRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队") + "}],"
+                + "\"groups\":{\"value\":[[0]]}}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("乙队", "page", 2, "乙队") + "}]}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲队"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 乙队"), 0, bRecon)), failures);
+
+        assertNotNull(merged.groups, "首片 groups 下标是全局 teams 前缀 ⇒ 应保留");
+        assertTrue(failures.stream().noneMatch(f -> f.contains("人工重排")), "不得过度清空：" + failures);
+    }
+
+    /** 审查 W1：多片空 groups（value=[]）不算「给出」⇒ 不误清空、不落噪声 failure */
+    @Test
+    void emptyGroupsListsAreNotCountedAsGiven() {
+        String aRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队") + "}],"
+                + "\"groups\":{\"value\":[]}}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("乙队", "page", 2, "乙队") + "}],"
+                + "\"groups\":{\"value\":[]}}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲队"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 乙队"), 0, bRecon)), failures);
+
+        assertNull(merged.groups, "空 groups 无信息量，不应进入骨架");
+        assertTrue(failures.stream().noneMatch(f -> f.contains("人工重排")), "空值不得触发噪声 failure：" + failures);
+    }
+
+    /** 审查 W2：normalize 相等的 name raw 变体（空白/全半角）合并不得报「字段 name 不一致」假冲突 */
+    @Test
+    void nameRawVariantMergesWithoutConflictFailure() {
+        String aRecon = "{\"teams\":[{\"name\":" + wStr("甲 队", "page", 1, "甲 队") + "}]}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队") + "}]}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲 队"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=1] 甲队"), 1, bRecon)), failures);
+
+        assertEquals(1, merged.teams.size(), "normalize 相等 ⇒ 合并");
+        assertTrue(failures.stream().noneMatch(f -> f.contains("不一致")),
+                "键相等已蕴含归一后同名，raw 差异不构成冲突：" + failures);
+    }
+
+    /** 审查 W7：participantType 冲突 failure 文案确定性（排序拼接），落盘字符串不得随哈希抖动 */
+    @Test
+    void participantTypeConflictMessageIsDeterministic() {
+        String aRecon = "{\"participantType\":" + wNum(1, "page", 1, "团体赛") + "}";
+        String bRecon = "{\"participantType\":" + wNum(0, "page", 2, "个人赛") + "}";
+        List<String> failures = new ArrayList<>();
+
+        ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 团体赛"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 个人赛"), 0, bRecon)), failures);
+
+        assertEquals(ExtractionOrchestrator.PARTICIPANT_TYPE_CONFLICT_PREFIX
+                        + " [0, 1]，已按首个非 null 生效，participantType 置信降 low，请人工确认参赛类型",
+                failures.get(0), "无论输入顺序，文案须排序确定");
+    }
+
+    /** 审查 W6：recon 契约=骨架；模型越权输出的 members/players/excluded 须裁剪，不得混入骨架 */
+    @Test
+    void reconNonSkeletonFieldsAreStrippedBeforeMerge() {
+        String aRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队")
+                + ",\"members\":[" + vMember("张三", 1, "1 张三", 7, true, false) + "]}],"
+                + "\"divisions\":[{\"name\":" + wStr("男子单打", "page", 1, "男子单打")
+                + ",\"players\":[{\"name\":" + wStr("李四", "page", 1, "李四") + "}],\"excluded\":true}]}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("乙队", "page", 2, "乙队") + "}]}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲队"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 乙队"), 0, bRecon)), failures);
+
+        assertNull(merged.teams.get(0).getMembers(), "recon 不产 members（名册阶段职责）");
+        assertNull(merged.divisions.get(0).getPlayers(), "recon 不产 players");
+        assertNull(merged.divisions.get(0).getExcluded(), "excluded 是用户操作字段，recon 不得产出");
+    }
+
+    /** 审查 W3：非重叠区同名全局合并 ⇒ 归一名入 dedupSuppressed（名册阶段禁用去重防删真人） */
+    @Test
+    void nonOverlapMergedTeamNameIsMarkedForDedupSuppression() {
+        // 审查 N2：首片用带空格变体，证两侧归一口径一致（存 raw 查 normalized 的漂移会红）
+        String aRecon = "{\"teams\":[{\"name\":" + wStr("甲 队", "page", 1, "甲 队") + "}]}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 2, "甲队") + "}]}";
+        List<String> failures = new ArrayList<>();
+        Set<String> suppressed = new HashSet<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲 队"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 甲队"), 0, bRecon)), failures, suppressed);
+
+        assertEquals(1, merged.teams.size(), "同名全局合并语义不变");
+        assertTrue(suppressed.contains("甲队"), "抑制集须存归一名（非 raw 变体）：" + suppressed);
+        assertTrue(failures.stream().anyMatch(f -> f.contains("非重叠区")), "warning 留痕不变");
+    }
+
+    /** 审查 N2：mergeRoster 级对照——抑制命中 ⇒ 不删人（重复放行）+ 可见 failure；非抑制 ⇒ 去重生效 */
+    @Test
+    void mergeRosterSuppressionKeepsDuplicatesAndWarnsWhileControlDedups() {
+        String rosterJson = "{\"teams\":[{\"name\":\"甲队\",\"members\":["
+                + vMember("张三", 1, "1 张三", 7, false, false) + ","
+                + vMember("李四", 2, "2 李四", 9, false, false) + "]}]}";
+        SegmentJson.RosterFormB roster = SegmentJson.parse(rosterJson, SegmentJson.RosterFormB.class,
+                SegmentJson::validateRosterFormB);
+        Map<String, List<Integer>> index = new LinkedHashMap<>();
+        index.put("甲队", List.of(0));
+
+        // 抑制组：target 已有张三#7（另一真实队伍的同名同号成员），incoming 张三#7+李四#9 ⇒ 全保留
+        Draft.TeamDraft suppressedTeam = new Draft.TeamDraft();
+        Draft.Wrapped<String> sn = new Draft.Wrapped<>();
+        sn.setValue("甲队");
+        suppressedTeam.setName(sn);
+        suppressedTeam.setMembers(new ArrayList<>(List.of(member("张三", 7))));
+        List<String> suppressedFailures = new ArrayList<>();
+        ExtractionOrchestrator.MergeOutcome so = orchestrator.mergeRoster(false, roster, index, Map.of(),
+                null, null, new ArrayList<>(List.of(suppressedTeam)), suppressedFailures, Set.of("甲队"));
+        assertEquals(3, suppressedTeam.getMembers().size(), "抑制命中 ⇒ 不删人（张三#7 两份都保留）");
+        assertEquals(2, so.merged());
+        assertTrue(suppressedFailures.stream().anyMatch(f -> f.contains("未去重")),
+                "抑制须落可见 failure（N1：重复放行不得静默）：" + suppressedFailures);
+        // 第二段同实体再来 ⇒ failure 不重复累积
+        orchestrator.mergeRoster(false, roster, index, Map.of(), null, null,
+                new ArrayList<>(List.of(suppressedTeam)), suppressedFailures, Set.of("甲队"));
+        assertEquals(1, suppressedFailures.stream().filter(f -> f.contains("未去重")).count(),
+                "每实体一条 failure，不随段数累积");
+
+        // 对照组：无抑制 ⇒ (姓名+号码) 去重生效，张三#7 只留一份
+        Draft.TeamDraft controlTeam = new Draft.TeamDraft();
+        Draft.Wrapped<String> cn = new Draft.Wrapped<>();
+        cn.setValue("甲队");
+        controlTeam.setName(cn);
+        controlTeam.setMembers(new ArrayList<>(List.of(member("张三", 7))));
+        List<String> controlFailures = new ArrayList<>();
+        ExtractionOrchestrator.MergeOutcome co = orchestrator.mergeRoster(false, roster, index, Map.of(),
+                null, null, new ArrayList<>(List.of(controlTeam)), controlFailures, Set.of());
+        assertEquals(2, controlTeam.getMembers().size(), "非抑制 ⇒ 去重生效");
+        assertEquals(1, co.merged());
+        assertTrue(controlFailures.stream().noneMatch(f -> f.contains("未去重")), "对照组不得落抑制 failure");
+    }
+
+    /** 审查 N4：groups 提供片无 teams ⇒ 下标悬空，必须清空 + failure */
+    @Test
+    void groupsFromChunkWithoutTeamsIsClearedAsDangling() {
+        String aRecon = "{\"groups\":{\"value\":[[0]]}}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("乙队", "page", 2, "乙队") + "}]}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 分组表"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 乙队"), 0, bRecon)), failures);
+
+        assertNull(merged.groups, "提供片无 teams ⇒ 下标悬空不得接受");
+        assertTrue(failures.stream().anyMatch(f -> f.contains("人工重排")), "须落 failure：" + failures);
+    }
+
+    /** ② Ring3b：PDF 页第 2+ 段携带页首 3 行上下文（组别标题可达），第 1 段不重复携带 */
+    @Test
+    void pdfPageSecondSegmentCarriesPageHeaderContext() {
+        StringBuilder text = new StringBuilder("甲组男子\n广州市代表队\n");
+        for (int i = 1; i <= 23; i++) {
+            text.append(i).append(" 队员").append(i).append("\n");
+        }
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 1, "示例.pdf", "sha256:fake-ctx",
+                List.of(new ParsedDocument.Unit("page", 1, text.toString())));
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(doc);
+
+        assertEquals(3, segs.size(), "25 行 ⇒ 10+10+5 三段");
+        assertTrue(segs.get(0).contextLines().isEmpty(), "第 1 段本就含页首，不重复携带");
+        assertEquals(List.of("甲组男子", "广州市代表队", "1 队员1"), segs.get(1).contextLines(),
+                "第 2 段须携带页首 3 行（组别标题上下文）");
+        assertEquals(segs.get(1).contextLines().size(), segs.get(1).contextRefs().size(), "上下文行与 ref 成对");
+        assertEquals(List.of("甲组男子", "广州市代表队", "1 队员1"), segs.get(2).contextLines(), "第 3 段同样携带");
+    }
+
+    /** ② Ring3b 修正（job89 重复抽取回归）：PDF 页上下文渲染为显式禁抽块；row 组 F3 渲染逐字节不变 */
+    @Test
+    void pdfPageContextRenderedAsNonExtractableBlockWhileRowGroupUnchanged() {
+        StringBuilder text = new StringBuilder("甲组男子\n广州市代表队\n");
+        for (int i = 1; i <= 23; i++) {
+            text.append(i).append(" 队员").append(i).append("\n");
+        }
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 1, "示例.pdf", "sha256:fake-ctx",
+                List.of(new ParsedDocument.Unit("page", 1, text.toString())));
+        String pageSeg2 = orchestrator.rosterSegments(doc).get(1).promptText();
+        assertTrue(pageSeg2.contains("禁止从中抽取成员/参赛方"), "PDF 页上下文须显式禁抽（防续页球员行重复抽取）");
+        assertTrue(pageSeg2.contains("- 甲组男子"), "上下文以列表块渲染，不带数据行 loc 前缀");
+        assertTrue(pageSeg2.indexOf("上下文结束") < pageSeg2.indexOf("[source=page"), "上下文块在数据行之前");
+
+        // row 组（Excel/DOCX F3）：渲染逐字节不变——上下文仍带 contextLocPrefix，无禁抽块
+        ExtractionOrchestrator.RosterSeg rowSeg = new ExtractionOrchestrator.RosterSeg(
+                "sheet:名册 第11-20行", "row", 11, "名册", List.of("11 张三"), null, null,
+                List.of(11), List.of("名册标题", "表头"), List.of(1, 2));
+        String rowText = rowSeg.promptText();
+        assertFalse(rowText.contains("禁止从中抽取"), "row 组 F3 渲染不得改变（既有字节锚）");
+        assertTrue(rowText.contains("[source=row,ref=1,context=header] 名册标题"), "row 组上下文仍带真实行号 loc 前缀");
+    }
+
+    /** 审查 W3：重叠区同名合并（真重复）不入抑制集 ⇒ 去重正常生效 */
+    @Test
+    void overlapMergedTeamNameIsNotSuppressed() {
+        String aRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队") + "}]}";
+        String bRecon = "{\"teams\":[{\"name\":" + wStr("甲队", "page", 1, "甲队") + "}]}";
+        List<String> failures = new ArrayList<>();
+        Set<String> suppressed = new HashSet<>();
+
+        ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 甲队"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=1] 甲队"), 1, bRecon)), failures, suppressed);
+
+        assertTrue(suppressed.isEmpty(), "重叠真重复不得抑制去重：" + suppressed);
+    }
+
+    /** 审查 W9：去重保 target 既有顺序，incoming 按原序追加（确定性断言） */
+    @Test
+    void rosterDedupPreservesTargetOrder() {
+        Draft.TeamMemberDraft a = member("张三", 7);
+        Draft.TeamMemberDraft b = member("李四", 8);
+        List<Draft.TeamMemberDraft> target = new ArrayList<>(List.of(a, b));
+
+        int removed = ExtractionOrchestrator.mergeTeamMembersDedup(target,
+                List.of(member("李四", 8), member("张三", 7), member("王五", 9)));
+
+        assertEquals(2, removed);
+        assertEquals(List.of("张三", "李四", "王五"),
+                target.stream().map(m -> val(m.getName())).toList(), "target 保序 + incoming 原序追加");
+    }
+
+    /** 审查 W9：两侧 Wrapped 值皆 null ⇒ 不补齐也不报冲突 */
+    @Test
+    void bothWrappedValuesNullNeitherFillsNorConflicts() {
+        String aRecon = "{\"divisions\":[{\"name\":" + wStr("男子单打", "page", 1, "男子单打")
+                + ",\"playerCount\":" + W_NULL + "}]}";
+        String bRecon = "{\"divisions\":[{\"name\":" + wStr("男子单打", "page", 1, "男子单打")
+                + ",\"playerCount\":" + W_NULL + "}]}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 男子单打"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=1] 男子单打"), 1, bRecon)), failures);
+
+        assertEquals(1, merged.divisions.size());
+        assertNull(val(merged.divisions.get(0).getPlayerCount()));
+        assertTrue(failures.isEmpty(), "双 null 不得报冲突：" + failures);
+    }
+
+    /** 审查 W8：诚实步端到端——双片 participantType 冲突经完整 extract 后 draft 置信=low 且 failure 落盘 */
+    @Test
+    void participantTypeConflictDowngradesDraftConfidenceEndToEnd() {
+        orchestrator = new ExtractionOrchestrator(client, "glm", null, 50);
+        // 40 页 × ~330 字 ⇒ 摘要 > 8000 ⇒ 2 个勘探分片（走 mergeRecon 路径）
+        StringBuilder pageText = new StringBuilder();
+        for (int i = 0; i < 10; i++) {
+            pageText.append("竞赛规程补充条款第").append(i).append("条：比赛采用单淘汰制，一局定胜负，详见组委会通知。\n");
+        }
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        for (int p = 1; p <= 40; p++) {
+            units.add(new ParsedDocument.Unit("page", p, pageText.toString()));
+        }
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 40,
+                "示例-形态冲突.pdf", "sha256:fake-conflict", units);
+        glmRecon.add("{\"sportType\":" + wNum(0, "page", 1, "羽毛球竞赛规程")
+                + ",\"participantType\":" + wNum(0, "page", 1, "个人赛")
+                + ",\"tournament\":{\"name\":" + wStr("示例羽毛球赛", "page", 1, "羽毛球竞赛规程") + "}}");
+        glmRecon.add("{\"participantType\":" + wNum(1, "page", 30, "团体赛") + "}");
+        // 摘要行含 ref 标注 ⇒ 实际 3 片；第 3 片延续冲突值，第 4 条备用（片数若 fewer 不消费）
+        glmRecon.add("{\"participantType\":" + wNum(1, "page", 35, "团体赛") + "}");
+        glmRecon.add("{\"participantType\":" + wNum(1, "page", 40, "团体赛") + "}");
+        glmRule.put("整个赛事", new LinkedList<>(List.of(
+                "{\"status\":\"OK\",\"evidence\":[" + ev("page", 1, "单淘汰制") + "]"
+                        + ",\"tournamentType\":{\"value\":0},\"knockoutRounds\":{\"value\":1}"
+                        + ",\"rule\":{\"bestOf\":1,\"gamesToWin\":1,\"pointsToWin\":21,\"decidingPointsToWin\":null"
+                        + ",\"enableDeuce\":true,\"capPoint\":30,\"forceFullGames\":false}"
+                        + ",\"roundRules\":[]}")));
+        for (int p = 1; p <= 40; p++) {
+            glmRoster.add("{\"divisions\":[]}");
+        }
+
+        ExtractionResult result = orchestrator.extract(doc);
+        Draft draft = result.getDraft();
+
+        assertEquals("low", draft.getParticipantType().getConfidence(),
+                "多片 participantType 冲突 ⇒ draft 置信必须降 low（诚实步端到端，防路径名漂移）");
+        // failures 在 orchestrator 边界位于 ExtractionResult；draft.extractionFailures 由 ImportJobService 落盘时写入
+        assertTrue(result.getFailures().stream()
+                        .anyMatch(f -> f.startsWith(ExtractionOrchestrator.PARTICIPANT_TYPE_CONFLICT_PREFIX)),
+                "冲突 failure 须随 ExtractionResult 传出（供 ImportJobService 持久化）：" + result.getFailures());
+    }
+
+    /** 根因①最小诚实步：participantType 形态冲突持久化 + 置信降 low（不再只 log） */
+    @Test
+    void participantTypeConflictIsPersistedAndMarksLow() {
+        String aRecon = "{\"participantType\":" + wNum(0, "page", 1, "个人赛") + "}";
+        String bRecon = "{\"participantType\":" + wNum(1, "page", 2, "团体赛") + "}";
+        List<String> failures = new ArrayList<>();
+
+        SegmentJson.ReconResponse merged = ExtractionOrchestrator.mergeRecon(
+                List.of(reconPart(List.of("[source=page,ref=1] 个人赛"), 0, aRecon),
+                        reconPart(List.of("[source=page,ref=2] 团体赛"), 0, bRecon)), failures);
+
+        assertEquals(Integer.valueOf(0), merged.participantType.getValue(), "首个非 null 生效口径不变");
+        assertTrue(failures.stream().anyMatch(f -> f.startsWith(ExtractionOrchestrator.PARTICIPANT_TYPE_CONFLICT_PREFIX)),
+                "形态冲突须持久化入 failures：" + failures);
+        assertTrue(ExtractionOrchestrator.reconDowngrades(failures).contains("participantType"),
+                "participantType 置信须降 low");
+    }
+
+    /** Batch B W2：归并去重按 (姓名+号码) 确定性剔除重复，次键缺失不判重（防同名误并） */
+    @Test
+    void rosterDedupRemovesDuplicateNameAndJerseyButKeepsDistinctAndUnnumbered() {
+        Draft.TeamMemberDraft a = member("张三", 7);
+        Draft.TeamMemberDraft b = member("张三", 7);
+        Draft.TeamMemberDraft c = member("张三", 8);
+        Draft.TeamMemberDraft d = member("李四", null);
+        Draft.TeamMemberDraft e = member("李四", null);
+        List<Draft.TeamMemberDraft> target = new ArrayList<>();
+
+        int removed = ExtractionOrchestrator.mergeTeamMembersDedup(target,
+                List.of(a, b, c, d, e));
+
+        assertEquals(1, removed, "仅 (张三,7) 的重复项被剔除");
+        assertEquals(4, target.size());
+        assertTrue(target.contains(d) && target.contains(e), "无号码的同名选手不判重（避免误并真实两人）");
+    }
+
+    /** Batch B W2：形态 A 按 (姓名+种子) 去重，且跨片段对已归并成员同样生效 */
+    @Test
+    void rosterDedupIsAppliedAcrossSegmentsForPlayers() {
+        Draft.PlayerDraft a = player("张三", 1);
+        Draft.PlayerDraft b = player("张三", 1);
+        Draft.PlayerDraft c = player("张三", 2);
+        List<Draft.PlayerDraft> target = new ArrayList<>(List.of(a));
+
+        int removed = ExtractionOrchestrator.mergePlayersDedup(target, List.of(b, c));
+
+        assertEquals(1, removed, "跨片段重复 (张三,1) 被剔除");
+        assertEquals(2, target.size());
     }
 
     /** 形态 B 同机制：teams 同样保序合并 + 重叠区去重；元信息冲突只留痕不改产物 */
@@ -2490,7 +2947,7 @@ class ExtractionOrchestratorTest {
         List<String> reconPrompts = promptLog.stream().filter(p -> p.contains("任务类型：勘探")).toList();
         assertEquals(2, reconPrompts.size(), "超预算文档必须发 2 次勘探（而不是 1 次带截断）");
         assertEquals(2, countCalls("GLM:勘探"));
-        assertTrue(reconPrompts.get(0).contains("提示词版本 v3"), "分片路径升 v3");
+        assertTrue(reconPrompts.get(0).contains("提示词版本 v4"), "分片路径升 v4");
         assertTrue(reconPrompts.get(0).contains("本片为文档一部分") && reconPrompts.get(0).contains("第 1/2 片"),
                 "首片prompt 须带分片说明与序号：" + reconPrompts.get(0));
         assertTrue(reconPrompts.get(1).contains("第 2/2 片"), "尾片须带序号");
@@ -2519,7 +2976,7 @@ class ExtractionOrchestratorTest {
         List<ChatMessage> v2Shape = new PromptBuilder().reconMessages(orchestrator.docSummary(doc));
         String expected = v2Shape.stream().map(ChatMessage::getText).collect(Collectors.joining("\n"));
         assertEquals(expected, promptLog.get(0), "≤8000 字符文档的勘探 prompt 须与 v2 逐字节一致");
-        assertFalse(promptLog.get(0).contains("提示词版本 v3"), "单片不得升版本");
+        assertFalse(promptLog.get(0).contains("提示词版本 v4"), "单片不得升版本");
         assertFalse(promptLog.get(0).contains("本片为文档一部分"), "单片不得带分片措辞");
         assertEquals(1, countCalls("GLM:勘探"), "小文档不得起多次勘探（调用数与 v2 一致）");
     }
@@ -3408,6 +3865,28 @@ class ExtractionOrchestratorTest {
 
     private static <T> T val(Draft.Wrapped<T> w) {
         return w == null ? null : w.getValue();
+    }
+
+    private static Draft.TeamMemberDraft member(String name, Integer jersey) {
+        Draft.TeamMemberDraft m = new Draft.TeamMemberDraft();
+        m.setName(new Draft.Wrapped<>());
+        m.getName().setValue(name);
+        if (jersey != null) {
+            m.setJerseyNumber(new Draft.Wrapped<>());
+            m.getJerseyNumber().setValue(jersey);
+        }
+        return m;
+    }
+
+    private static Draft.PlayerDraft player(String name, Integer seed) {
+        Draft.PlayerDraft p = new Draft.PlayerDraft();
+        p.setName(new Draft.Wrapped<>());
+        p.getName().setValue(name);
+        if (seed != null) {
+            p.setSeed(new Draft.Wrapped<>());
+            p.getSeed().setValue(seed);
+        }
+        return p;
     }
 
     private static String conf(Draft.Wrapped<?> w) {
