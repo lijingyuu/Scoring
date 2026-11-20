@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.IntNode;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -121,7 +122,7 @@ public final class DraftExpectedLoader {
 
     private static EvalModel.TeamSpec team(JsonNode tm, boolean wrapped) {
         EvalModel.TeamSpec spec = new EvalModel.TeamSpec();
-        spec.name = slot(tm, "name", wrapped);
+        spec.name = normalizeTeamName(slot(tm, "name", wrapped));
         spec.seed = slot(tm, "seed", wrapped);
         for (JsonNode m : arrayNodes(tm.get("members"))) {
             EvalModel.MemberSpec ms = new EvalModel.MemberSpec();
@@ -201,6 +202,29 @@ public final class DraftExpectedLoader {
         }
         String conf = c == null || c.isNull() ? null : c.asText();
         return EvalModel.Slot.of(v, conf);
+    }
+
+    /**
+     * 队名比较归一（G2b 镜像先例，仅投影比较、不写回 expected.json / 不改 EvalScorer）：
+     * 两侧同步剔除括号与空白，桥接两种黄金队名格式——北京 `{单位}（{组别}）`（有括号）
+     * 与广州 `{城市}{组}{性别}`（无括号融合）。例：`广州市（甲组男子）`→`广州市甲组男子`。
+     */
+    private static EvalModel.Slot normalizeTeamName(EvalModel.Slot slot) {
+        if (slot == null || slot.value() == null || !slot.value().isTextual()) {
+            return slot;
+        }
+        String raw = slot.value().asText();
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '（' || c == '）' || c == '(' || c == ')'
+                    || Character.isWhitespace(c) || Character.isSpaceChar(c)) {
+                continue;
+            }
+            sb.append(c);
+        }
+        String stripped = sb.toString();
+        return stripped.equals(raw) ? slot : EvalModel.Slot.of(TextNode.valueOf(stripped), slot.confidence());
     }
 
     private static List<JsonNode> arrayNodes(JsonNode arr) {
