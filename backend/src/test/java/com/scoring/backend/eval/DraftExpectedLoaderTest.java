@@ -421,6 +421,36 @@ class DraftExpectedLoaderTest {
         assertEquals(0, score.silentErrorCount());
     }
 
+    /** 队名比较归一：两侧同步 strip 括号+whitespace，桥接北京 `{单位}（{组别}）` 与广州 `{城市}{组}{性别}` */
+    @Test
+    void teamNameComparisonStripsParenthesesAndWhitespaceOnBothSides() throws Exception {
+        String e = """
+                { "sportType": 1, "participantType": 1,
+                  "teams": [ { "name": "广州市甲组男子" },
+                             { "name": "北京市陈经纶中学高中男子组" } ] }
+                """;
+        String d = """
+                { "schemaVersion": 1,
+                  "sportType": { "value": 1, "confidence": "high" },
+                  "participantType": { "value": 1, "confidence": "high" },
+                  "teams": [ { "name": { "value": "广州市（甲组男子）", "confidence": "high" } },
+                             { "name": { "value": " 北京市陈经纶中学 （高中男子组） ", "confidence": "high" } } ] }
+                """;
+
+        EvalModel.Side es = expected(e);
+        EvalModel.Side ds = draft(d);
+
+        assertEquals("广州市甲组男子", es.teams.get(0).name.value().asText());
+        assertEquals("广州市甲组男子", ds.teams.get(0).name.value().asText(), "draft 侧同样 strip");
+        assertEquals("北京市陈经纶中学高中男子组", ds.teams.get(1).name.value().asText(),
+                "括号与空白均剔除（两侧同口径）");
+
+        EvalScorer.SampleScore score = EvalScorer.score("队名括号归一", es, ds);
+        assertTrue(score.diffs().stream().noneMatch(x -> x.path().endsWith(".name")
+                        && x.path().startsWith("teams[")),
+                "两种黄金队名格式须按比较归一后对齐：" + paths(score.diffs()));
+    }
+
     private static List<String> paths(List<EvalScorer.FieldDiff> diffs) {
         return diffs.stream().map(EvalScorer.FieldDiff::path).toList();
     }
