@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -837,8 +838,8 @@ class ExtractionOrchestratorTest {
     @Test
     void promptBuilderSpotlightsUntrustedDocAndVersions() {
         PromptBuilder pb = new PromptBuilder();
-        // 全局 v5；单片 v3（v3=匿名队命名规则修复 GLM 漂移，单/分片共用 base）
-        assertEquals("v5", PromptBuilder.PROMPT_VERSION);
+        // 全局 v7（Ring3d）；单片 v3（v3=匿名队命名规则修复 GLM 漂移，单/分片共用 base）
+        assertEquals("v7", PromptBuilder.PROMPT_VERSION);
         assertEquals("v3", PromptBuilder.RECON_SINGLE_PROMPT_VERSION);
 
         List<ChatMessage> recon = pb.reconMessages("[source=page,ref=1] 示例内容");
@@ -2761,6 +2762,471 @@ class ExtractionOrchestratorTest {
         assertTrue(rowText.contains("[source=row,ref=1,context=header] 名册标题"), "row 组上下文仍带真实行号 loc 前缀");
     }
 
+    // ---------- ② Ring3c（v6）/ Ring3d（v7）：节级组别标题 + 单位名状态化传播（段级入口态） ----------
+
+    /** Ring3c 测试夹具：from 起 count 行「序号 队员N」纯名单行 */
+    private static String playerLines(int from, int count) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < count; i++) {
+            sb.append(from + i).append(" 队员").append(from + i).append('\n');
+        }
+        return sb.toString();
+    }
+
+    /** Ring3c 用例1：节首页命中白名单后，后续纯名单页各段（含每页第 1 段）上下文前置「当前组别：X」 */
+    @Test
+    void ring3cSectionHeaderPropagatesAcrossPageGroups() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1, "甲组男子\n广州市代表队\n" + playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("page", 2, playerLines(13, 12)));
+        units.add(new ParsedDocument.Unit("page", 3, playerLines(25, 12)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 3, "示例.pdf",
+                "sha256:fake-r3c", units);
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子")));
+
+        assertEquals(6, segs.size(), "每页 14/12/12 行 ⇒ 各 2 段");
+        assertTrue(segs.get(0).contextLines().isEmpty(),
+                "节首页第 1 段含标题行本身 ⇒ 段级入口态不注入（标题已在数据行内，v7 细化）");
+        assertEquals(List.of("当前组别：甲组男子", "甲组男子", "广州市代表队", "1 队员1"),
+                segs.get(1).contextLines(), "节首页第 2 段=注入行前置于页首 3 行");
+        assertEquals(List.of("当前组别：甲组男子"), segs.get(2).contextLines(),
+                "纯名单页第 1 段上下文=仅注入行");
+        for (int i = 2; i < 6; i++) {
+            assertEquals("当前组别：甲组男子", segs.get(i).contextLines().get(0),
+                    "后续页各段（含第 1 段）上下文首行=传播的节组别（seg" + (i + 1) + "）");
+            assertEquals(segs.get(i).contextLines().size(), segs.get(i).contextRefs().size(),
+                    "上下文行与 ref 成对（seg" + (i + 1) + "）");
+        }
+        assertEquals(12, segs.get(2).lines().size() + segs.get(3).lines().size(),
+                "注入行不占 ≤10 数据行预算");
+    }
+
+    /** Ring3c 用例2：白名单外标题不传播（状态不更新），上下文保持 Ring3b 原状 */
+    @Test
+    void ring3cTitleOutsideWhitelistDoesNotPropagate() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1, "丙组混合\n广州市代表队\n" + playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("page", 2, playerLines(13, 12)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 2, "示例.pdf",
+                "sha256:fake-r3c-wl", units);
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子")));
+
+        assertTrue(segs.stream().noneMatch(s -> s.contextLines().stream()
+                        .anyMatch(l -> l.startsWith("当前组别："))),
+                "白名单外标题不得注入/传播");
+        assertEquals(List.of("丙组混合", "广州市代表队", "1 队员1"), segs.get(1).contextLines(),
+                "第 2 段仍为纯页首 3 行（Ring3b 现状）");
+    }
+
+    /** Ring3c 用例3：节中途新标题（集内）⇒ 从该页起传播新组别 */
+    @Test
+    void ring3cNewSectionTitleSwitchesPropagation() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1, "甲组男子\n广州市代表队\n" + playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("page", 2, playerLines(13, 12)));
+        units.add(new ParsedDocument.Unit("page", 3, "乙组男子\n佛山市代表队\n" + playerLines(25, 12)));
+        units.add(new ParsedDocument.Unit("page", 4, playerLines(37, 12)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 4, "示例.pdf",
+                "sha256:fake-r3c-sw", units);
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子", "乙组男子")));
+
+        assertEquals(8, segs.size());
+        assertEquals("当前组别：甲组男子", segs.get(2).contextLines().get(0), "切换前页仍传甲组");
+        assertEquals("当前组别：甲组男子", segs.get(3).contextLines().get(0), "切换前页第 2 段仍传甲组");
+        assertTrue(segs.get(4).contextLines().stream().noneMatch(l -> l.startsWith("当前组别：")),
+                "新标题页第 1 段含乙组男子标题行本身 ⇒ 不注入（v7 段级入口态）");
+        for (int i = 5; i < 8; i++) {
+            assertEquals("当前组别：乙组男子", segs.get(i).contextLines().get(0),
+                    "新标题页后续段起传乙组（seg" + (i + 1) + "）");
+        }
+    }
+
+    /** Ring3c 用例4：后缀集空（形态A/单片无消歧名）⇒ 功能关闭，segments 与现状逐字节一致 */
+    @Test
+    void ring3cEmptySuffixSetKeepsSegmentsByteIdentical() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1, "甲组男子\n广州市代表队\n" + playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("page", 2, playerLines(13, 12)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 2, "示例.pdf",
+                "sha256:fake-r3c-off", units);
+
+        List<ExtractionOrchestrator.RosterSeg> legacy = orchestrator.rosterSegments(doc);
+        List<ExtractionOrchestrator.RosterSeg> emptySet = orchestrator.rosterSegments(doc, Set.of());
+
+        assertEquals(legacy.size(), emptySet.size());
+        for (int i = 0; i < legacy.size(); i++) {
+            assertEquals(legacy.get(i).promptText(), emptySet.get(i).promptText(),
+                    "集空=功能关闭，逐字节一致（seg" + (i + 1) + "）");
+            assertFalse(legacy.get(i).promptText().contains("当前组别："),
+                    "集空不得出现任何注入行（seg" + (i + 1) + "）");
+        }
+        assertTrue(legacy.get(0).contextLines().isEmpty(), "第 1 段本就无上下文（现状锚）");
+        assertEquals(List.of("甲组男子", "广州市代表队", "1 队员1"), legacy.get(1).contextLines(),
+                "第 2 段上下文=纯页首 3 行（现状锚）");
+    }
+
+    /** Ring3c 用例5：注入行渲染在既有 PDF 禁抽块内、位于数据行之前，数据行 loc 前缀不变；row 组字节锚不动 */
+    @Test
+    void ring3cInjectedHeaderRendersInNonExtractableBlock() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1, "甲组男子\n广州市代表队\n" + playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("page", 2, playerLines(13, 12)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 2, "示例.pdf",
+                "sha256:fake-r3c-render", units);
+
+        String p2s1 = orchestrator.rosterSegments(doc, new LinkedHashSet<>(List.of("甲组男子")))
+                .get(2).promptText();
+
+        assertTrue(p2s1.contains("禁止从中抽取成员/参赛方"), "注入行随 PDF 上下文走禁抽块");
+        assertTrue(p2s1.contains("- 当前组别：甲组男子"), "注入行以列表项渲染、不带数据行 loc 前缀");
+        assertTrue(p2s1.indexOf("上下文结束") < p2s1.indexOf("[source=page"), "上下文块在数据行之前");
+        assertTrue(p2s1.contains("[source=page,ref=2] 13 队员13"), "数据行 loc 前缀与渲染不变");
+
+        // row 组（Excel/DOCX F3）渲染字节锚：不出现注入行与禁抽块
+        ExtractionOrchestrator.RosterSeg rowSeg = new ExtractionOrchestrator.RosterSeg(
+                "sheet:名册 第11-20行", "row", 11, "名册", List.of("11 张三"), null, null,
+                List.of(11), List.of("名册标题", "表头"), List.of(1, 2));
+        assertFalse(rowSeg.promptText().contains("当前组别："), "row 组不得注入节组别");
+        assertFalse(rowSeg.promptText().contains("禁止从中抽取"), "row 组 F3 渲染不得改变（既有字节锚）");
+    }
+
+    /** Ring3c 用例6：集非空但全文档无标题命中（首页无标题）⇒ 无注入不报错（宁缺勿错） */
+    @Test
+    void ring3cNoTitleHitMeansNoInjectionNoError() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1, playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("page", 2, playerLines(13, 12)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 2, "示例.pdf",
+                "sha256:fake-r3c-miss", units);
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子")));
+
+        assertTrue(segs.stream().noneMatch(s -> s.contextLines().stream()
+                .anyMatch(l -> l.startsWith("当前组别："))), "无命中 ⇒ 无注入");
+        assertEquals(List.of("1 队员1", "2 队员2", "3 队员3"), segs.get(1).contextLines(),
+                "上下文回退 Ring3b 纯页首 3 行");
+    }
+
+    /** Ring3c 补充闸：节标题不跨源文件传播（fileIndex 变更即重置——多文件=不同文档） */
+    @Test
+    void ring3cHeaderDoesNotCrossFileBoundary() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1,
+                "甲组男子\n广州市代表队\n" + playerLines(1, 12), null, 0, "秩序册.pdf"));
+        units.add(new ParsedDocument.Unit("page", 1, playerLines(13, 12), null, 1, "补充名单.pdf"));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 2, "秩序册.pdf,补充名单.pdf",
+                "hash-r3c-a,hash-r3c-b", units, List.of(
+                new ParsedDocument.FileInfo("秩序册.pdf", ParsedDocument.DocType.PDF_TEXT, 1, "hash-r3c-a"),
+                new ParsedDocument.FileInfo("补充名单.pdf", ParsedDocument.DocType.PDF_TEXT, 1, "hash-r3c-b")));
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子")));
+
+        assertTrue(segs.get(1).contextLines().stream().anyMatch(l -> l.startsWith("当前组别：")),
+                "文件0（标题所在文件）续段正常传播（第 1 段含标题行本身不注入，v7）");
+        assertTrue(segs.stream().filter(s -> Integer.valueOf(1).equals(s.fileIndex()))
+                        .noneMatch(s -> s.contextLines().stream().anyMatch(l -> l.startsWith("当前组别："))),
+                "文件1 不得继承文件0 的节组别（跨文件重置）");
+    }
+
+    /** Ring3c 用例7（extract 级 e2e）：双页文档+消歧骨架 ⇒ 第 2 页名册段 prompt 含节组别注入 */
+    @Test
+    void ring3cExtractInjectsSectionHeaderIntoSecondPageRosterPrompt() {
+        orchestrator = new ExtractionOrchestrator(client, "glm", null, 50);
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1,
+                "甲组男子\n广州一中\n" + playerLines(1, 9)));
+        units.add(new ParsedDocument.Unit("page", 2, "深圳中学\n" + playerLines(10, 9)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 2, "示例.pdf",
+                "sha256:fake-r3c-e2e", units);
+        glmRecon.add("{\"sportType\":" + wNum(1, "page", 1, "排球")
+                + ",\"participantType\":" + wNum(1, "page", 1, "团体")
+                + ",\"tournament\":{\"name\":" + wStr("示例排球赛", "page", 1, "示例排球赛") + "}"
+                + ",\"teams\":[{\"name\":" + wStr("广州一中（甲组男子）", "page", 1, "广州一中") + "},"
+                + "{\"name\":" + wStr("深圳中学（甲组男子）", "page", 2, "深圳中学") + "}]}");
+        glmRule.put("整个赛事", new LinkedList<>(List.of(
+                "{\"status\":\"OK\",\"evidence\":[" + ev("page", 1, "排球") + "]"
+                        + ",\"tournamentType\":{\"value\":0},\"knockoutRounds\":{\"value\":1}"
+                        + ",\"rule\":{\"bestOf\":3,\"gamesToWin\":2,\"pointsToWin\":25,\"decidingPointsToWin\":15"
+                        + ",\"enableDeuce\":true,\"capPoint\":null,\"forceFullGames\":false}"
+                        + ",\"roundRules\":[]}")));
+        // 页1 11 行 ⇒ 2 段、页2 10 行 ⇒ 1 段（恰好满段），共 3 次名册调用
+        glmRoster.add("{\"teams\":[{\"name\":\"广州一中（甲组男子）\",\"members\":["
+                + bMember("队员1", "page", 1, "3 队员1", false) + "]}]}");
+        glmRoster.add("{\"teams\":[]}");
+        glmRoster.add("{\"teams\":[{\"name\":\"深圳中学（甲组男子）\",\"members\":["
+                + bMember("队员10", "page", 2, "2 队员10", false) + "]}]}");
+
+        ExtractionResult result = orchestrator.extract(doc);
+
+        assertTrue(result.getFailures().isEmpty(), "failures 应为空：" + result.getFailures());
+        List<String> rosterPrompts = promptLog.stream()
+                .filter(p -> p.contains("任务类型：名册抽取")).toList();
+        assertEquals(3, rosterPrompts.size());
+        assertTrue(rosterPrompts.get(2).contains("当前组别：甲组男子")
+                        && rosterPrompts.get(2).contains("[source=page,ref=2]"),
+                "第 2 页名册段 prompt 须含节组别注入");
+        assertTrue(rosterPrompts.get(1).contains("当前组别：甲组男子"),
+                "节首页第 2 段同样携带注入（页内传播）");
+        assertEquals(1, result.getDraft().getTeams().get(0).getMembers().size(), "页1 成员归并广州一中");
+        assertEquals(1, result.getDraft().getTeams().get(1).getMembers().size(), "页2 成员归并深圳中学（传播生效）");
+    }
+
+    /** Ring3c：消歧后缀集提取——全/半角括号内容皆入集，纯字母数字短后缀（种子号形态）剔除 */
+    @Test
+    void rosterGroupSuffixesExtractsDisambiguationSuffixes() {
+        assertEquals(new LinkedHashSet<>(List.of("甲组男子", "甲组女子")),
+                ExtractionOrchestrator.rosterGroupSuffixes(List.of(
+                        "广州一中（甲组男子）", "深圳中学(甲组女子)", "东莞市队", "中山队（1）", "惠州队（A）")),
+                "括号组别后缀入集；无括号/纯数字/单字符后缀剔除");
+        assertTrue(ExtractionOrchestrator.rosterGroupSuffixes(List.of()).isEmpty());
+        assertTrue(ExtractionOrchestrator.rosterGroupSuffixes(null).isEmpty());
+    }
+
+    /** 审查 r1 加固：标题行判定单测——多后缀同现（列举/页眉）歧义不更新；队名括号行非标题 */
+    @Test
+    void matchSectionTitleRejectsEnumerationAndTeamLines() {
+        Set<String> suffixes = new LinkedHashSet<>(List.of("甲组男子", "甲组女子", "乙组男子"));
+        assertEquals("甲组男子", ExtractionOrchestrator.matchSectionTitle("甲组男子", suffixes), "纯标题全等命中");
+        assertEquals("甲组男子", ExtractionOrchestrator.matchSectionTitle("  甲组男子组名单 ", suffixes),
+                "含装饰后缀的标题命中（无括号无多后缀）");
+        assertEquals("甲组男子", ExtractionOrchestrator.matchSectionTitle("（甲组男子）", suffixes),
+                "整行括号包裹剥除后全等 ⇒ 视为标题");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("甲组男子 甲组女子 乙组男子", suffixes),
+                "组别列举/页眉行（多后缀同现）⇒ 歧义不更新");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("广州市代表队（甲组女子）", suffixes),
+                "消歧队名行含括号注记 ⇒ 非标题（防队名行翻转状态）");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("乙组男子与甲组男子对阵安排", suffixes),
+                "两后缀同现的长行 ⇒ 不更新");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("丙组混合", suffixes), "白名单外不命中");
+        assertEquals("甲组女子", ExtractionOrchestrator.matchSectionTitle(
+                        "2020年广州市中学生排球锦标赛甲组女子组", suffixes),
+                "r2 反例：21 字真实长标题（组别在行尾）必须命中——否则该节永不重同步、前节状态跨组注入");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("甲组女子 8:00 1号场", suffixes),
+                "日程/场步行（组别在行头、时间在行尾）⇒ 尾锚窗口外被拒");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("甲组男子：9:00-11:00", suffixes),
+                "时间表行（组别在行头）⇒ 被拒");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("甲组男子第12页", suffixes),
+                "r1🟡1：页脚注记（尾部窗口含 ASCII 数字）⇒ 尾锚闸拒");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("胜者：甲组男子", suffixes),
+                "r1🟡1：label/value 行（全行含冒号，组别在行尾）⇒ 尾锚闸拒");
+        assertEquals("甲组男子", ExtractionOrchestrator.matchSectionTitle("甲组男子组名单", suffixes),
+                "r1🟡1：真实标题（无冒号/尾部数字）不受新闸影响");
+        assertNull(ExtractionOrchestrator.matchSectionTitle(null, suffixes), "null 行安全");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("甲组男子", null), "null 集安全");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("甲组男子", Set.of()), "空集安全");
+        assertNull(ExtractionOrchestrator.matchSectionTitle("甲组男子", new LinkedHashSet<>(List.of("甲组男子", "男子"))),
+                "交叠集（甲组男子 含 男子）⇒ 单行双命中=歧义不更新（该文档功能自动关闭）");
+    }
+
+    /** 审查 r1 加固：列举页眉行不翻转传播状态（多后缀同现 ⇒ 整节仍传正确组别） */
+    @Test
+    void ring3cEnumerationHeaderDoesNotFlipPropagation() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        // 页1：节标题 + 列举页眉（多后缀同现，须被歧义闸拒绝，末行仍是纯标题）
+        units.add(new ParsedDocument.Unit("page", 1,
+                "甲组男子 甲组女子 乙组男子 乙组女子\n甲组男子\n广州市代表队\n" + playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("page", 2, playerLines(13, 12)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 2, "示例.pdf",
+                "sha256:fake-r3c-enum", units);
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子", "甲组女子", "乙组男子", "乙组女子")));
+
+        assertEquals("当前组别：甲组男子", segs.get(2).contextLines().get(0),
+                "列举行歧义被拒 ⇒ 状态仍由纯标题「甲组男子」设定，续页传正确组别");
+    }
+
+    /** 审查 r1 加固：hasExcelRoster 与传播共存——PDF 页整批跳过 ⇒ 无页段可注入，无异常 */
+    @Test
+    void ring3cCoexistsWithExcelRosterSkip() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1, "甲组男子\n广州市代表队\n" + playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("row", 1, "1 张三", "名册", null, null));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 1, "示例.pdf",
+                "sha256:fake-r3c-excel", units);
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子")));
+
+        assertTrue(segs.stream().allMatch(s -> "row".equals(s.source())),
+                "含 Excel 名册行 ⇒ PDF 页分片整批跳过（既有 job8 A 行为不因传播改变）");
+        assertTrue(segs.stream().noneMatch(s -> s.contextLines().stream()
+                .anyMatch(l -> l.startsWith("当前组别："))), "无 PDF 页段 ⇒ 无注入");
+    }
+
+    // ---------- ② Ring3d（v7）：单位名传播 + 段级入口态（gd2020 job125 证明件驱动） ----------
+
+    /** Ring3d 用例1：续页缺单位名 ⇒ 注入「当前单位：X」（gd2020 空跳主因修复）；含标题段不注入组别 */
+    @Test
+    void ring3dUnitPropagatesToContinuationPage() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1, "广州市\n甲组男子\n" + playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("page", 2, playerLines(13, 12)));
+        units.add(new ParsedDocument.Unit("page", 3, "甲组女子\n" + playerLines(25, 12)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 3, "示例.pdf",
+                "sha256:fake-r3d-unit", units);
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子", "甲组女子")),
+                new LinkedHashSet<>(List.of("广州市")));
+
+        assertTrue(segs.get(0).contextLines().isEmpty(),
+                "首页第 1 段含单位行+标题行本身 ⇒ 不注入（v7 段级入口态）");
+        assertEquals(List.of("当前单位：广州市", "当前组别：甲组男子"), segs.get(2).contextLines(),
+                "纯续页第 1 段=单位+组别双注入（gd2020 续页缺单位名修复核心）");
+        assertEquals(List.of("当前单位：广州市"), segs.get(4).contextLines(),
+                "含甲组女子标题行的段：组别不注入（标题在数据内），单位仍注入（续页无单位行）");
+        assertEquals("当前单位：广州市", segs.get(5).contextLines().get(0), "标题页后续段单位行在前");
+        assertEquals("当前组别：甲组女子", segs.get(5).contextLines().get(1),
+                "段内标题更新状态 ⇒ 后续段传甲组女子（段级粒度）");
+    }
+
+    /** Ring3d：单位前缀集提取——括号前部分入集，无括号/括号在行首/纯字母数字剔除 */
+    @Test
+    void rosterUnitPrefixesExtractsDisambiguationPrefixes() {
+        assertEquals(new LinkedHashSet<>(List.of("广州一中", "深圳中学", "中山队")),
+                ExtractionOrchestrator.rosterUnitPrefixes(List.of(
+                        "广州一中（甲组男子）", "深圳中学(甲组女子)", "东莞市队", "中山队（1）")),
+                "括号前单位前缀入集；无括号名剔除");
+        assertTrue(ExtractionOrchestrator.rosterUnitPrefixes(List.of("（A）队", "ABC（甲组）")).isEmpty(),
+                "括号在行首（无单位前缀）/纯字母数字前缀剔除");
+        assertTrue(ExtractionOrchestrator.rosterUnitPrefixes(List.of()).isEmpty());
+        assertTrue(ExtractionOrchestrator.rosterUnitPrefixes(null).isEmpty());
+    }
+
+    /** Ring3d（r1🔴1 修复）：单位行裸行全等或固定装饰剥一层后全等命中；子串扩展/混合行仍拒（保守） */
+    @Test
+    void matchUnitLineBareOrDecoratedEquality() {
+        Set<String> prefixes = new LinkedHashSet<>(List.of("广州市", "深圳市"));
+        assertEquals("广州市", ExtractionOrchestrator.matchUnitLine("广州市", prefixes), "裸行全等命中");
+        assertEquals("深圳市", ExtractionOrchestrator.matchUnitLine("  深圳市 ", prefixes), "trim 后全等命中");
+        assertEquals("广州市", ExtractionOrchestrator.matchUnitLine("广州市代表队", prefixes),
+                "r1🔴1：装饰态单位抬头剥「代表队」后全等命中（跨市切换更新单位，防陈旧注入）");
+        assertEquals("深圳市", ExtractionOrchestrator.matchUnitLine("深圳市队", prefixes), "剥「队」后全等命中");
+        assertEquals("广州市", ExtractionOrchestrator.matchUnitLine("广州市代表隊", prefixes), "繁体装饰「代表隊」命中");
+        assertNull(ExtractionOrchestrator.matchUnitLine("广州市青年", prefixes), "子串扩展行非全等 ⇒ 不命中");
+        assertNull(ExtractionOrchestrator.matchUnitLine("广州市青年队", prefixes), "剥「队」=广州市青年≠广州市 ⇒ 不命中");
+        assertNull(ExtractionOrchestrator.matchUnitLine("广州市代表队名单", prefixes), "多层装饰非固定集 ⇒ 不命中（残余）");
+        assertNull(ExtractionOrchestrator.matchUnitLine("深圳市（甲组男子）", prefixes), "消歧队名行 ⇒ 不命中");
+        assertNull(ExtractionOrchestrator.matchUnitLine("广州市 甲组男子", prefixes), "单位+组别混合行 ⇒ 不命中");
+        assertNull(ExtractionOrchestrator.matchUnitLine("1 广州市队", prefixes), "球员序号前缀行 ⇒ 不命中");
+        assertNull(ExtractionOrchestrator.matchUnitLine("广州市".repeat(20), prefixes), "超长行 ⇒ 不命中");
+        assertNull(ExtractionOrchestrator.matchUnitLine(null, prefixes), "null 行安全");
+        assertNull(ExtractionOrchestrator.matchUnitLine("广州市", null), "null 集安全");
+        assertNull(ExtractionOrchestrator.matchUnitLine("广州市", Set.of()), "空集安全");
+    }
+
+    /** Ring3d（r1🔴1 回归）：跨市切换装饰态单位行更新单位 ⇒ 后续段不陈旧注入前市单位 */
+    @Test
+    void ring3dDecoratedUnitSwitchPreventsStaleInjection() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        // 页1：深圳市（裸行）+ 甲组男子 + 名单；页2：佛山市代表队（装饰态）+ 甲组女子 + 名单
+        units.add(new ParsedDocument.Unit("page", 1, "深圳市\n甲组男子\n" + playerLines(1, 12)));
+        units.add(new ParsedDocument.Unit("page", 2, "佛山市代表队\n甲组女子\n" + playerLines(13, 12)));
+        units.add(new ParsedDocument.Unit("page", 3, playerLines(25, 12)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 3, "示例.pdf",
+                "sha256:fake-r3d-switch", units);
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子", "甲组女子")),
+                new LinkedHashSet<>(List.of("深圳市", "佛山市")));
+
+        // 页3 纯续页（佛山市甲组女子节）⇒ 注入佛山市（非陈旧深圳市）
+        assertEquals(List.of("当前单位：佛山市", "当前组别：甲组女子"), segs.get(4).contextLines(),
+                "r1🔴1：跨市装饰态单位行更新单位 ⇒ 续页注入佛山市，深圳市陈旧注入消失");
+        assertTrue(segs.stream().noneMatch(s -> s.contextLines().contains("当前单位：深圳市")
+                        && s.contextLines().contains("当前组别：甲组女子")),
+                "不得出现 深圳市+甲组女子 的陈旧跨单位组合（错并同名校队最坏形态）");
+    }
+
+    /** Ring3d：单位状态跨源文件重置（fileIndex 变更清空单位+组别） */
+    @Test
+    void ring3dUnitDoesNotCrossFileBoundary() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1,
+                "广州市\n甲组男子\n" + playerLines(1, 12), null, 0, "秩序册.pdf"));
+        units.add(new ParsedDocument.Unit("page", 1, playerLines(13, 12), null, 1, "补充名单.pdf"));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 2, "秩序册.pdf,补充名单.pdf",
+                "hash-r3d-a,hash-r3d-b", units, List.of(
+                new ParsedDocument.FileInfo("秩序册.pdf", ParsedDocument.DocType.PDF_TEXT, 1, "hash-r3d-a"),
+                new ParsedDocument.FileInfo("补充名单.pdf", ParsedDocument.DocType.PDF_TEXT, 1, "hash-r3d-b")));
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子")), new LinkedHashSet<>(List.of("广州市")));
+
+        assertTrue(segs.stream().filter(s -> Integer.valueOf(1).equals(s.fileIndex()))
+                        .noneMatch(s -> s.contextLines().stream().anyMatch(l -> l.startsWith("当前单位："))),
+                "文件1 不得继承文件0 的单位名（跨文件重置）");
+    }
+
+    /** Ring3d：同页中段标题切换 ⇒ 后续段传新组别（段级粒度修复 v6 页级末次生效的跨组错注入） */
+    @Test
+    void ring3dMidPageTitleSwitchUpdatesFollowingSegments() {
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        // 页1：广州市 + 甲组男子 + 6 人 + 甲组女子标题 + 6 人（15 行 ⇒ 2 段，标题落在第 1 段尾部）
+        units.add(new ParsedDocument.Unit("page", 1,
+                "广州市\n甲组男子\n" + playerLines(1, 6) + "甲组女子\n" + playerLines(7, 6)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 1, "示例.pdf",
+                "sha256:fake-r3d-mid", units);
+
+        List<ExtractionOrchestrator.RosterSeg> segs = orchestrator.rosterSegments(
+                doc, new LinkedHashSet<>(List.of("甲组男子", "甲组女子")),
+                new LinkedHashSet<>(List.of("广州市")));
+
+        assertEquals(2, segs.size());
+        assertEquals("当前组别：甲组女子", segs.get(1).contextLines().stream()
+                        .filter(l -> l.startsWith("当前组别：")).findFirst().orElse(null),
+                "第 1 段尾部甲组女子标题更新状态 ⇒ 第 2 段传甲组女子（非页级末次生效的陈旧甲组男子）");
+    }
+
+    /** Ring3d 用例6（extract 级 e2e）：续页无单位名 ⇒ prompt 含「当前单位」注入且成员归并（gd2020 修复实证） */
+    @Test
+    void ring3dExtractInjectsUnitIntoContinuationPageRosterPrompt() {
+        orchestrator = new ExtractionOrchestrator(client, "glm", null, 50);
+        List<ParsedDocument.Unit> units = new ArrayList<>();
+        units.add(new ParsedDocument.Unit("page", 1, "广州一中\n甲组男子\n" + playerLines(1, 9)));
+        units.add(new ParsedDocument.Unit("page", 2, playerLines(10, 9)));
+        ParsedDocument doc = new ParsedDocument(ParsedDocument.DocType.PDF_TEXT, 2, "示例.pdf",
+                "sha256:fake-r3d-e2e", units);
+        glmRecon.add("{\"sportType\":" + wNum(1, "page", 1, "排球")
+                + ",\"participantType\":" + wNum(1, "page", 1, "团体")
+                + ",\"tournament\":{\"name\":" + wStr("示例排球赛", "page", 1, "示例排球赛") + "}"
+                + ",\"teams\":[{\"name\":" + wStr("广州一中（甲组男子）", "page", 1, "广州一中") + "}]}");
+        glmRule.put("整个赛事", new LinkedList<>(List.of(
+                "{\"status\":\"OK\",\"evidence\":[" + ev("page", 1, "排球") + "]"
+                        + ",\"tournamentType\":{\"value\":0},\"knockoutRounds\":{\"value\":1}"
+                        + ",\"rule\":{\"bestOf\":3,\"gamesToWin\":2,\"pointsToWin\":25,\"decidingPointsToWin\":15"
+                        + ",\"enableDeuce\":true,\"capPoint\":null,\"forceFullGames\":false}"
+                        + ",\"roundRules\":[]}")));
+        // 页1 11 行 ⇒ 2 段、页2 9 行 ⇒ 1 段，共 3 次名册调用
+        glmRoster.add("{\"teams\":[{\"name\":\"广州一中（甲组男子）\",\"members\":["
+                + bMember("队员1", "page", 1, "3 队员1", false) + "]}]}");
+        glmRoster.add("{\"teams\":[]}");
+        glmRoster.add("{\"teams\":[{\"name\":\"广州一中（甲组男子）\",\"members\":["
+                + bMember("队员10", "page", 2, "1 队员10", false) + "]}]}");
+
+        ExtractionResult result = orchestrator.extract(doc);
+
+        assertTrue(result.getFailures().isEmpty(), "failures 应为空：" + result.getFailures());
+        List<String> rosterPrompts = promptLog.stream()
+                .filter(p -> p.contains("任务类型：名册抽取")).toList();
+        assertEquals(3, rosterPrompts.size());
+        assertTrue(rosterPrompts.get(2).contains("当前单位：广州一中")
+                        && rosterPrompts.get(2).contains("当前组别：甲组男子")
+                        && rosterPrompts.get(2).contains("[source=page,ref=2]"),
+                "续页（无单位名）名册段 prompt 须含单位+组别双注入");
+        assertEquals(2, result.getDraft().getTeams().get(0).getMembers().size(),
+                "页1+页2 成员均归并广州一中（甲组男子）（单位传播生效）");
+    }
+
     /** 审查 W3：重叠区同名合并（真重复）不入抑制集 ⇒ 去重正常生效 */
     @Test
     void overlapMergedTeamNameIsNotSuppressed() {
@@ -2947,7 +3413,7 @@ class ExtractionOrchestratorTest {
         List<String> reconPrompts = promptLog.stream().filter(p -> p.contains("任务类型：勘探")).toList();
         assertEquals(2, reconPrompts.size(), "超预算文档必须发 2 次勘探（而不是 1 次带截断）");
         assertEquals(2, countCalls("GLM:勘探"));
-        assertTrue(reconPrompts.get(0).contains("提示词版本 v5"), "分片路径随全局 v5");
+        assertTrue(reconPrompts.get(0).contains("提示词版本 v7"), "分片路径随全局 v7");
         assertTrue(reconPrompts.get(0).contains("本片为文档一部分") && reconPrompts.get(0).contains("第 1/2 片"),
                 "首片prompt 须带分片说明与序号：" + reconPrompts.get(0));
         assertTrue(reconPrompts.get(1).contains("第 2/2 片"), "尾片须带序号");
@@ -2976,7 +3442,7 @@ class ExtractionOrchestratorTest {
         List<ChatMessage> v2Shape = new PromptBuilder().reconMessages(orchestrator.docSummary(doc));
         String expected = v2Shape.stream().map(ChatMessage::getText).collect(Collectors.joining("\n"));
         assertEquals(expected, promptLog.get(0), "≤8000 字符文档的勘探 prompt 须与单片模板逐字节一致");
-        assertFalse(promptLog.get(0).contains("提示词版本 v5"), "单片不得用全局版本");
+        assertFalse(promptLog.get(0).contains("提示词版本 v7"), "单片不得用全局版本");
         assertFalse(promptLog.get(0).contains("本片为文档一部分"), "单片不得带分片措辞");
         assertEquals(1, countCalls("GLM:勘探"), "小文档不得起多次勘探（调用数与 v2 一致）");
     }
