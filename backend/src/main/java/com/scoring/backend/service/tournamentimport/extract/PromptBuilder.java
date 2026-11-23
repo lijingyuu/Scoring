@@ -28,8 +28,14 @@ import java.util.List;
  */
 public class PromptBuilder {
 
-    /** 提示词版本号：改动任何提示词文本必须升版并跑黄金样本回归（实施方案 §8） */
-    public static final String PROMPT_VERSION = "v5";
+    /**
+     * 提示词版本号：改动任何提示词文本必须升版并跑黄金样本回归（实施方案 §8）。
+     * v6（Ring3c）：PDF 页名册段上下文新增节级组别标题传播注入行「当前组别：X」。
+     * v7（Ring3d）：传播改段级入口态并新增单位名注入行「当前单位：Y」（gd2020 证明件 job125 揭示
+     * 续页缺单位名是空跳主因）；含标题/单位行的段不注入对应字段。row 组/单片勘探/规则映射<b>模板正文
+     * 不变</b>（版本 token 随全局版流动，r1#9 契约），RECON_SINGLE 保持 v3——recon 未改。
+     */
+    public static final String PROMPT_VERSION = "v7";
 
     /**
      * 单片勘探路径继承的提示词版本：小文档（摘要 ≤8000 字符）<b>仍使用 v2 原文模板</b>，

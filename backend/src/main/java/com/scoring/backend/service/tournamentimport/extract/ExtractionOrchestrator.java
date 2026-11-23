@@ -17,8 +17,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
@@ -89,6 +91,31 @@ public class ExtractionOrchestrator {
      * 的数据行预算</b>，仅第 1 段本就含这些行 ⇒ 不重复携带。
      */
     public static final int ROSTER_CONTEXT_HEADER_LINES = 3;
+
+    /**
+     * Ring3c（v6）/Ring3d（v7）：节级标题行的行长度上限（trim 后字符数）——尾锚判定的合理性边界，
+     * 真实节标题（含赛事名前缀，r2 复核反例 21 字）应命中，长规程/日程行不在此限内。
+     */
+    public static final int SECTION_TITLE_MAX_CHARS = 40;
+
+    /** Ring3c（v6）：尾锚窗口——后缀末端距行尾的容忍字数（「组/名单/赛」等装饰后缀） */
+    public static final int SECTION_TITLE_TAIL_CHARS = 4;
+
+    /** Ring3c（v6）：PDF 页名册段上下文注入的节级组别提示行前缀（后接白名单后缀原文） */
+    public static final String SECTION_HEADER_PREFIX = "当前组别：";
+
+    /**
+     * Ring3d（v7）：PDF 页名册段上下文注入的当前单位提示行前缀（后接骨架单位前缀原文）。
+     * gd2020 证明件（job125）揭示：多组别秩序册续页缺的是<b>单位名</b>（「深圳市」在上一页），
+     * 组别标题反而常在续页数据行内——模型构造消歧名 {@code {单位}（{组别}）} 缺单位 ⇒ 仍合规跳过。
+     */
+    public static final String SECTION_UNIT_PREFIX = "当前单位：";
+
+    /**
+     * Ring3d（v7，审查 r1🔴1）：单位抬头固定装饰集——剥一层尾部装饰后与单位前缀全等即命中
+     * （「广州市代表队」→广州市）。仅固定集，不做任意尾锚（单位前缀互为子串，包含匹配易误命中）。
+     */
+    static final String[] UNIT_DECORATIONS = {"代表队", "代表隊", "队"};
 
     /**
      * LLM 分片并行度的代码默认（性能方案 b，现 govern 勘探分片 / 名册分片 / 逐组规则映射三阶段）：
@@ -480,7 +507,10 @@ public class ExtractionOrchestrator {
         // 共享骨架写入、disagreements 查重、failures 追加顺序与改造前的串行实现逐字同序。
         int callsBeforeRoster = llmCalls.get();
         Set<Integer> rosterMentioned = new HashSet<>();
-        List<RosterSeg> segments = rosterSegments(doc);
+        // Ring3c/d：形态 B 才传消歧后缀集+单位前缀集（形态 A divisions 名无消歧后缀 ⇒ 空集=功能关闭）
+        List<RosterSeg> segments = rosterSegments(doc,
+                formB ? rosterGroupSuffixes(entityNames) : Set.of(),
+                formB ? rosterUnitPrefixes(entityNames) : Set.of());
         for (RosterCall call : callRosterSegments(segments, formA, entityNames, entityCount, crossEnabled)) {
             failures.addAll(call.glmFailures());
             if (call.glm() == null) {
@@ -786,6 +816,42 @@ public class ExtractionOrchestrator {
      * 队伍/组别名要求归属——等效实现"单请求 ≤10 行"的精度目标（实施方案 §6 拆分初衷）。</p>
      */
     List<RosterSeg> rosterSegments(ParsedDocument doc) {
+        return rosterSegments(doc, Set.of(), Set.of());
+    }
+
+    /** 兼容重载：无单位前缀集（Ring3d 单位注入关闭，仅组别传播，行为同 v6 段级入口态） */
+    List<RosterSeg> rosterSegments(ParsedDocument doc, Set<String> groupSuffixes) {
+        return rosterSegments(doc, groupSuffixes, Set.of());
+    }
+
+    /**
+     * ② Ring3c（v6）+ Ring3d（v7）：节级组别标题 + 单位名状态化传播（段级入口态）。
+     *
+     * <p>根因（job104 gd2020）：多组别秩序册的组别标题（「甲组男子」等）只出现在<b>节首页</b>；节内
+     * 续页页首 3 行上下文=队名/球员行，无组别信息 ⇒ 模型按 Ring3b 指引「片段与上下文均无法确定
+     * 组别时跳过」合规跳过（134/147 段空跳，members 28）。页级 F3 上下文治标不治本。</p>
+     *
+     * <p>Ring3d 证明件修正（job125）：gd2020 续页真正缺的是<b>单位名</b>（「深圳市」在上一页 p21，
+     * 续页 p22 只有组别标题行在数据内）——模型构造消歧名 {@code {单位}（{组别}）} 缺单位 ⇒ 仍跳过
+     * （members 72/427，空跳 133/139）。故同时传播单位名：白名单=骨架消歧名括号前单位前缀
+     * （{@link #rosterUnitPrefixes}），裸单位行归一化全等命中更新 {@code currentUnit}。</p>
+     *
+     * <p><b>段级入口态</b>（v7 细化，替代 v6 页级末次生效）：状态机随名册段切片逐段推进——每段注入
+     * <b>该段起点处</b>的单位/组别状态（「当前单位：X」「当前组别：Y」，单位行在前），段内命中的
+     * 标题/单位行更新状态供后续段携带（跨页连续）。<b>含命中的段不注入对应字段</b>（标题/单位行本就
+     * 在该段数据行内，注入既冗余又可能与段内新标题矛盾）——纯续页段才注入，消除多组别同页的错注入。
+     * 注入行随既有 PDF 禁抽块渲染，不占 ≤10 数据行预算。</p>
+     *
+     * <p><b>保守化闸</b>：① 组别后缀集为空（形态 A / 单组别无消歧名）⇒ 功能自动关闭，segments 与
+     * 现状逐字节一致；② 只作用 PDF 页组（Excel/DOCX row 组 F3 上下文字节不动）；③ 注入行走上下文
+     * 机制（不计数据行预算、不参与锚定）；④ <b>跨源文件重置</b>（fileIndex 变更即清空单位+组别状态）；
+     * ⑤ 单位前缀集空 ⇒ 仅组别传播（单位注入关闭）；⑥ 标题歧义闸（多后缀同现/括号闸/尾锚）见
+     * {@link #matchSectionTitle}，单位裸行全等或固定装饰剥一层全等命中（{@link #matchUnitLine}，宁缺勿错）。</p>
+     *
+     * @param groupSuffixes 骨架消歧名组别后缀集（normalize 后半角括号内容）；空集=功能关闭
+     * @param unitPrefixes  骨架消歧名单位前缀集（normalize 后括号前部分）；空集=单位注入关闭
+     */
+    List<RosterSeg> rosterSegments(ParsedDocument doc, Set<String> groupSuffixes, Set<String> unitPrefixes) {
         List<RosterSeg> out = new ArrayList<>();
         Map<String, RosterGroup> groups = new LinkedHashMap<>();
         int seq = 0;
@@ -793,6 +859,10 @@ public class ExtractionOrchestrator {
         // （规程/秩序册 PDF 页无球员，旧行为逐页白跑一次名册抽取，约占多文件 job 一半调用）。
         boolean hasExcelRoster = hasExcelRosterRow(doc);
         int skippedPdfPages = 0;
+        // Ring3c/d：节级组别+单位状态（段级入口态，跨页传播）；fileIndex 变更即重置（跨文件不传播）
+        boolean propagationOn = groupSuffixes != null && !groupSuffixes.isEmpty();
+        SectionState state = propagationOn
+                ? new SectionState(groupSuffixes, unitPrefixes == null ? Set.of() : unitPrefixes) : null;
         for (ParsedDocument.Unit u : doc.getUnits()) {
             if (u.getText() == null) {
                 continue;
@@ -842,12 +912,232 @@ public class ExtractionOrchestrator {
             }
         }
         for (RosterGroup group : groups.values()) {
+            // Ring3c/d：仅 PDF 页组携带传播状态（row/sheet 组传 null ⇒ F3 渲染字节不动）
+            SectionState segState = state != null && DocumentParseService.SOURCE_PAGE.equals(group.source)
+                    ? state : null;
             chunkLines(group.label, group.source, group.ref, group.sheet, group.lines, group.refs,
-                    group.fileIndex, group.fileName, out);
+                    group.fileIndex, group.fileName, segState, out);
         }
         if (skippedPdfPages > 0) {
             log.info("[名册分片] 同一文档含 Excel 名册行 ⇒ 跳过 {} 个 PDF 页分片（省等量名册抽取调用），"
                     + "保留分片 {} 段", skippedPdfPages, out.size());
+        }
+        if (propagationOn) {
+            long injected = out.stream().filter(s -> DocumentParseService.SOURCE_PAGE.equals(s.source())
+                    && s.contextLines().stream().anyMatch(l ->
+                            l.startsWith(SECTION_HEADER_PREFIX) || l.startsWith(SECTION_UNIT_PREFIX))).count();
+            // r1🟡2 实证加固：落注入原文（distinct 单位/组别），gd2020 重跑核对是否落在组别/单位词汇域
+            Set<String> injectedUnits = new LinkedHashSet<>();
+            Set<String> injectedHeaders = new LinkedHashSet<>();
+            for (RosterSeg s : out) {
+                if (!DocumentParseService.SOURCE_PAGE.equals(s.source())) {
+                    continue;
+                }
+                for (String l : s.contextLines()) {
+                    if (l.startsWith(SECTION_UNIT_PREFIX)) {
+                        injectedUnits.add(l.substring(SECTION_UNIT_PREFIX.length()));
+                    } else if (l.startsWith(SECTION_HEADER_PREFIX)) {
+                        injectedHeaders.add(l.substring(SECTION_HEADER_PREFIX.length()));
+                    }
+                }
+            }
+            log.info("[名册分片] Ring3d 节级组别+单位传播：组别后缀 {} 个 / 单位前缀 {} 个，注入 {} / {} 个 PDF 页段"
+                            + "；注入单位={} 注入组别={}",
+                    groupSuffixes.size(), state.unitPrefixes.size(), injected,
+                    out.stream().filter(s -> DocumentParseService.SOURCE_PAGE.equals(s.source())).count(),
+                    injectedUnits, injectedHeaders);
+        }
+        return out;
+    }
+
+    /**
+     * Ring3c：节级组别标题行判定（审查 r1 加固 + r2 尾锚）。
+     *
+     * <p>接受形态（按强度递减）：</p>
+     * <ol>
+     *   <li><b>全等</b>：归一化行与后缀全等，或「（X）」整行包裹剥除后全等（任意长度——全等即无歧义）。</li>
+     *   <li><b>尾锚包含</b>：单行恰命中一个后缀、无括号注记、行 ≤{@value #SECTION_TITLE_MAX_CHARS} 字、
+     *       且后缀末端落在行尾 {@value #SECTION_TITLE_TAIL_CHARS} 字窗口内——真实节标题把组别放行尾
+     *       （「…锦标赛甲组女子组」「甲组男子组名单」）；日程/页眉行把组别放行头
+     *       （「甲组女子 8:00 1号场」「甲组男子：9:00-11:00」）⇒ 行尾窗口外被拒。</li>
+     * </ol>
+     *
+     * <p>歧义闸（宁缺勿错——错误注入会跨组错并同名校队，比不注入更糟）：</p>
+     * <ul>
+     *   <li><b>多后缀同现 ⇒ 不更新</b>：组别列举/页眉行（如「甲组男子 甲组女子 乙组男子」）归属歧义；
+     *       交叠集（{甲组, 甲组男子}）内标题恒双命中 ⇒ 该文档功能自动关闭=现状。</li>
+     *   <li><b>含括号 ⇒ 仅整行包裹形态视为标题</b>：消歧队名行「代表队（甲组女子）」一律排除
+     *       （防队名行翻转状态）。</li>
+     * </ul>
+     *
+     * <p>r2 复核反例驱动：纯 20 字长度闸会拒绝白名单内的真实长标题（「2020年广州市中学生排球锦标赛
+     * 甲组女子组」21 字）⇒ 该节永不重同步、前节状态跨组注入——改为尾锚判定后此类标题命中，
+     * 长规程行（组别在行头/行中）仍被拒。</p>
+     */
+    static String matchSectionTitle(String line, Set<String> suffixes) {
+        if (line == null || suffixes == null || suffixes.isEmpty()) {
+            return null;
+        }
+        String trimmed = line.strip();
+        if (trimmed.isEmpty() || trimmed.length() > SECTION_TITLE_MAX_CHARS) {
+            return null;
+        }
+        String normalized = normalize(trimmed);
+        String hit = null;
+        for (String suffix : suffixes) {
+            if (suffix == null || suffix.isEmpty() || !normalized.contains(suffix)) {
+                continue;
+            }
+            if (hit != null) {
+                return null; // 多后缀同现：列举/页眉行，歧义不更新
+            }
+            hit = suffix;
+        }
+        if (hit == null) {
+            return null;
+        }
+        // 含括号：仅「（X）」整行包裹且剥除后与命中后缀全等才视为标题（队名行一律排除）
+        if (normalized.indexOf('(') >= 0) {
+            String bare = normalized.length() >= 2 && normalized.charAt(0) == '('
+                    && normalized.charAt(normalized.length() - 1) == ')'
+                    ? normalized.substring(1, normalized.length() - 1) : normalized;
+            return hit.equals(bare) ? hit : null;
+        }
+        // 全等（任意长度均无歧义）或尾锚包含（组别在行尾的真实标题形态，含 r1🟡1 数字/冒号闸）
+        return hit.equals(normalized) || suffixAnchorsTail(normalized, hit) ? hit : null;
+    }
+
+    /**
+     * 后缀末端落在行尾 {@value #SECTION_TITLE_TAIL_CHARS} 字窗口内（装饰后缀「组/名单/赛」容忍度）。
+     * 审查 r1🟡1 廉价闸：全行含冒号 ⇒ label/value 行（「胜者:甲组男子」「甲组男子:9:00」）拒；
+     * 后缀末端之后的尾部窗口含 ASCII 数字 ⇒ 页脚/序号注记（「甲组男子第12页」）拒。
+     * 真实标题「…锦标赛甲组女子组」「甲组男子组名单」无冒号/尾部数字 ⇒ 不受影响。
+     */
+    private static boolean suffixAnchorsTail(String normalized, String suffix) {
+        if (normalized.indexOf(':') >= 0) {
+            return false;
+        }
+        int end = normalized.lastIndexOf(suffix) + suffix.length();
+        if (end < normalized.length() - SECTION_TITLE_TAIL_CHARS) {
+            return false;
+        }
+        for (int i = end; i < normalized.length(); i++) {
+            char c = normalized.charAt(i);
+            if (c >= '0' && c <= '9') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Ring3d（v7）：单位名行判定——裸行归一化全等，或<b>剥一层尾部装饰后全等</b>命中白名单单位前缀。
+     *
+     * <p>接受形态：「广州市」（裸行）、「广州市代表队」「广州市队」（装饰态单位抬头）。比组别标题保守：
+     * 不做尾锚包含/任意装饰容忍——单位前缀互为子串常见（「广州市」vs「广州市青年」），包含匹配易误命中；
+     * 仅<b>固定装饰集</b>（{@link #UNIT_DECORATIONS}）剥一层后全等，「广州市青年队」剥「队」=广州市青年≠广州市 拒。
+     * 行长度上限复用 {@value #SECTION_TITLE_MAX_CHARS}。</p>
+     *
+     * <p>审查 r1🔴1 根因修复：装饰态单位抬头（「佛山市代表队」）若被纯全等闸漏掉，跨市切换时
+     * state.unit 不更新 ⇒ 陈旧单位跨组注入错并同名校队。接受装饰态后跨市切换即更新单位；市内组别切换
+     * （无新单位行）单位照常携带（gd2020 同市多组别同页形态收益保留）。残余：单位名嵌长行/非常规装饰
+     * 仍漏 ⇒ 陈旧携带（accepted residual，靠 gd2020 重跑注入原文日志实证）。</p>
+     */
+    static String matchUnitLine(String line, Set<String> unitPrefixes) {
+        if (line == null || unitPrefixes == null || unitPrefixes.isEmpty()) {
+            return null;
+        }
+        String trimmed = line.strip();
+        if (trimmed.isEmpty() || trimmed.length() > SECTION_TITLE_MAX_CHARS) {
+            return null;
+        }
+        String normalized = normalize(trimmed);
+        for (String prefix : unitPrefixes) {
+            if (prefix == null || prefix.isEmpty()) {
+                continue;
+            }
+            if (prefix.equals(normalized)) {
+                return prefix;
+            }
+            for (String deco : UNIT_DECORATIONS) {
+                if (normalized.equals(prefix + deco)) {
+                    return prefix;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Ring3c/d：PDF 页名册段传播状态（段级入口态，跨页连续；fileIndex 变更重置）。
+     * 白名单集随状态对象携带，供 {@link #chunkLines} 逐段命中扫描与注入判定复用。
+     */
+    private static final class SectionState {
+        private final Set<String> groupSuffixes;
+        private final Set<String> unitPrefixes;
+        private String header;
+        private String unit;
+        private Integer fileIndex;
+        private String fileName;
+
+        private SectionState(Set<String> groupSuffixes, Set<String> unitPrefixes) {
+            this.groupSuffixes = groupSuffixes;
+            this.unitPrefixes = unitPrefixes;
+        }
+    }
+
+    /**
+     * Ring3c：合并骨架 teams 消歧名 {@code {单位}（{组别}）} 的组别后缀集（normalize 口径：
+     * 全角括号已转半角、空白已剔除）。保守闸：纯 ASCII 字母数字（种子号 {@code （1）}/{@code （A）}
+     * 形态）或单字符后缀不入集——既无组别语义，又极易在短行内误命中。
+     */
+    static Set<String> rosterGroupSuffixes(List<String> teamNames) {
+        Set<String> out = new LinkedHashSet<>();
+        if (teamNames == null) {
+            return out;
+        }
+        for (String name : teamNames) {
+            String normalized = normalize(name);
+            int from = 0;
+            while (true) {
+                int open = normalized.indexOf('(', from);
+                if (open < 0) {
+                    break;
+                }
+                int close = normalized.indexOf(')', open + 1);
+                if (close < 0) {
+                    break;
+                }
+                String suffix = normalized.substring(open + 1, close);
+                if (suffix.length() >= 2 && !suffix.matches("[0-9A-Za-z]+")) {
+                    out.add(suffix);
+                }
+                from = close + 1;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Ring3d（v7）：合并骨架 teams 消歧名 {@code {单位}（{组别}）} 的单位前缀集（首个左括号前部分，
+     * normalize 口径）。保守闸：长度 ≥2 且非纯 ASCII 字母数字（与后缀集同口径）；无括号名不入集。
+     * 单位前缀用于 {@link #matchUnitLine} 裸行全等命中，传播续页缺失的单位名。
+     */
+    static Set<String> rosterUnitPrefixes(List<String> teamNames) {
+        Set<String> out = new LinkedHashSet<>();
+        if (teamNames == null) {
+            return out;
+        }
+        for (String name : teamNames) {
+            String normalized = normalize(name);
+            int open = normalized.indexOf('(');
+            if (open <= 0) {
+                continue; // 无括号或括号在行首（无单位前缀）
+            }
+            String prefix = normalized.substring(0, open);
+            if (prefix.length() >= 2 && !prefix.matches("[0-9A-Za-z]+")) {
+                out.add(prefix);
+            }
         }
         return out;
     }
@@ -937,6 +1227,12 @@ public class ExtractionOrchestrator {
         chunkLines(label, source, ref, sheet, lines, null, null, null, out);
     }
 
+    /** 兼容重载：无节级传播（Ring3c/d 注入关闭，行为与 v5 时代逐字节一致） */
+    private void chunkLines(String label, String source, Object ref, String sheet, List<String> lines,
+                            List<Object> refs, Integer fileIndex, String fileName, List<RosterSeg> out) {
+        chunkLines(label, source, ref, sheet, lines, refs, fileIndex, fileName, null, out);
+    }
+
     /**
      * 组 → 片段切片（≤{@link #ROSTER_SEGMENT_MAX_LINES} 行/段），行文本与真实 ref 同步切片。
      *
@@ -950,12 +1246,29 @@ public class ExtractionOrchestrator {
      * 第 2+ 段同样携带页首 {@value #ROSTER_CONTEXT_HEADER_LINES} 行上下文——多组别秩序册的组别标题
      * 通常在页首，缺上下文时名册模型无法构造消歧队名 ⇒ 整段静默跳过（job81）。
      * DOCX 表格区（{@code source=sheet}）行为不变。</p>
+     *
+     * <p>② Ring3c/d（v7）：{@code state} 非 null 时（仅 PDF 页组）按<b>段级入口态</b>注入——每段
+     * 上下文首置该段起点处的「当前单位：X」（{@link #SECTION_UNIT_PREFIX}）/「当前组别：Y」
+     * （{@link #SECTION_HEADER_PREFIX}，单位行在前）；<b>段内自身命中单位/标题行的字段不注入</b>
+     * （行已在该段数据内，注入冗余且可能与段内新标题矛盾），纯续页段才注入。段发射后按行序扫描
+     * 命中更新状态供后续段携带（跨页连续）；fileIndex 变更重置。注入行不占数据行预算、ref 取组级
+     * 页 ref（page 上下文渲染不显示 ref）。row/sheet 组 {@code state} 恒 null ⇒ 渲染字节不动。</p>
      */
     private void chunkLines(String label, String source, Object ref, String sheet, List<String> lines,
-                            List<Object> refs, Integer fileIndex, String fileName, List<RosterSeg> out) {
+                            List<Object> refs, Integer fileIndex, String fileName, SectionState state,
+                            List<RosterSeg> out) {
         boolean paired = refs != null && refs.size() == lines.size();
         boolean rowGroup = DocumentParseService.SOURCE_ROW.equals(source);
         boolean pageGroup = DocumentParseService.SOURCE_PAGE.equals(source);
+        boolean propagate = state != null && pageGroup;
+        // 文件边界重置（r1🟢2：fileIndex 或 fileName 任一变更即重置——防 fileIndex=null 异常路径静默跨文件传播）
+        if (propagate && (!Objects.equals(fileIndex, state.fileIndex)
+                || !Objects.equals(fileName, state.fileName))) {
+            state.header = null; // 文件边界：上一文件的节组别/单位不得带进新文件
+            state.unit = null;
+            state.fileIndex = fileIndex;
+            state.fileName = fileName;
+        }
         for (int from = 0; from < lines.size(); from += ROSTER_SEGMENT_MAX_LINES) {
             int to = Math.min(from + ROSTER_SEGMENT_MAX_LINES, lines.size());
             List<String> part = lines.subList(from, to);
@@ -971,10 +1284,51 @@ public class ExtractionOrchestrator {
                 contextLines = new ArrayList<>(lines.subList(0, contextTo));
                 contextRefs = paired
                         ? new ArrayList<>(refs.subList(0, contextTo))
-                        : repeatRef(ref, contextTo);
+                        : new ArrayList<>(repeatRef(ref, contextTo));
+            }
+            if (propagate) {
+                // 段级入口态注入：段内自身命中的字段不注入（行已在数据内，避免冗余/矛盾）
+                boolean segHasUnitHit = false;
+                boolean segHasGroupHit = false;
+                for (String line : part) {
+                    if (!segHasUnitHit && matchUnitLine(line, state.unitPrefixes) != null) {
+                        segHasUnitHit = true;
+                    }
+                    if (!segHasGroupHit && matchSectionTitle(line, state.groupSuffixes) != null) {
+                        segHasGroupHit = true;
+                    }
+                }
+                List<String> inject = new ArrayList<>(2);
+                if (!segHasUnitHit && state.unit != null) {
+                    inject.add(SECTION_UNIT_PREFIX + state.unit);
+                }
+                if (!segHasGroupHit && state.header != null) {
+                    inject.add(SECTION_HEADER_PREFIX + state.header);
+                }
+                for (int i = inject.size() - 1; i >= 0; i--) {
+                    if (contextLines == null) {
+                        contextLines = new ArrayList<>();
+                        contextRefs = new ArrayList<>();
+                    }
+                    contextLines.add(0, inject.get(i));
+                    contextRefs.add(0, ref);
+                }
             }
             out.add(new RosterSeg(segLabel, source, segRef, sheet, new ArrayList<>(part), fileIndex, fileName,
                     partRefs, contextLines, contextRefs));
+            if (propagate) {
+                // 段发射后按行序更新状态：段内标题/单位行供后续段（含跨页）携带
+                for (String line : part) {
+                    String unitHit = matchUnitLine(line, state.unitPrefixes);
+                    if (unitHit != null) {
+                        state.unit = unitHit;
+                    }
+                    String titleHit = matchSectionTitle(line, state.groupSuffixes);
+                    if (titleHit != null) {
+                        state.header = titleHit;
+                    }
+                }
+            }
         }
     }
 
