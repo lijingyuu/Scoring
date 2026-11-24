@@ -9,14 +9,10 @@
       </view>
 
       <view class="popup-body">
-        <button class="avatar-btn" open-type="chooseAvatar" @chooseavatar="onChooseAvatar">
-          <image v-if="localAvatarUrl" class="avatar-image" :src="localAvatarUrl" mode="aspectFill" />
-          <text v-else>选择头像</text>
-        </button>
-
         <input
           class="nickname-input"
           type="nickname"
+          maxlength="16"
           v-model="localNickname"
           placeholder="请输入昵称"
           @input="onNicknameInput"
@@ -47,7 +43,6 @@ const visible = ref(false)
 
 // -- 表单字段（本地副本，提交前不污染全局）--
 const localNickname = ref('')
-const localAvatarUrl = ref('')
 
 // -- 提交中状态（本地副本）--
 const submitting = ref(false)
@@ -65,13 +60,9 @@ const cancelText = computed(() =>
 
 function syncProfileToLocal({ onlyFillEmpty = false } = {}) {
   const nickname = authState.nickname || ''
-  const avatarUrl = authState.avatarUrl || ''
 
   if (!onlyFillEmpty || !localNickname.value) {
     localNickname.value = nickname
-  }
-  if (!onlyFillEmpty || !localAvatarUrl.value) {
-    localAvatarUrl.value = avatarUrl
   }
   isProfileCompleted.value = !!authState.profileCompleted
 }
@@ -91,7 +82,7 @@ watch(
 )
 
 watch(
-  () => [authState.nickname, authState.avatarUrl, authState.profileCompleted],
+  () => [authState.nickname, authState.profileCompleted],
   () => {
     if (visible.value) {
       syncProfileToLocal({ onlyFillEmpty: true })
@@ -110,10 +101,6 @@ watch(
 // ============================================================
 // 事件处理
 // ============================================================
-function onChooseAvatar(event) {
-  localAvatarUrl.value = event?.detail?.avatarUrl || ''
-}
-
 // 微信 type="nickname" 可能不触发标准 input 事件，
 // 这里额外监听 @input 兜底捕获值变化。
 function onNicknameInput(event) {
@@ -132,15 +119,10 @@ async function handleSubmit() {
     uni.showToast({ title: '请输入昵称', icon: 'none' })
     return
   }
-  if (!localAvatarUrl.value) {
-    uni.showToast({ title: '请选择头像', icon: 'none' })
-    return
-  }
   // 提交前先把本地值写回全局状态（submitProfile 内部会读全局作为 fallback）
   authState.nickname = localNickname.value.trim()
-  authState.avatarUrl = localAvatarUrl.value
   try {
-    await submitProfile(localNickname.value.trim(), localAvatarUrl.value)
+    await submitProfile(localNickname.value.trim())
   } catch (_) {
     // 失败提示由 request 层统一 toast；不关闭弹层，便于用户改完重试
   }

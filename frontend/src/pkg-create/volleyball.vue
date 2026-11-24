@@ -6,8 +6,8 @@
     </view>
 
     <view class="form-panel">
-      <input class="input" v-model="form.name" placeholder="比赛名称（必填）" />
-      <input class="input" v-model="form.location" placeholder="比赛地点（选填）" />
+      <input class="input" v-model="form.name" maxlength="20" placeholder="比赛名称（必填）" />
+      <input class="input" v-model="form.location" maxlength="20" placeholder="比赛地点（选填）" />
 
       <view class="section">
         <view class="section-title">比赛赛制</view>
@@ -233,40 +233,23 @@
         </view>
 
         <scroll-view class="editor-scroll" scroll-y>
-          <input class="input" v-model="teamDraft.name" placeholder="球队名称" />
+          <input class="input" v-model="teamDraft.name" maxlength="12" placeholder="球队名称" />
 
-          <view class="segment editor-mode-segment">
-            <view class="segment-item" :class="{ active: editorTab === 'paste' }" @click="editorTab = 'paste'">快速粘贴</view>
-            <view class="segment-item" :class="{ active: editorTab === 'manual' }" @click="editorTab = 'manual'">逐个输入</view>
+          <view class="draft-tools">
+            <button class="sample-btn" @click="fillTestMembers('A')">样例A</button>
+            <button class="sample-btn" @click="fillTestMembers('B')">样例B</button>
+            <button class="sample-btn" @click="fillTestMembers('C')">样例C</button>
+            <button class="sample-btn" @click="addDraftMember">添加球员</button>
           </view>
 
-          <template v-if="editorTab === 'paste'">
-            <textarea
-              class="textarea paste-textarea"
-              v-model="quickPasteText"
-              :maxlength="-1"
-              placeholder="每行一名球员，姓名后带号码（张三 10 / 张三10），或号码在前（10 张三，需留空格）；号码可省略自动补号；行首序号自动忽略；第一名默认队长"
-            />
-            <button class="primary-btn paste-btn" @click="applyQuickPaste">生成名单</button>
-          </template>
-
-          <template v-else>
-            <view class="draft-tools">
-              <button class="sample-btn" @click="fillTestMembers('A')">样例A</button>
-              <button class="sample-btn" @click="fillTestMembers('B')">样例B</button>
-              <button class="sample-btn" @click="fillTestMembers('C')">样例C</button>
-              <button class="sample-btn" @click="addDraftMember">添加球员</button>
+          <view class="member-list">
+            <view class="member-row" v-for="(member, index) in teamDraft.members" :key="index">
+              <text class="member-no">{{ index + 1 }}</text>
+              <input class="member-input name" v-model="member.name" :maxlength="MAX_MEMBER_NAME_LENGTH" placeholder="球员姓名" />
+              <input class="member-input jersey" type="number" maxlength="3" v-model="member.jerseyNumber" placeholder="号码" />
+              <view class="member-toggle captain" :class="{ active: teamDraft.captainIndex === index }" @click="setCaptain(index)">队长</view>
             </view>
-
-            <view class="member-list">
-              <view class="member-row" v-for="(member, index) in teamDraft.members" :key="index">
-                <text class="member-no">{{ index + 1 }}</text>
-                <input class="member-input name" v-model="member.name" placeholder="球员姓名" />
-                <input class="member-input jersey" type="number" v-model="member.jerseyNumber" placeholder="号码" />
-                <view class="member-toggle captain" :class="{ active: teamDraft.captainIndex === index }" @click="setCaptain(index)">队长</view>
-              </view>
-            </view>
-          </template>
+          </view>
         </scroll-view>
 
         <view class="editor-footer">
@@ -288,7 +271,7 @@ import { guardProfileBeforeAction, requireProfile } from '@/store/auth'
 import { navigateBackOrHome } from '@/utils/back-navigation'
 import { useActionLock } from '@/utils/interaction-guard'
 import { request } from '@/utils/request'
-import { MAX_MEMBER_NAME_LENGTH, parseTeamPasteMembers } from './team-paste'
+import { MAX_MEMBER_NAME_LENGTH } from './team-paste'
 import {
   RANKING_CUSTOM_INPUT_PREFIX,
   RANKING_CUSTOM_RESULT_PREFIX,
@@ -347,9 +330,6 @@ const pageStyle = buildBasePortraitPageStyle()
 const submitting = ref(false)
 const editorVisible = ref(false)
 const editingIndex = ref(-1)
-// 队伍弹窗录入方式：paste=快速粘贴 / manual=逐个输入；新建默认快速粘贴，编辑已有队伍默认逐个输入
-const editorTab = ref('paste')
-const quickPasteText = ref('')
 const seed = ref(1)
 const { begin: beginNav } = useActionLock(500)
 const customRankingKey = 'create_volleyball_ranking'
@@ -427,7 +407,6 @@ function resetDraft() {
   teamDraft.name = fresh.name
   teamDraft.captainIndex = fresh.captainIndex
   teamDraft.members.splice(0, teamDraft.members.length, ...fresh.members)
-  quickPasteText.value = ''
 }
 
 function goBack() {
@@ -575,8 +554,6 @@ function setQualifiersPerGroup(event) {
 function openEditor(index = -1) {
   editingIndex.value = index
   resetDraft()
-  // 编辑已有队伍默认回到逐个输入，避免空粘贴框误触「生成名单」覆盖现有成员
-  editorTab.value = index >= 0 ? 'manual' : 'paste'
   if (index >= 0) {
     const team = form.teams[index]
     teamDraft.name = team.name
@@ -630,38 +607,6 @@ function fillTestMembers(prefix) {
   })
   teamDraft.captainIndex = 0
   uni.showToast({ title: '已填入样例' + prefix, icon: 'none' })
-}
-
-/**
- * 快速粘贴：整段名单解析为「姓名+号码」并整批替换草稿，第一名默认队长；
- * 缺号自动补号，孤儿数字/重复号码仅提示不拦，生成后切回逐个输入页检查，
- * 人数/号码/队长校验仍由 saveTeam→validateTeam 把关。
- */
-function applyQuickPaste() {
-  const { members, orphanNumbers, duplicateJerseyNumbers } = parseTeamPasteMembers(quickPasteText.value)
-  if (!members.length) {
-    uni.showToast({ title: '请先粘贴球员名单', icon: 'none' })
-    return
-  }
-  const tooLongIndex = members.findIndex((member) => member.name.length > MAX_MEMBER_NAME_LENGTH)
-  if (tooLongIndex >= 0) {
-    uni.showToast({ title: '第 ' + (tooLongIndex + 1) + ' 名球员姓名过长', icon: 'none' })
-    return
-  }
-  teamDraft.members.splice(0, teamDraft.members.length, ...members.map((member) => ({
-    name: member.name,
-    jerseyNumber: String(member.jerseyNumber),
-  })))
-  teamDraft.captainIndex = 0
-  editorTab.value = 'manual'
-  // 异常提示合并：重复号码与孤儿数字并存时都要报，孤儿数字是唯一不可逆丢数据的路径，不能被吞
-  const notices = []
-  if (duplicateJerseyNumbers > 0) notices.push('存在重复号码请修改')
-  if (orphanNumbers > 0) notices.push(orphanNumbers + ' 个数字未匹配球员')
-  uni.showToast({
-    title: notices.length ? '已填入，' + notices.join('，') : '已填入 ' + members.length + ' 名球员',
-    icon: 'none',
-  })
 }
 
 function normalizeTeamDraft() {
