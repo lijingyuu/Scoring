@@ -1,5 +1,5 @@
 ﻿import { reactive } from 'vue'
-import { request, uploadAvatar, setUnauthorizedHandler } from '@/utils/request'
+import { request, setUnauthorizedHandler } from '@/utils/request'
 
 const TOKEN_KEY = 'scoring_token'
 
@@ -204,7 +204,7 @@ export async function openProfileEditor() {
   }
 }
 
-// 提交单飞：弹层双击/连点会重复上传头像、重复创建资料请求，进行中直接复用同一个 promise
+// 提交单飞：弹层双击/连点会重复创建资料请求，进行中直接复用同一个 promise
 let inFlightSubmit = null
 
 export async function submitProfile(nickname, avatarUrl) {
@@ -214,28 +214,21 @@ export async function submitProfile(nickname, avatarUrl) {
   // accept explicit params (from popup local state);
   // fall back to global state for backward compatibility
   const nick = (nickname || state.nickname || '').trim()
-  const avatar = avatarUrl || state.avatarUrl || ''
 
   if (!nick) {
     uni.showToast({ title: '请输入昵称', icon: 'none' })
-    return
-  }
-  if (!avatar) {
-    uni.showToast({ title: '请选择头像', icon: 'none' })
     return
   }
 
   state.loading = true
   inFlightSubmit = (async () => {
     try {
-      const savedAvatarUrl = /^https?:\/\//i.test(avatar)
-        ? avatar
-        : await uploadAvatar(avatar)
+      // 审核合规：不再上传/提交用户头像图片，头像统一由前端首字母占位渲染
       const profile = await request('/api/v1/auth/profile', {
         method: 'POST',
         data: {
           nickname: nick,
-          avatarUrl: savedAvatarUrl,
+          avatarUrl: '',
         },
       })
       applyProfile(profile)

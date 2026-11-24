@@ -2,8 +2,7 @@
   <view class="page" :style="pageStyle">
     <view class="profile-card">
       <view class="profile-main">
-        <image v-if="authState.profile?.avatarUrl" class="avatar" :src="authState.profile.avatarUrl" mode="aspectFill" />
-        <view v-else class="avatar placeholder">我</view>
+        <view class="avatar placeholder">{{ (authState.profile?.nickname || authState.nickname || '我').charAt(0) }}</view>
         <view class="profile-meta">
           <text class="profile-name">{{ profileName }}</text>
           <text class="profile-hint">{{ profileHint }}</text>
