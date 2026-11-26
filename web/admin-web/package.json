@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "check:sfc": "node scripts/check-sfc-bindings.mjs",
-    "test:ai-import": "node scripts/test-ai-import-draft.mjs"
+    "test:ai-import": "node scripts/test-ai-import-draft.mjs && node scripts/test-ai-import-ui.mjs && node --test scripts/test-ai-import-review.mjs scripts/test-ai-import-roster.mjs"
   },
   "dependencies": {
     "@vitejs/plugin-vue": "5.2.4",

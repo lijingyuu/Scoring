@@ -336,12 +336,12 @@ export function fetchImportDrafts() {
   return apiRequest('/tournament-import/drafts')
 }
 
-/** 草稿详情：{ ...summary, draft（中间 Schema JSON）, mappingFailures[] } */
+/** 草稿详情：{ ...summary, draft（识别与修订后的草稿）, manualFields（人工字段记录）, mappingFailures[] } */
 export function fetchImportDraft(draftId) {
   return apiRequest(`/tournament-import/drafts/${encodeURIComponent(draftId)}`)
 }
 
-/** 复核页增量保存（整份中间 Schema 覆盖），约 800ms debounce 调用 */
+/** 保存最新草稿与人工字段：{draft, manualFields}；服务端也接受旧客户端的裸草稿 */
 export function saveImportDraft(draftId, draft) {
   return apiRequest(`/tournament-import/drafts/${encodeURIComponent(draftId)}`, {
     method: 'PUT',

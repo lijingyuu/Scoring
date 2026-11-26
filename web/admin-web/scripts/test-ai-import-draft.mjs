@@ -173,7 +173,8 @@ test('W5a 形态A teams 非空阻断', () => {
   const draft = formADraft()
   draft.teams = [team('混入队', '混')]
   const review = computeReview(draft, { teamMatchTemplate: 1 })
-  assert.ok(review.blockings.some((b) => /不允许出现顶层 teams/.test(b.message)), '形态 A 应镜像后端 form-conflict')
+  const hit = review.blockings.find((b) => b.path === 'teams')
+  assert.ok(hit && /个人赛里出现了队伍名单/.test(hit.message), '形态 A 应镜像后端 form-conflict，且定位到顶层 teams')
 })
 
 // ---------------- W5b：形态 B 出现 divisions → 阻断 ----------------
@@ -181,7 +182,8 @@ test('W5b 形态B divisions 非空阻断', () => {
   const draft = formBDraft()
   draft.divisions = [{ name: w('混入组'), players: [] }]
   const review = computeReview(draft, { teamMatchTemplate: 1 })
-  assert.ok(review.blockings.some((b) => /不允许出现 divisions/.test(b.message)), '形态 B 应镜像后端 form-conflict')
+  const hit = review.blockings.find((b) => b.path === 'divisions')
+  assert.ok(hit && /团体赛里出现了组别名单/.test(hit.message), '形态 B 应镜像后端 form-conflict，且定位到顶层 divisions')
 })
 
 // ---------------- W7a：canonical 存在但 value=null → 默认值写 canonical ----------------

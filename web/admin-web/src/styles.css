@@ -3078,3 +3078,17 @@ td span {
   text-decoration: line-through;
   word-break: break-all;
 }
+
+/* 复核要就地编辑名单：在这两个页面使用实际视口排版，避免桌面工作台的整体缩放缩小文字与触控目标。 */
+#app:has(> .import-shell) { width: 100%; min-width: 0; zoom: 1; }
+.import-shell { grid-template-columns: minmax(0, 1fr); }
+.import-shell > .content { width: 100%; max-width: 1440px; margin-inline: auto; }
+@media (max-width: 900px) {
+  .import-shell .app-header { flex-wrap: wrap; gap: 6px 12px; padding: 8px 14px; }
+  .import-shell .brand-link, .import-shell .account-area, .import-shell .app-nav a { min-width: 0; }
+  .import-shell .account-area { gap: 6px; margin-inline-start: auto; }
+  .import-shell .account-area .user-pill { display: none; }
+  .import-shell .app-nav { order: 3; flex: 1 1 100%; }
+  .import-shell .app-nav a { flex: 1; padding: 6px 3px; font-size: .87rem; }
+  .import-shell > .content { padding: 14px 12px 20px; }
+}

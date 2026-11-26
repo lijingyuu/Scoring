@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell">
+  <div class="app-shell import-shell">
     <header class="app-header">
       <RouterLink class="brand-link" to="/lobby">
         <strong>Eunomia</strong>
@@ -17,20 +17,21 @@
     </header>
 
     <main class="content">
-      <p v-if="loadError" class="error-text">{{ loadError }}</p>
+      <section v-if="loadError" class="panel" role="alert">
+        <h1>未能打开草稿</h1>
+        <p>{{ loadError }}</p>
+        <button class="secondary-action" @click="loadDraft">重试</button>
+        <RouterLink to="/ai-import">返回我的草稿</RouterLink>
+      </section>
       <p v-else-if="!detail" class="muted">加载草稿…</p>
-      <ReviewBoard
-        v-else
-        :draft-id="draftId"
-        :detail="detail"
-      />
+      <ReviewBoard v-else :key="draftId" ref="board" :draft-id="draftId" :detail="detail" />
     </main>
   </div>
 </template>
 
 <script setup>
 // AI 一键建赛复核页（独立路由，屏3/屏4）：拉取草稿详情后交给 ReviewBoard。
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import ReviewBoard from '../components/ai-import/ReviewBoard.vue'
 import ThemeSwitcher from '../components/ThemeSwitcher.vue'
@@ -39,17 +40,25 @@ import { clearToken, fetchImportDraft, fetchMe } from '../services/api'
 const route = useRoute()
 const router = useRouter()
 
-const draftId = route.params.id
+const draftId = computed(() => route.params.id)
+const board = ref(null)
 const detail = ref(null)
 const loadError = ref('')
 const profile = ref(null)
 
-onMounted(async () => {
+async function loadDraft() {
+  const id = draftId.value
+  detail.value = null
+  loadError.value = ''
   try {
-    detail.value = await fetchImportDraft(draftId)
+    const loaded = await fetchImportDraft(id)
+    if (id === draftId.value) detail.value = loaded
   } catch (err) {
-    loadError.value = err?.message || '草稿加载失败'
+    if (id === draftId.value) loadError.value = err?.message || '草稿加载失败'
   }
+}
+watch(draftId, loadDraft, { immediate: true })
+onMounted(async () => {
   try {
     profile.value = await fetchMe()
   } catch (_) {
@@ -57,7 +66,8 @@ onMounted(async () => {
   }
 })
 
-function logout() {
+async function logout() {
+  if (board.value && !(await board.value.prepareToLeave())) return
   clearToken()
   router.replace('/login')
 }
