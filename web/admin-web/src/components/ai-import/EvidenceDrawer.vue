@@ -7,14 +7,14 @@
         <span class="ev-text">“{{ entry.quote }}”</span>
       </blockquote>
       <p v-if="!item.evidence || !item.evidence.length" class="muted ev-empty">
-        {{ item.emptyText || '该字段无出处（补录或系统默认，不入锚定）' }}
+        {{ item.emptyText || '这里没有原文摘录（手工填写或按系统默认值处理）' }}
       </p>
     </div>
   </div>
 </template>
 
 <script setup>
-// evidence 出处抽屉：source(page/sheet/row) + ref + quote（归一化锚定，Schema §3）。
+// evidence 原文摘录抽屉：出处位置（页 / 表 / 行）+ 原文片段，对应 Schema §3 的归一化锚定。
 import { evidenceHead } from '../../utils/aiImportDraft'
 
 defineProps({
@@ -23,7 +23,7 @@ defineProps({
 
 function headOf(entry) {
   const head = evidenceHead(entry)
-  return head ? `出处 · ${head}` : '出处'
+  return head ? `原文 · ${head}` : '原文位置待补'
 }
 </script>
 
