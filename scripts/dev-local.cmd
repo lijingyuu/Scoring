@@ -33,11 +33,11 @@ goto wait_backend
 
 :backend_mysql
 if /i "%2"=="wx" goto backend_mysql_wx
-start "scoring-backend" cmd /k "cd /d %ROOT%\backend&& powershell -NoProfile -ExecutionPolicy Bypass -File %ROOT%\scripts\start-backend.ps1 -MockWechat"
+start "scoring-backend" cmd /k "cd /d %ROOT%\backend&& powershell -NoProfile -ExecutionPolicy Bypass -File %ROOT%\scripts\start-local.ps1 -MockWechat"
 goto wait_backend
 
 :backend_mysql_wx
-start "scoring-backend" cmd /k "cd /d %ROOT%\backend&& powershell -NoProfile -ExecutionPolicy Bypass -File start-local.ps1"
+start "scoring-backend" cmd /k "cd /d %ROOT%\backend&& powershell -NoProfile -ExecutionPolicy Bypass -File %ROOT%\scripts\start-local.ps1"
 goto wait_backend
 
 :wait_backend

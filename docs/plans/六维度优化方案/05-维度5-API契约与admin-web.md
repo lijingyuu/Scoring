@@ -1,7 +1,7 @@
 # 维度5 优化方案：API 契约一致性 + admin-web
 
 - **日期**：2026-10-26（夜间自动作业 · 单元 E，第 4 轮）
-- **事实源**：`PROJECT-DIAGNOSIS-20261026.md` §2/§3.5/§4（诊断评级 **A**），关键发现本轮已亲读代码/配置复核
+- **事实源**：`docs/archive/全项目诊断报告-20261026.md` §2/§3.5/§4（诊断评级 **A**），关键发现本轮已亲读代码/配置复核
 - **适用对象**：大三学生单人开发；项目真实投产在用，同时作为面试项目经历
 - **所用软件工程方法**：契约即代码（Contract as Code / SSoT）、快照测试（Snapshot Testing）、加权决策矩阵、SMART、HTTP 语义规范（RFC 9110/8594）、试点-铺开、ADR、WBS、风险登记册
 
@@ -217,7 +217,7 @@
 5. MDN / W3C —— Content-Security-Policy 与 Report-Only 模式
 6. The Twelve-Factor App 之 Config（12factor.net/config）——`.env.example` 依据
 7. Snapshot Testing 实践（Jest 文档 Snapshot Testing 章节——方法论源头）
-8. 本仓 `PROJECT-DIAGNOSIS-20261026.md` §2/§3.5/§4——问题清单与「springdoc 根治手写漂移」的原始建议（本方案将其落地）
+8. 本仓 `docs/archive/全项目诊断报告-20261026.md` §2/§3.5/§4——问题清单与「springdoc 根治手写漂移」的原始建议（本方案将其落地）
 
 ---
 
