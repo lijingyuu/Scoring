@@ -40,12 +40,8 @@ Scoring-dev/
 /AGENTS.md
 /CLAUDE.md
 
-# Obsidian 本机状态与第三方主题（vault 公共配置仍入库：app.json/appearance.json/graph.json/core-plugins.json）
-docs/.obsidian/workspace.json
-docs/.obsidian/workspace-mobile.json
-docs/.obsidian/cache/
-docs/.obsidian/plugins/
-docs/.obsidian/themes/
+# Obsidian 编辑器配置（本机状态，不入库；用 Obsidian 打开 docs/ 会自动生成）
+docs/.obsidian/
 
 # Local dev secrets (只提交 *.example 模板)
 backend/local-env.ps1
