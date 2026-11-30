@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16181d">
+<title>羽毛球裁判速用指南 · Eunomia</title>
+<meta name="description" content="Eunomia 微信小程序羽毛球执裁速用指南：身份与权限、裁判验证、个人赛记分板、苏迪曼杯五项式团体赛、战报签名封存。">
+<style>
+:root{
+  --accent:#2fc49e; --accent-deep:#7fe6c8; --accent-soft:#14261f;
+  --blue:#7ea4ff; --blue-soft:#1c2638;
+  --admin:#f0a24d;            /* 赛务管理员（小程序橙标同色系） */
+  --scorer:#79d98c;           /* 执裁裁判（小程序绿标同色系） */
+  --ink:#ffffff; --ink-2:#eef1f6; --line:#2b303c;
+  --bg:#16181d; --card:#1e2129;
+  --radius:clamp(11px,2vw,14px);
+  --pad:clamp(14px,3.6vw,20px);
+  --gap:clamp(9px,1.8vw,14px);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--ink);
+  font-size:clamp(16px,2.2vw,16.5px);line-height:1.75;
+  padding-bottom:env(safe-area-inset-bottom);
+}
+img{display:block;max-width:100%}
+
+/* ---------- 顶部进度条 ---------- */
+#progress{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--accent),#7fe6c8);z-index:60}
+
+/* ---------- Hero ---------- */
+.hero{
+  background:linear-gradient(160deg,#1d1f27 0%,#1a231f 55%,#142a21 100%);
+  border-bottom:1px solid var(--line);
+  padding:calc(clamp(20px,4.5vw,30px) + env(safe-area-inset-top)) var(--pad) clamp(16px,3vw,26px);
+}
+.hero .wrap{max-width:860px;margin:0 auto}
+.hero .kicker{display:inline-flex;align-items:center;gap:6px;font-size:clamp(12.5px,1.7vw,13px);font-weight:600;color:var(--accent-deep);background:var(--accent-soft);border:1px solid #2f5c4a;border-radius:999px;padding:4px 12px}
+.hero h1{font-size:clamp(26px,5.2vw,34px);letter-spacing:.5px;margin:clamp(9px,1.8vw,14px) 0 4px}
+.hero p.sub{color:var(--ink-2);font-size:clamp(15.5px,1.9vw,16px);max-width:36em}
+.flowchips{display:flex;flex-wrap:wrap;gap:clamp(6px,1.2vw,8px);margin-top:clamp(12px,2.4vw,18px)}
+.flowchips a{
+  font-size:clamp(12.5px,1.8vw,13px);font-weight:600;text-decoration:none;color:var(--ink);
+  background:var(--card);border:1px solid var(--line);border-radius:999px;padding:5px clamp(9px,1.6vw,13px);
+  transition:border-color .15s;
+}
+.flowchips a b{color:var(--accent);margin-right:2px}
+.flowchips a:active{border-color:var(--accent)}
+.quickline{
+  margin-top:clamp(8px,1.6vw,12px);font-size:clamp(13px,1.8vw,14px);color:#9fc7b8;
+  background:var(--accent-soft);border:1px dashed #2f5c4a;border-radius:var(--radius);padding:8px 14px;
+}
+.quickline b{color:var(--accent-deep)}
+
+/* ---------- 版面 ---------- */
+main{max-width:860px;margin:0 auto;padding:8px var(--pad) clamp(24px,5vw,40px)}
+section.sec{padding-top:clamp(22px,4.5vw,34px)}
+.sec-head{display:flex;align-items:center;gap:clamp(8px,1.6vw,12px);margin-bottom:4px}
+.sec-head .num{
+  flex:0 0 auto;width:clamp(28px,4.6vw,34px);height:clamp(28px,4.6vw,34px);border-radius:clamp(9px,1.6vw,11px);
+  background:var(--accent);color:#fff;font-weight:800;font-size:clamp(14px,2.2vw,17px);
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 3px 10px rgba(47,196,158,.35);
+}
+.sec-head h2{font-size:clamp(20px,3.2vw,23px);letter-spacing:.3px}
+.lede{color:var(--ink-2);font-size:clamp(15.5px,1.95vw,16px);margin:2px 0 clamp(9px,1.8vw,14px)}
+.steps{display:flex;flex-direction:column;gap:var(--gap)}
+.step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(10px,2vw,14px) clamp(12px,2.4vw,16px) clamp(9px,1.8vw,13px)}
+.step h3{font-size:clamp(17.5px,2.1vw,18px);margin-bottom:2px;color:#b9ecd9}
+.step h3.dot::before{content:'';display:inline-block;width:clamp(7px,1.1vw,9px);height:clamp(7px,1.1vw,9px);border-radius:50%;background:var(--accent);margin-right:clamp(6px,1.2vw,9px);vertical-align:.06em}
+.step h3 .no{color:var(--accent);font-weight:800;margin-right:6px}
+.step p{font-size:1em;color:#e5e9f0}
+.step p+p{margin-top:5px}
+
+/* 章内小节标题（4.1 / 4.2 …） */
+.subsec{display:flex;align-items:center;gap:8px;font-size:clamp(16.5px,2vw,17.5px);font-weight:700;color:#b9ecd9;margin:clamp(14px,2.8vw,20px) 0 clamp(6px,1.4vw,10px)}
+.subsec::before{content:'';flex:0 0 auto;width:4px;height:1em;border-radius:2px;background:var(--accent)}
+.subsec .tag{font-size:12.5px;font-weight:600;color:#9fc7b8;background:var(--accent-soft);border:1px solid #2f5c4a;border-radius:6px;padding:0 7px;margin-left:2px}
+
+/* 图文两栏：文字左、图右恒定约 40% */
+.sec-grid{display:grid;grid-template-columns:minmax(0,1fr) 40%;gap:clamp(12px,2.6vw,22px);align-items:start}
+.sec-grid.fig45{grid-template-columns:minmax(0,1fr) 45%}
+
+/* ---------- 截图卡片 ---------- */
+figure.shot{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:clamp(6px,1.3vw,10px);box-shadow:0 4px 16px rgba(0,0,0,.35);
+}
+figure.shot img{width:100%;border-radius:calc(var(--radius) - 4px);cursor:zoom-in}
+figure.shot figcaption{
+  font-size:clamp(13px,1.75vw,13.5px);color:var(--ink-2);text-align:center;padding:clamp(6px,1.2vw,8px) 4px 2px;line-height:1.5;
+}
+figure.shot figcaption b{color:var(--accent-deep)}
+
+/* 截图占位（初版）：正式截图就位后整块替换为 <img> */
+.ph{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  border:1.5px dashed #3a5c4e;background:#17251f;border-radius:calc(var(--radius) - 4px);
+  color:#9fc7b8;min-height:110px;text-align:center;padding:10px;
+}
+.ph span{font-size:12.5px;letter-spacing:1px;opacity:.85}
+.ph b{font-size:clamp(13.5px,1.8vw,14.5px);color:#cdeadd}
+.ph.land{aspect-ratio:16/9}
+.ph.port{aspect-ratio:9/16;max-height:520px;margin:0 auto;width:100%}
+
+/* 多图行：横屏大图整行一张；竖屏两图一行（每张约 48% ≥ 屏宽 40%） */
+.row{display:grid;gap:var(--gap)}
+.row.g1{grid-template-columns:1fr;margin-top:clamp(6px,1.4vw,10px)}
+.row.g-center{grid-template-columns:1fr;justify-items:center;margin-top:clamp(6px,1.4vw,10px)}
+.row.g-center .shot{width:80%}
+.row.g4555{grid-template-columns:45fr 55fr;margin-top:clamp(4px,1.2vw,10px)}
+.row .shot{position:relative}
+.badge{
+  position:absolute;top:clamp(8px,1.8vw,18px);right:clamp(8px,1.8vw,18px);z-index:2;
+  background:var(--accent);color:#fff;font-size:clamp(12px,1.65vw,12.5px);font-weight:700;
+  border-radius:999px;padding:2px clamp(7px,1.4vw,11px);box-shadow:0 2px 8px rgba(0,0,0,.25);
+}
+
+/* ---------- 行内元素 ---------- */
+.pill{
+  display:inline-block;font-size:clamp(13px,1.75vw,13.5px);font-weight:600;color:var(--accent-deep);
+  background:var(--accent-soft);border:1px solid #2f5c4a;border-radius:7px;
+  padding:0 clamp(6px,1.2vw,8px);line-height:1.9;white-space:nowrap;
+}
+.t-cap{color:var(--blue);font-weight:700}
+.t-adm{color:var(--admin);font-weight:700}
+.t-sco{color:var(--scorer);font-weight:700}
+
+/* 徽标图例（绿标 / 橙标对应小程序内认证徽标） */
+.legend{
+  display:flex;flex-wrap:wrap;gap:clamp(8px,2vw,10px) clamp(14px,3vw,22px);align-items:center;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:clamp(9px,2vw,16px);margin-bottom:clamp(8px,1.6vw,12px);
+}
+.legend .sw{display:inline-block;width:clamp(12px,1.9vw,15px);height:clamp(12px,1.9vw,15px);border-radius:4px;margin-right:6px;vertical-align:-2px}
+.legend .sw.g{background:var(--scorer);box-shadow:0 0 0 2.5px rgba(121,217,140,.18)}
+.legend .sw.o{background:var(--admin);box-shadow:0 0 0 2.5px rgba(240,162,77,.18)}
+.legend .sw.b{background:var(--blue);box-shadow:0 0 0 2.5px var(--blue-soft)}
+
+/* ---------- 身份卡（§1） ---------- */
+.role-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--gap);margin:clamp(4px,1vw,8px) 0 clamp(10px,2vw,14px)}
+@media (max-width:640px){.role-cards{grid-template-columns:1fr}}
+.role-card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--blue);border-radius:var(--radius);padding:clamp(10px,2vw,14px) clamp(12px,2.2vw,15px) clamp(9px,1.8vw,12px)}
+.role-card.admin{border-top-color:var(--admin)}
+.role-card.scorer{border-top-color:var(--scorer)}
+.role-card h3{font-size:clamp(16px,1.95vw,17px);margin-bottom:1px}
+.role-card .how{font-size:clamp(12.5px,1.7vw,13px);color:#9aa3b2;margin-bottom:6px}
+.role-card p{font-size:clamp(13.5px,1.8vw,14.5px);color:#e5e9f0}
+.role-card p b{color:var(--accent-deep)}
+.role-card p+p{margin-top:4px}
+
+/* ---------- 分叉地图（§3） ---------- */
+.branch{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(12px,2.4vw,18px);margin-top:clamp(4px,1vw,8px)}
+.b-node{
+  background:var(--accent-soft);border:1px solid #2f5c4a;border-radius:var(--radius);
+  color:var(--ink);text-align:center;font-weight:600;font-size:clamp(14px,1.9vw,15px);
+  padding:clamp(8px,1.8vw,12px) clamp(10px,2vw,16px);
+}
+.b-arrow{text-align:center;color:#5b6b74;font-size:18px;line-height:1.5;padding:2px 0}
+.b-split{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap)}
+@media (max-width:560px){.b-split{grid-template-columns:1fr}}
+.b-path{border:1px solid var(--line);border-radius:var(--radius);padding:clamp(8px,1.8vw,12px) clamp(10px,2vw,14px);background:#1a1d24}
+.b-path .b-title{
+  display:inline-block;font-size:clamp(13px,1.75vw,13.5px);font-weight:700;border-radius:7px;padding:1px 9px;margin-bottom:7px;
+}
+.b-path.ind .b-title{color:#7fe6c8;background:var(--accent-soft);border:1px solid #2f5c4a}
+.b-path.team .b-title{color:#a8c6ff;background:var(--blue-soft);border:1px solid #31456b}
+.b-path ol{list-style:none;display:flex;flex-direction:column;gap:5px}
+.b-path li{font-size:clamp(13.5px,1.8vw,14.5px);color:#e5e9f0;padding-left:20px;position:relative}
+.b-path li::before{content:'›';position:absolute;left:6px;color:var(--accent);font-weight:800}
+.b-path li b{color:#fff}
+.b-note{font-size:clamp(12.5px,1.7vw,13px);color:#9aa3b2;margin-top:8px;line-height:1.6}
+.b-note b{color:var(--accent-deep)}
+
+/* ---------- 表格（权限表 / 速查表） ---------- */
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:clamp(6px,1.4vw,10px)}
+table.tbl{
+  width:100%;min-width:560px;border-collapse:separate;border-spacing:0;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  font-size:clamp(13.5px,1.8vw,14.5px);
+}
+.tbl th,.tbl td{padding:clamp(7px,1.4vw,10px) clamp(9px,1.8vw,13px);text-align:left;vertical-align:top;line-height:1.6}
+.tbl thead th{
+  background:var(--accent-soft);color:var(--accent-deep);font-size:clamp(13px,1.75vw,13.5px);
+  border-bottom:1px solid #2f5c4a;white-space:nowrap;
+}
+.tbl thead th:first-child{border-top-left-radius:calc(var(--radius) - 2px)}
+.tbl thead th:last-child{border-top-right-radius:calc(var(--radius) - 2px)}
+.tbl tbody tr+tr td{border-top:1px solid var(--line)}
+.tbl td.k{color:#fff;font-weight:600;white-space:normal}
+.tbl td small{display:block;color:#9aa3b2;font-size:12.5px;margin-top:1px}
+
+/* ---------- 提示块 ---------- */
+.callout{border-radius:var(--radius);padding:clamp(10px,2.2vw,16px);margin-top:clamp(10px,2vw,14px);font-size:clamp(15px,1.95vw,15.5px)}
+.callout>b:first-child{display:block;margin-bottom:3px}
+.callout.warn{background:#2a2110;border:1px solid #5c470f;color:#e6c479}
+.callout.warn b{color:#f2cf82}
+.callout.lock{background:#2c1517;border:1px solid #5f2b2f;color:#e89a9e}
+.callout.lock b{color:#f0a9ad}
+.callout.info{background:var(--accent-soft);border:1px solid #2f5c4a;color:#c8e8da}
+.callout.info b{color:var(--accent-deep)}
+
+/* ---------- 页脚 ---------- */
+footer{border-top:1px solid var(--line);margin-top:clamp(28px,6vw,44px);padding:clamp(16px,3vw,22px) var(--pad) calc(clamp(18px,3vw,26px) + env(safe-area-inset-bottom));text-align:center;color:#8a93a3;font-size:clamp(12.5px,1.7vw,13px)}
+footer b{color:var(--accent-deep)}
+
+/* ---------- 返回顶部 ---------- */
+#totop{
+  position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));
+  width:44px;height:44px;border-radius:50%;border:1px solid #3a404d;background:#2b303c;color:#e9ecf2;
+  font-size:19px;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50;
+  box-shadow:0 4px 14px rgba(0,0,0,.25);
+}
+#totop.on{opacity:.85;pointer-events:auto}
+
+/* ---------- 灯箱 ---------- */
+#lb{
+  position:fixed;inset:0;background:rgba(15,15,18,.94);z-index:100;
+  display:none;align-items:center;justify-content:center;padding:14px;
+}
+#lb.on{display:flex}
+#lb img{max-width:100%;max-height:calc(100vh - 60px);border-radius:6px}
+#lb .hint{position:absolute;bottom:calc(16px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#cfd3da;font-size:12.5px;padding:0 16px}
+#lb .nav{
+  position:absolute;top:50%;transform:translateY(-50%);
+  width:44px;height:44px;border-radius:50%;border:none;background:rgba(255,255,255,.14);
+  color:#fff;font-size:26px;line-height:1;cursor:pointer;z-index:2;
+  display:flex;align-items:center;justify-content:center;padding-bottom:3px;
+}
+#lb .nav.prev{left:8px}
+#lb .nav.next{right:8px}
+#lb .x{
+  position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;
+  width:42px;height:42px;border-radius:50%;border:none;background:rgba(255,255,255,.14);
+  color:#fff;font-size:19px;cursor:pointer;
+}
+
+@media print{
+  #progress,#totop,.flowchips{display:none}
+  body{background:#fff;color:#111;font-size:12px}
+  .step,figure.shot,.legend,.role-card,.branch,table.tbl{background:#fff;border-color:#ccc;box-shadow:none}
+  .callout,.callout.warn,.callout.lock,.callout.info{background:#fafafa!important;border-color:#bbb!important;color:#333!important}
+  .callout b,.callout.warn b,.callout.lock b,.callout.info b{color:#333!important}
+  .pill{background:#fff;border-color:#bbb;color:#0d6b52}
+  .step p,figure.shot figcaption,.role-card p,.b-path li,.tbl td{color:#333}
+  .subsec,.step h3{color:#0d6b52}
+  section.sec{page-break-inside:avoid;padding-top:18px}
+  .row{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+  .tbl-wrap{overflow:visible}
+  table.tbl{min-width:0}
+}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="kicker">🏸 Eunomia · 微信小程序执裁</span>
+    <h1>羽毛球裁判速用指南</h1>
+    <p class="sub">面向临时到场执裁的裁判：5 分钟读完即可正确操作个人赛（单打 / 双打）与苏迪曼杯五项式团体赛。</p>
+    <nav class="flowchips">
+      <a href="#s1"><b>1</b>身份与权限</a>
+      <a href="#s2"><b>2</b>上岗三步</a>
+      <a href="#s3"><b>3</b>找场次与分叉</a>
+      <a href="#s4"><b>4</b>个人赛执裁</a>
+      <a href="#s5"><b>5</b>团体赛执裁</a>
+      <a href="#s6"><b>6</b>赛后闭环</a>
+      <a href="#s7"><b>7</b>出线与排签</a>
+    </nav>
+    <p class="quickline">⏱ 赶时间？拿到<b>现场执裁密码</b>的裁判只需依次读 <b>§2 → §3 → §4 → §6</b>；执裁<b>团体赛</b>再加读 <b>§5</b>。</p>
+  </div>
+</header>
+
+<main>
+
+<!-- ① 身份与权限 -->
+<section class="sec" id="s1">
+  <div class="sec-head"><span class="num">1</span><h2>我是谁：三种身份与权限</h2></div>
+  <p class="lede">先花 60 秒对号入座——你手上拿到的是哪个密码，决定你能做什么。临时裁判绝大多数是第三种。</p>
+
+  <div class="role-cards">
+    <div class="role-card">
+      <h3>赛事创建者</h3>
+      <p class="how">创建这场比赛的主办方账号</p>
+      <p>拥有本赛事<b>全部权限</b>：编排、执裁、裁判管理、归档。</p>
+    </div>
+    <div class="role-card admin">
+      <h3>赛务管理员</h3>
+      <p class="how">输入「赛务编排密码」获得</p>
+      <p><b>拥有执裁裁判的一切权限</b>，另可：<b>确认出线名单</b>、<b>生成淘汰赛</b>、管理执裁裁判名单。</p>
+    </div>
+    <div class="role-card scorer">
+      <h3>执裁裁判</h3>
+      <p class="how">输入「现场执裁密码」获得</p>
+      <p>可<b>记分执裁、结算、签名、封存战报</b>；不能出线与排签。</p>
+    </div>
+  </div>
+
+  <div class="callout info">
+    <b>🔑 双级口令，一个输入框</b>
+    「裁判验证」弹窗只有一个输入框：<b>输执裁密码 → 成为执裁裁判；输编排密码 → 直接成为赛务管理员</b>。密码为 8~12 位数字，由主办方下发；连续输错 5 次将锁定 15 分钟。执裁裁判随时可点击绿色徽标补输编排密码升级。
+  </div>
+</section>
+
+<!-- ② 上岗三步 -->
+<section class="sec" id="s2">
+  <div class="sec-head"><span class="num">2</span><h2>上岗三步</h2></div>
+  <p class="lede">登录 → 找到赛事 → 裁判验证，之后才有执裁入口。</p>
+  <div class="steps">
+        <div class="step">
+          <h3><span class="no">1.</span>登录</h3>
+          <p>底部 <span class="pill">我的</span> 标签页完成微信登录。</p>
+        </div>
+        <div class="step">
+          <h3><span class="no">2.</span>搜索赛事</h3>
+          <p>在 <span class="pill">赛事大厅</span> 搜索比赛名称或地点，进入赛事。</p>
+        </div>
+        <div class="step">
+          <h3><span class="no">3.</span>裁判验证</h3>
+          <p>详情页点 <span class="pill">裁判验证</span>，输入主办方下发的密码（见 §1），验证后出现认证徽标。</p>
+        </div>
+  </div>
+
+  <div class="legend">
+    <span><span class="sw g"></span>绿标「已通过现场执裁认证」= <b class="t-sco">执裁裁判</b>（点击可升级）</span>
+    <span><span class="sw o"></span>橙标「已通过赛务编排管理认证」= <b class="t-adm">赛务管理员</b></span>
+  </div>
+
+  <div class="callout lock">
+    <b>🔒 执裁独占锁：一场比赛同一时间只允许一台设备执裁</b>
+    遇到「无法进入比赛」或「执裁权已丢失」遮罩（仍显示当前比分），点<b>「重新获取执裁权」</b>抢回即可；同一账号换设备会先弹顶替确认。若提示「你已不在该比赛的执裁名单」，请联系主办方。
+  </div>
+</section>
+
+<!-- ③ 找到场次与分叉 -->
+<section class="sec" id="s3">
+  <div class="sec-head"><span class="num">3</span><h2>找到场次：赛程表与分叉</h2></div>
+  <p class="lede">从赛程表点击对阵卡片后，系统按赛事类型<b>自动分流</b>——裁判不需要、也不会被要求选择比赛形态。</p>
+
+  <div class="steps">
+    <div class="step">
+      <h3 class="dot">进入赛程表</h3>
+      <p>详情页点 <span class="pill">赛程表</span>（多组别赛事先点对应<b>组别卡片</b>）。淘汰赛为对阵树，小组赛为循环分组表。</p>
+    </div>
+    <div class="step">
+      <h3 class="dot">找到要裁的场次</h3>
+      <p>点击就绪的对阵卡片进入执裁；已结束的场次点击直接查看战报。</p>
+    </div>
+    <div class="step">
+      <h3 class="dot">场次状态</h3>
+      <p>显示<b>「等待选手 / 待定」</b>的场次说明上一场还没打完，暂时不能执裁。</p>
+    </div>
+  </div>
+
+  <div class="branch">
+    <div class="b-node">点击就绪的对阵卡片</div>
+    <div class="b-arrow">↓</div>
+    <div class="b-split">
+      <div class="b-path ind">
+        <span class="b-title">个人赛 · 单打 / 双打</span>
+        <ol>
+          <li>直接进入<b>横屏记分板</b></li>
+          <li>双打开局多一个确认弹窗（见 §4.1）</li>
+          <li>记分 → 结算 → 签名封存（§4 / §6）</li>
+        </ol>
+      </div>
+      <div class="b-path team">
+        <span class="b-title">团体赛 · 苏迪曼杯五项式</span>
+        <ol>
+          <li>进入<b>团体赛控制台</b>（见 §5）</li>
+          <li>先填<b>「对阵名单填写」</b>：五项出场队员</li>
+          <li>逐项<b>「开始比赛」</b>——每个子项目进入同一个横屏记分板，记分操作与 §4 完全相同</li>
+        </ol>
+      </div>
+    </div>
+    <p class="b-note">分叉由<b>赛事类型</b>决定，与裁判无关。团体赛的每个子项目都复用 §4 的记分板，§4 是所有人的必修章节。</p>
+  </div>
+
+  <div class="row g-center">
+    <figure class="shot">
+      <img src="images/02-bracket-tree.png" alt="赛程页淘汰赛对阵树，含待定与等待选手场次" loading="lazy" decoding="async">
+      <figcaption>淘汰赛对阵树（可缩放），<b>待定</b>场次不可执裁</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ④ 个人赛执裁 -->
+<section class="sec" id="s4">
+  <div class="sec-head"><span class="num">4</span><h2>个人赛执裁：横屏记分板</h2></div>
+  <p class="lede">进入后页面<b>强制横屏</b>，请横置手机。</p>
+
+  <h3 class="subsec">4.1 开局<span class="tag">双打多一步</span></h3>
+  <div class="steps">
+    <div class="step">
+      <h3 class="dot">单打：选先发球方</h3>
+      <p>第一局首分前出现<b>「谁先发球？」</b>，点击对应选手名字即指定。</p>
+    </div>
+    <div class="step">
+      <h3 class="dot">双打：开局确认弹窗</h3>
+      <p>双打开局会先多弹一个确认弹窗，按提示选好<b>先发球方</b>，并按场上实际站位选好四位球员的位置，点 <span class="pill">确认，开始记分</span> 即可。</p>
+    </div>
+  </div>
+  <div class="row g1">
+    <figure class="shot">
+      <img src="images/04-doubles-lineup-popup.jpg" alt="双打开局站位弹窗" loading="lazy" decoding="async">
+    </figure>
+  </div>
+
+  <h3 class="subsec">4.2 记分与发球权</h3>
+  <div class="steps">
+    <div class="step">
+      <h3 class="dot">点大字比分即得分</h3>
+      <p>点击左 / 右<b>大字比分区域</b>给对应方 +1 分；<b>「·发球」</b>指示标随得分方自动切换。右上 <b>喇叭</b> 可切换语音播报 / 静音。</p>
+    </div>
+  </div>
+
+  <h3 class="subsec">4.3 看懂记分板</h3>
+  <div class="row g1">
+    <figure class="shot">
+      <img src="images/05-scoreboard-full.jpg" alt="横屏记分板全景：顶栏按钮与比分大字区" loading="lazy" decoding="async">
+      <figcaption>横屏记分板：<b>顶栏</b>（退赛 / 撤销 / 换边 / ⚙ / 喇叭 + 规则串）与<b>比分大字区</b></figcaption>
+    </figure>
+  </div>
+
+  <h3 class="subsec">4.4 系统自动处理<span class="tag">看到什么 → 做什么</span></h3>
+  <div class="tbl-wrap">
+    <table class="tbl">
+      <thead>
+        <tr><th>屏幕出现</th><th>你要做的</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="k">弹出<b>「第 X 局结束」</b><br><small>系统已自动换边，上局胜方先发球</small></td><td>点 <span class="pill">换边继续</span></td></tr>
+        <tr><td class="k">双打弹出<b>「第 X 局开局站位」</b>确认面板</td><td>直接点 <span class="pill">确认，开始记分</span></td></tr>
+        <tr><td class="k">决胜局弹出<b>「是否交换场地？」</b><br><small>21 分制即打到 11 分时</small></td><td>换边后点 <span class="pill">换边</span>；不换点 <span class="pill">不换边继续</span></td></tr>
+        <tr><td class="k">弹出<b>结算卡片</b></td><td>点 <span class="pill">同步结算</span>（见 §6）</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="subsec">4.5 临场工具</h3>
+  <div class="steps">
+    <div class="step">
+      <h3 class="dot">撤销</h3>
+      <p>点错比分立即点顶部 <span class="pill">撤销</span> 回退上一步；比赛结束或退赛后不可撤销。</p>
+    </div>
+    <div class="step">
+      <h3 class="dot">⚙ 临场规则设置</h3>
+      <p>仅限<b>开局前（双方 0:0）</b>可改局制 / 胜分 / 封顶分；开分后即锁定。</p>
+    </div>
+    <div class="step">
+      <h3 class="dot">退赛（不可逆）</h3>
+      <p>选手弃赛时点 <span class="pill">退赛</span>，选定退赛方并二次确认，判对方获胜；不可撤销。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ⑤ 团体赛执裁 -->
+<section class="sec" id="s5">
+  <div class="sec-head"><span class="num">5</span><h2>团体赛执裁：苏迪曼杯五项式</h2></div>
+  <p class="lede">团体赛多一个「控制台」环节：先填五项出场名单，再逐项开赛；每项的记分操作与 §4 完全相同。</p>
+
+  <h3 class="subsec">5.1 对阵名单填写</h3>
+  <div class="steps">
+    <div class="step">
+      <h3 class="dot">两队分开填写，互不可见</h3>
+      <p>控制台点 <span class="pill">对阵名单填写</span>，分别进入两队各自的名单页——<b>单队填写时看不到对方的安排</b>（赛前保密）。请提醒两队分别完成填写。</p>
+    </div>
+    <div class="step">
+      <h3 class="dot">五项与人数</h3>
+      <p>男单（MS）、女单（WS）各 <b>1 人</b>；男双（MD）、女双（WD）、混双（XD）各 <b>2 人</b>。同一项目不能重复选人；先点上方项目槽位，再从队员列表点选填入。</p>
+    </div>
+    <div class="step">
+      <h3 class="dot">保存</h3>
+      <p>全部项目填齐后保存，提示「对阵名单已保存」。<b>名单未齐的项目不可开赛</b>（按钮显示「先完成对阵名单」）。</p>
+    </div>
+  </div>
+  <div class="row g4555">
+    <figure class="shot">
+      <img src="images/03-team-console.png" alt="团体赛控制台首页：总比分 0:0，五项待填写" loading="lazy" decoding="async">
+      <figcaption>团体赛<b>控制台</b>首页：总比分与五项状态</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="images/06-team-lineup-edit.png" alt="团体赛单队对阵名单编辑页：五项槽位与队员列表" loading="lazy" decoding="async">
+      <figcaption>单队名单页：<b>五项槽位</b> + 队员列表（「队长」标记），本队视角看不到对方</figcaption>
+    </figure>
+  </div>
+
+  <h3 class="subsec">5.2 逐项开赛</h3>
+  <div class="sec-grid fig45">
+    <div class="steps">
+      <div class="step">
+        <h3 class="dot">一项一场，循环推进</h3>
+        <p>控制台五个项目卡按出场顺序排列（状态：待填写 → 待开始 → 进行中 → 胜负）。点某项 <span class="pill">开始比赛</span> 进入横屏记分板——操作与个人赛<b>完全相同</b>（记分、局间换边、决胜局中点、撤销、退赛，全部见 §4）。单项打完自动回到控制台并刷新总比分。</p>
+      </div>
+      <div class="step">
+        <h3 class="dot">中断续赛</h3>
+        <p>中途退出或断网后重进该场，弹<b>「继续执裁」</b>，从已保存进度继续；此时项目按钮显示为 <span class="pill">继续比赛</span>。</p>
+      </div>
+    </div>
+    <figure class="shot">
+      <img src="images/07-team-console-progress.png" alt="团体控制台进行中：总比分 2:1，已赛三项显示比分，未赛项显示开始比赛按钮" loading="lazy" decoding="async">
+      <figcaption>控制台：<b>五项状态卡</b> + 总比分面板，每打完一项自动回到本页</figcaption>
+    </figure>
+  </div>
+
+  <h3 class="subsec">5.3 团体胜负判定</h3>
+  <div class="steps">
+    <div class="step">
+      <h3 class="dot">淘汰赛：先赢 3 场即胜</h3>
+      <p>任一方先取得 <b>3 场</b>胜利时，弹出<b>「是否直接结算」</b>：<b>「直接结算」</b>= 剩余未打项目判负收官；<b>「继续打完」</b>= 打满全部五项再结算。选择权在现场赛务口径，裁判按主办方安排选择。</p>
+    </div>
+  </div>
+  <div class="callout warn">
+    <b>⚠️ 小组循环赛没有「直接结算」</b>
+    团体小组赛（循环赛阶段）<b>必须打满全部五项</b>才由系统结算——现场被问「都 3:0 了怎么还打」，答案是循环赛按场分与局分排名，每项都影响积分。
+  </div>
+</section>
+
+<!-- ⑥ 赛后闭环 -->
+<section class="sec" id="s6">
+  <div class="sec-head"><span class="num">6</span><h2>赛后闭环：结算、签名、封存</h2></div>
+  <p class="lede">结算 → 签名 → 封存，三步收尾。</p>
+
+  <div class="sec-grid fig45">
+   <div class="steps">
+    <div class="step">
+      <h3><span class="no">1.</span>同步结算</h3>
+      <p>结算卡片上点 <span class="pill">同步结算</span> 即可（不点约 10 秒后自动提交），随后自动进入战报页。</p>
+    </div>
+    <div class="step">
+      <h3><span class="no">2.</span>核对战报</h3>
+      <p>总比分与各局小分在战报页可查。</p>
+    </div>
+    <div class="step">
+      <h3><span class="no">3.</span>三方签名 + 日期</h3>
+      <p>依次点击签名框唤起横屏手写板（签名一旦确认不可修改）：<br>· 个人赛 —— <b class="t-cap">左方选手 / 右方选手 / 裁判</b>；<br>· 团体赛 —— <b class="t-cap">A 队队长 / B 队队长 / 裁判</b>。<br>点 <span class="pill">日期</span> 一键填入当日日期。</p>
+    </div>
+    <div class="step">
+      <h3><span class="no">4.</span>封存</h3>
+      <p>签名与日期齐全后点 <span class="pill">封存战报</span>，战报锁定，本场比赛完成。</p>
+    </div>
+  </div>
+
+    <figure class="shot side">
+      <img src="images/10-team-report.png" alt="团体赛战报：五项明细与三方签名" loading="lazy" decoding="async">
+      <figcaption>团体战报：五项明细 + <b>A / B 队队长 + 裁判</b>签名</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ⑦ 出线与排签 -->
+<section class="sec" id="s7">
+  <div class="sec-head"><span class="num">7</span><h2>出线与排签</h2></div>
+  <p class="lede">小组赛全部打完后，由<b>赛事创建者或赛务管理员</b>推进下一阶段；执裁裁判无需操作本节。</p>
+
+  <div class="steps">
+    <div class="step">
+      <h3><span class="no">1.</span>确认出线名单</h3>
+      <p>赛程页「小组赛」标签点 <span class="pill">确认出线名单</span>；积分并列、无法自动区分时，由人工裁定出线人选。</p>
+    </div>
+    <div class="step">
+      <h3><span class="no">2.</span>生成淘汰赛</h3>
+      <p>切到「淘汰赛」标签点 <span class="pill">生成淘汰赛</span>，可在预览中选择标准交叉 / 随机排列 / 手动调整签位。</p>
+    </div>
+  </div>
+
+  <div class="callout info">
+    <b>🧭 执裁裁判如何升级</b>
+    点击上述按钮时会弹出<b>「升级赛务管理」</b>，补输赛务编排密码即可原地升级为赛务管理员，无需退出重新验证。
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <b>Eunomia</b> · 校园赛事计分小程序 · 羽毛球裁判速用指南<br>
+  适用：羽毛球个人赛（单打 / 双打）/ 苏迪曼杯五项式团体赛 · 人员流转追分赛另册说明
+</footer>
+
+<button id="totop" aria-label="返回顶部">↑</button>
+
+<div id="lb" role="dialog" aria-label="查看大图">
+  <button class="x" aria-label="关闭">✕</button>
+  <button class="nav prev" aria-label="上一张">‹</button>
+  <img id="lb-img" src="" alt="">
+  <button class="nav next" aria-label="下一张">›</button>
+  <div class="hint"><span id="lb-count"></span> · 左右滑动或点箭头切换 · 点空白处关闭</div>
+</div>
+
+<script>
+(function(){
+  var bar=document.getElementById('progress'),top=document.getElementById('totop');
+  function onScroll(){
+    var h=document.documentElement,sc=h.scrollTop||document.body.scrollTop,
+        max=h.scrollHeight-h.clientHeight;
+    bar.style.width=(max>0?(sc/max*100):0)+'%';
+    top.classList.toggle('on',sc>400);
+  }
+  addEventListener('scroll',onScroll,{passive:true});onScroll();
+  top.addEventListener('click',function(){scrollTo({top:0,behavior:'smooth'})});
+
+  var lb=document.getElementById('lb'),lbImg=document.getElementById('lb-img'),lbCount=document.getElementById('lb-count');
+  var shots=Array.prototype.slice.call(document.querySelectorAll('figure.shot img'));
+  var idx=0;
+  function show(i){
+    idx=(i+shots.length)%shots.length;
+    lbImg.src=shots[idx].src; lbImg.alt=shots[idx].alt||'';
+    lbCount.textContent=(idx+1)+' / '+shots.length;
+  }
+  function open(i){show(i);lb.classList.add('on');document.body.style.overflow='hidden';}
+  function close(){lb.classList.remove('on');document.body.style.overflow='';lbImg.removeAttribute('src');}
+  shots.forEach(function(im,i){im.addEventListener('click',function(){open(i)});});
+  if(shots.length){
+    document.querySelector('#lb .prev').addEventListener('click',function(e){e.stopPropagation();show(idx-1)});
+    document.querySelector('#lb .next').addEventListener('click',function(e){e.stopPropagation();show(idx+1)});
+  }
+  document.querySelector('#lb .x').addEventListener('click',function(e){e.stopPropagation();close();});
+  lb.addEventListener('click',function(e){if(e.target===lb)close();});
+  addEventListener('keydown',function(e){
+    if(!lb.classList.contains('on'))return;
+    if(e.key==='Escape')close();
+    else if(e.key==='ArrowLeft')show(idx-1);
+    else if(e.key==='ArrowRight')show(idx+1);
+  });
+  // 移动端左右滑动切换
+  var sx=0,sy=0,swiping=false;
+  lb.addEventListener('touchstart',function(e){
+    if(e.touches.length!==1){swiping=false;return;}
+    swiping=true;sx=e.touches[0].clientX;sy=e.touches[0].clientY;
+  },{passive:true});
+  lb.addEventListener('touchend',function(e){
+    if(!swiping||!e.changedTouches.length)return;
+    var dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy;
+    if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.2){show(idx+(dx<0?1:-1));}
+    swiping=false;
+  },{passive:true});
+})();
+</script>
+</body>
+</html>
