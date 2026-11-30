@@ -1,6 +1,6 @@
 # 🏐 羽球/排球赛事记分 — 微信小程序
 
-为校园班赛、院系比赛及社会俱乐部量身定制的轻量级计分与赛程管理工具。支持**羽毛球**与**排球**双运动类型，覆盖"创建赛事 → 生成签表 → 实时记分 → 自动晋级 → 赛后归档"完整闭环。
+为校园班赛、院系比赛及社会俱乐部量身定制的轻量级计分与赛程管理工具。支持**羽毛球**与**排球**双运动类型，覆盖"创建赛事 → 生成签表 → 实时记分 → 自动晋级 → 赛后归档"完整闭环；后台支持 **AI 秩序册一键建赛**（上传 Excel/PDF，模型抽取 + 人工复核）。
 
 > **渠道状态（2026-12-08）**：微信小程序停在 **2.4.4**（tag `mp/v2.4.4`），不再提审与发版；`frontend/` 代码保留，改以 **H5** 形态继续演进（nginx 同源反代 `/api/`，不经微信审核）。
 > 由此产生的硬约束：后端对 2.4.4 调用的接口**只做加法**——可加可选字段、可加新端点；不改名、不删除、不改语义、状态码与错误文案。网页端 `web/admin-web` 与 H5 专属能力可自由演进。
@@ -20,6 +20,8 @@
 **后端本地启动**：复制 `backend/local-env.example.ps1` → `backend/local-env.ps1` 并填 `DB_URL/DB_USERNAME/DB_PASSWORD/JWT_SECRET/WECHAT_APP_ID/WECHAT_APP_SECRET`，然后运行 `scripts/start-local.ps1`（`-MockWechat` 走 mock 登录，`-ValidateOnly` 只校验配置）。
 
 **前端环境变量**：复制 `frontend/.env.example` → `frontend/.env.local` 按需修改（Vite 只读取 `frontend/` 下的 `.env*`）。
+
+**AI 建赛（可选）**：后端需配置 `LLM_PRIMARY`（默认 `glm`）、`LLM_CROSSCHECK`（默认 `deepseek`）及对应厂家 key（`GLM_API_KEY` / `QWEN_API_KEY` / `DS_API_KEY`）；未配置时导入入口整体降级。
 
 ## CI
 
@@ -60,7 +62,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
 | 文档 | 内容 | 何时读 |
 |---|---|---|
 | [`docs/架构.md`](docs/架构.md) | 目录规范与分层、路由、数据流、部署拓扑 | 写代码前 / 了解整体 |
-| [`docs/数据库.md`](docs/数据库.md) | 21 张表字段字典 + 枚举 + 表关系 | 写 SQL / 条件渲染 |
+| [`docs/数据库.md`](docs/数据库.md) | 24 张表字段字典 + 枚举 + 表关系 | 写 SQL / 条件渲染 |
 | [`docs/业务规则.md`](docs/业务规则.md) | 状态机、赛制流转、排名/晋级算法 | 写计分/排表逻辑 |
 | [`docs/类图.md`](docs/类图.md) | 类依赖与模块结构 | 改接口/找调用链 |
 | [`docs/用例.md`](docs/用例.md) | 参与者画像、验收核对点、需求风险点 | 对齐需求/验收 |
@@ -76,6 +78,8 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
  | [`docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md`](docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md) | 羽毛球混沌仿真与回放 | 改引擎/状态机后回归 |
  | [`docs/testing/排球状态机混沌测试与Agent接手指南.md`](docs/testing/排球状态机混沌测试与Agent接手指南.md) | 排球混沌仿真与回放 | 改排球状态机后回归 |
  | [`docs/testing/chaos-2026-排球引擎与夜间执行手册.md`](docs/testing/chaos-2026-排球引擎与夜间执行手册.md) | 排球 HTTP 混沌引擎：探针/场景/隔离实例/夜间 SOP | 跑 chaos-2026 / 部署第二实例 |
+ | [`docs/testing/2026书院杯排球赛-夜间混沌测试结论-20261030.md`](docs/testing/2026书院杯排球赛-夜间混沌测试结论-20261030.md) | 夜间千场混沌实测结论、缺陷账与产物清单 | 复盘线上测试 |
+ | [`docs/testing/排球自由人绑定丢失事故复盘-20261102.md`](docs/testing/排球自由人绑定丢失事故复盘-20261102.md) | 生产事故根因、修复与回归用例 | 改排球自由人/跨设备恢复时读 |
  | [`docs/plans/手写签表改造方案.md`](docs/plans/手写签表改造方案.md) | 手写签表/手写分组（drawMode）契约与落地 | 改抽签/签表链路 |
  | [`docs/plans/组别层级改造方案.md`](docs/plans/组别层级改造方案.md) | 多组别层级（division）设计与兼容层 | 改创建/组别链路 |
  | [`docs/plans/裁判权限模型与收窄方案探讨.md`](docs/plans/裁判权限模型与收窄方案探讨.md) | 裁判权限现状、越权争议（§9-4）与 4 种演进方案 | 改裁判权限/赛制推进时读 |

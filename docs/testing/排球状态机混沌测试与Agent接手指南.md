@@ -162,7 +162,7 @@ npm --prefix frontend run fuzz -- --matches 1 --seed <ANOMALY_SEED>
 |---|---|---|
 | `scoreboard-fuzzer.js` | 记分牌加分/撤销/换人/暂停/决胜局换边/重进 | 首发页 `lineup.vue` 的草稿组合顺序 |
 | `lineup-flow-fuzzer.test.js` | 跨局决策链、发球交替、绑定继承（走 `swapMatchStateSides`） | 页面按钮点击；`swapStartingSides` 的「先 apply 后换队」时序 |
-| `lineup-mount-force-full-inherit.test.js` + `test-utils/` | 页面挂载：非空绑定、G1/G3 换边、G2 屏侧交换继承、幽灵绑定对照；共享 `mountLineup` 与 mock 栈 | 未覆盖首发页其他按钮；绑定/重置动作未点击 |
+| `lineup-mount-force-full-inherit.test.js` + `frontend/tests/helpers/` | 页面挂载：非空绑定、G1/G3 换边、G2 屏侧交换继承、幽灵绑定对照；共享 `mountLineup` 与 mock 栈 | 未覆盖首发页其他按钮；绑定/重置动作未点击 |
 | `scripts/chaos-2026/run.mjs` | 后端 HTTP 比赛与权限；已补非空绑定跨局持久性场景 | 纯页面交互（0 HTTP） |
 
 结论：页面内组合动作需要**组件挂载级**覆盖，不能靠状态层或 HTTP 层替代。
@@ -177,7 +177,7 @@ npm --prefix frontend run fuzz -- --matches 1 --seed <ANOMALY_SEED>
 当前用例形状：
 
 ```js
-import { mountLineup } from './test-utils/lineup-mount'
+import { mountLineup } from '../../../tests/helpers/lineup-mount'
 
 const wrapper = await mountLineup({ matchId: 'm_swap_g1' })
 const vm = wrapper.vm
