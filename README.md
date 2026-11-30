@@ -6,7 +6,7 @@
 
 | 端 | 目录 | 命令 |
 |---|---|---|
-| 后端 Spring Boot | `backend/` | `cd backend && mvn spring-boot:run`（需 MySQL 8.0 + `backend/local-env.ps1`，见下） |
+| 后端 Spring Boot | `backend/` | `scripts/start-local.ps1`（或 `cd backend && mvn spring-boot:run`，需 MySQL 8.0 + `backend/local-env.ps1`，见下） |
 | 前端 uni-app 小程序 | `frontend/` | `cd frontend && npm install && npm run dev:mp-weixin`（微信开发者工具导入 `frontend/dist/dev/mp-weixin/`） |
 | H5 开发 | `frontend/` | `cd frontend && npm run dev:h5`（Vite 代理 `/api` → `127.0.0.1:8080`） |
 | Web 后台 | `web/admin-web/` | `cd web/admin-web && npm install && npm run dev`（http://localhost:5173） |
@@ -14,16 +14,19 @@
 
 **环境要求**：Node ≥ 18 · JDK 17 · MySQL 8.0 · Maven 3.9+（系统安装，`mvn` 在 PATH）· 微信开发者工具
 
-**后端本地启动**：复制 `backend/local-env.example.ps1` → `backend/local-env.ps1` 并填 `DB_URL/DB_USERNAME/DB_PASSWORD/JWT_SECRET/WECHAT_APP_ID/WECHAT_APP_SECRET`，然后运行 `backend/start-local.ps1`。
+**后端本地启动**：复制 `backend/local-env.example.ps1` → `backend/local-env.ps1` 并填 `DB_URL/DB_USERNAME/DB_PASSWORD/JWT_SECRET/WECHAT_APP_ID/WECHAT_APP_SECRET`，然后运行 `scripts/start-local.ps1`（`-MockWechat` 走 mock 登录，`-ValidateOnly` 只校验配置）。
+
+**前端环境变量**：复制 `frontend/.env.example` → `frontend/.env.local` 按需修改（Vite 只读取 `frontend/` 下的 `.env*`）。
 
 ## CI
 
-GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev`/`main`（含指向这两分支的 PR）时自动运行，三个 job：
+GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev`/`main`（含指向这两分支的 PR）时自动运行，四个 job：
 
 | Job | 内容 |
 |---|---|
 | 后端测试 | Java 17 + H2 内存库跑 `mvn test` |
 | 前端测试 + H5 构建 | Node 20：vitest 单测（含混沌 fuzzer）+ `npm run build:h5` 捕获模板/引用级错误 |
+| 后台管理构建 | Node 20：`web/admin-web` 的 `check:sfc` + `vite build` |
 | gitleaks | 密钥扫描（仅当前代码，不扫历史） |
 
 > 本仓库另有微信工蜂远端：工蜂侧无 CI，推送两侧时以 GitHub 结果为准。
@@ -32,6 +35,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
 
 ```
 ├─ frontend/      # uni-app 小程序（独立项目，npm 命令在 frontend/ 下执行）
+│                 #   运行时代码在 src/；混沌/页面挂载测试基建在 tests/
 ├─ web/
 │  ├─ admin-web/  # 后台管理（Vue 3 + Vite，www.eunomia.cc，nginx 反代 /api/ 复用后端接口）
 │  ├─ product-web/# 产品介绍静态站（纯 HTML，product.eunomia.cc，不调 API）
@@ -40,11 +44,12 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
 │                 #   Service 门面 + 协作者分包：service/match、service/tournament（见 docs/架构.md）
 ├─ docs/          # 项目文档（详见下）
 ├─ scripts/
+│  ├─ dev-local.cmd / start-local.ps1   # 本地开发入口（后端 + 小程序 watch）
 │  ├─ deploy/     # 发布/回滚 runbook（7 个 .ps1 + 服务器端 4 个 .sh：deploy-prod/start-prod/rollback-prod/backup-db + 环境模板 prod-env.example.sh + nginx/systemd）
 │  ├─ run-night-chaos.mjs      # 千场无头混沌仿真入口
 │  ├─ test-live-badminton-chaos.mjs  # 线上羽毛球混沌实测（新增）
 │  └─ tools/      # 音频生成工具
-└─ .env.example   # 环境变量模板
+└─ frontend/.env.example   # 前端环境变量模板（后端见 backend/local-env.example.ps1）
 ```
 
 ## 文档索引
@@ -63,6 +68,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
  | [`docs/manuals/页面清单.md`](docs/manuals/页面清单.md) | 小程序页面路由 ↔ 中文说明 | 找页面/改分享链接 |
  | [`docs/manuals/羽毛球裁判操作说明书.md`](docs/manuals/羽毛球裁判操作说明书.md) | 羽毛球执裁全流程操作手册 | 裁判培训/验收 UI |
  | [`docs/manuals/排球裁判操作说明书.md`](docs/manuals/排球裁判操作说明书.md) | 排球执裁全流程操作手册 | 裁判培训/验收 UI |
+ | [`docs/manuals/排球计分板.md`](docs/manuals/排球计分板.md) | 排球记分板模块：架构、数据流、自由人/换人/换边规则、接口依赖 | 改排球记分板/状态机 |
  | [`docs/testing/测试策略.md`](docs/testing/测试策略.md) | 跑测命令、测试架构、已知问题、手动验收、线上混沌账号 | 写测试/验收 |
  | [`docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md`](docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md) | 羽毛球混沌仿真与回放 | 改引擎/状态机后回归 |
  | [`docs/testing/排球状态机混沌测试与Agent接手指南.md`](docs/testing/排球状态机混沌测试与Agent接手指南.md) | 排球混沌仿真与回放 | 改排球状态机后回归 |
@@ -73,7 +79,9 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
  | [`docs/plans/羽毛球双打拆分与四半区沙盘-可行性报告-20261025.md`](docs/plans/羽毛球双打拆分与四半区沙盘-可行性报告-20261025.md) | 双打选手拆分存储 + 四半区实时沙盘可行性（结论：可行） | 改双打创建/记分牌站位时读 |
  | [`docs/plans/执裁锁遮罩-待处理清单-20261024.md`](docs/plans/执裁锁遮罩-待处理清单-20261024.md) | 执裁锁全屏遮罩改造待处理清单（逐条附 文件:行 证据） | 改执裁锁/遮罩交互时读 |
  | [`docs/plans/羽毛球执裁链路对齐排球-事件上云与服务端恢复方案.md`](docs/plans/羽毛球执裁链路对齐排球-事件上云与服务端恢复方案.md) | 羽毛球事件上云与服务端恢复对齐排球（已落地 + 两轮对抗审查闭环） | 改羽毛球事件同步/恢复时读 |
+ | [`docs/plans/README.md`](docs/plans/README.md) | 方案文档总索引（含未在下方逐条列出的 AI 建赛/六维度优化方案） | 查方案 / 新写方案前 |
  | [`docs/archive/审查与修复记录.md`](docs/archive/审查与修复记录.md) | 两轮全链路审查归档：结论、业务拍板、遗留 backlog | 查历史决策/待办清单 |
+ | [`docs/archive/全项目诊断报告-20261026.md`](docs/archive/全项目诊断报告-20261026.md) | 六维度全项目诊断快照（2026-10-26，含六维度优化方案的事实源） | 查历史诊断/评级 |
 
 ## 部署
 
