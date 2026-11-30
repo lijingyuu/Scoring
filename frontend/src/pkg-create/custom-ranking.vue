@@ -104,7 +104,7 @@ const selected = ref([]);
 
 const criterionGroups = computed(() => getRankingCriterionGroups(mode.value));
 const modeTitle = computed(() => {
-  if (mode.value === TEAM_RANKING_MODE) return "羽毛球团体赛：胜场、场内大分、场内局、局内小分";
+  if (mode.value === TEAM_RANKING_MODE) return "羽毛球团体赛：胜场、场分、局分、局内小分";
   if (mode.value === RELAY_RANKING_MODE) return "接力追分赛：胜场、局内小分、胜负关系";
   return "羽毛球个人赛 / 排球：胜场、局、分、胜负关系";
 });

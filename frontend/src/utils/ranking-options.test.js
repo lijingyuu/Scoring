@@ -74,6 +74,6 @@ describe('ranking custom options', () => {
     expect(summarizePriorities(['MATCH_WIN_DIFF', 'GAME_WINS']))
       .toBe('净胜场 / 胜局数')
     expect(summarizePriorities(['TEAM_ITEM_NET_WINS', 'TEAM_ITEM_WIN_RATE', 'TEAM_CHILD_POINT_WIN_RATE']))
-      .toBe('净胜大分 / 大分得失比 / 小分得失比')
+      .toBe('净胜场分 / 场分得失比 / 小分得失比')
   })
 })

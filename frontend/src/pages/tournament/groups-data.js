@@ -55,8 +55,8 @@ const FIVB_COLUMNS = [
 
 const TEAM_COLUMNS = [
   { key: 'record', label: '胜负' },
-  { key: 'teamItemNetWins', label: '场内大分' },
-  { key: 'netGames', label: '场内局' },
+  { key: 'teamItemNetWins', label: '场分' },
+  { key: 'netGames', label: '局分' },
   { key: 'netPoints', label: '局内小分' },
 ]
 
@@ -74,8 +74,8 @@ const CUSTOM_COLUMN_MAP = {
   GAME_WIN_RATE: { key: 'gameWinRate', label: '胜负局比' },
   NET_POINTS: { key: 'netPoints', label: '净胜分' },
   POINT_WIN_RATE: { key: 'pointWinRate', label: '得失分比' },
-  TEAM_ITEM_NET_WINS: { key: 'teamItemNetWins', label: '净胜大分' },
-  TEAM_ITEM_WIN_RATE: { key: 'teamItemWinRate', label: '大分得失比' },
+  TEAM_ITEM_NET_WINS: { key: 'teamItemNetWins', label: '净胜场分' },
+  TEAM_ITEM_WIN_RATE: { key: 'teamItemWinRate', label: '场分得失比' },
   TEAM_CHILD_GAME_WINS: { key: 'gameWins', label: '胜局数' },
   TEAM_CHILD_NET_GAMES: { key: 'netGames', label: '净胜局' },
   TEAM_CHILD_GAME_WIN_RATE: { key: 'gameWinRate', label: '胜负局比' },
