@@ -79,8 +79,8 @@ describe('tournament groups data helpers', () => {
     expect(getStandingColumns({ template: 'BADMINTON_TEAM_COMMON_1', priorities: ['MATCH_WINS', 'TEAM_ITEM_NET_WINS'] }))
       .toEqual([
         { key: 'record', label: '胜负' },
-        { key: 'teamItemNetWins', label: '场内大分' },
-        { key: 'netGames', label: '场内局' },
+        { key: 'teamItemNetWins', label: '场分' },
+        { key: 'netGames', label: '局分' },
         { key: 'netPoints', label: '局内小分' },
       ])
   })
@@ -124,7 +124,7 @@ describe('tournament groups data helpers', () => {
       priorities: ['TEAM_ITEM_NET_WINS', 'TEAM_ITEM_WIN_RATE', 'TEAM_CHILD_GAME_WINS', 'TEAM_CHILD_NET_GAMES', 'TEAM_CHILD_GAME_WIN_RATE', 'TEAM_CHILD_NET_POINTS', 'TEAM_CHILD_POINT_WIN_RATE'],
     }))
       .toEqual([
-        { key: 'teamItemNetWins', label: '净胜大分' },
+        { key: 'teamItemNetWins', label: '净胜场分' },
         { key: 'gameWins', label: '胜局数' },
         { key: 'netPoints', label: '净胜小分' },
       ])

@@ -17,8 +17,8 @@ const CRITERION_LABELS = {
   TWO_WAY_HEAD_TO_HEAD: '两队直胜',
   MULTI_HEAD_TO_HEAD: '多队小循环',
   HEAD_TO_HEAD: '胜负关系',
-  TEAM_ITEM_NET_WINS: '净胜大分',
-  TEAM_ITEM_WIN_RATE: '大分得失比',
+  TEAM_ITEM_NET_WINS: '净胜场分',
+  TEAM_ITEM_WIN_RATE: '场分得失比',
   TEAM_CHILD_GAME_WINS: '胜局数',
   TEAM_CHILD_NET_GAMES: '净胜局',
   TEAM_CHILD_GAME_WIN_RATE: '胜负局比',
@@ -69,14 +69,14 @@ const TEAM_GROUPS = [
     ],
   },
   {
-    title: '场内大分',
+    title: '场分',
     items: [
-      { value: 'TEAM_ITEM_NET_WINS', label: '净胜大分' },
-      { value: 'TEAM_ITEM_WIN_RATE', label: '大分得失比' },
+      { value: 'TEAM_ITEM_NET_WINS', label: '净胜场分' },
+      { value: 'TEAM_ITEM_WIN_RATE', label: '场分得失比' },
     ],
   },
   {
-    title: '场内局',
+    title: '局分',
     items: [
       { value: 'TEAM_CHILD_GAME_WINS', label: '胜局数' },
       { value: 'TEAM_CHILD_NET_GAMES', label: '净胜局' },
@@ -184,7 +184,7 @@ export function getRankingTemplateOptions(mode, sportType = 0, customSummary = '
     ? {
         value: 'BADMINTON_TEAM_COMMON_1',
         name: '常用模板一',
-        desc: '胜场；两队直胜，多队看场内大分、场内局、局内小分。',
+        desc: '胜场；两队直胜，多队看场分、局分、局内小分。',
       }
     : {
         value: 'BADMINTON_COMMON_1',
