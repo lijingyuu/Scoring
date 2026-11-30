@@ -6,7 +6,7 @@ import {
   generateDoublesCourtScenario,
   runCourtChaosBatch,
   simulateDoublesCourtMatch,
-} from './badminton-court-fuzzer'
+} from '../../../tests/chaos/badminton-court-fuzzer'
 
 /**
  * 双打「四半区站位」混沌测试（badminton-court-fuzzer 引擎）：

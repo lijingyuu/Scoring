@@ -8,7 +8,7 @@ import {
   simulateBadmintonMatch,
   runBadmintonFuzzerBatch,
   auditBadmintonInvariants,
-} from './badminton-fuzzer'
+} from '../../../tests/chaos/badminton-fuzzer'
 
 describe('Badminton Scoreboard Headless Fuzzer', () => {
   it('runs single smoke match with zero critical anomalies', async () => {

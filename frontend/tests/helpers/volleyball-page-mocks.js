@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { setRegisteredOnLoadHandler, setupFuzzerEnvironment } from '../fuzzer-env'
+import { setRegisteredOnLoadHandler, setupFuzzerEnvironment } from './fuzzer-env'
 
 // 页面级 SFC 挂载的共享 mock 栈。导入本模块即完成 uni 全局垫片与
 // lineage/权限/锁/请求/播报等边界的替身注册，供 mountLineup 与后续页面

@@ -9,8 +9,8 @@ import {
   normalizeMatchState,
   saveMatchState,
   toggleSide,
-} from './match-state'
-import { useScoreboard } from './composables/useScoreboard'
+} from '@/pages/volleyball/match-state'
+import { useScoreboard } from '@/pages/volleyball/composables/useScoreboard'
 
 /**
  * 记分牌无头动作词典（首发页动作见 lineup-flow-fuzzer 的 LINEUP_FLOW_ACTIONS）。
@@ -469,7 +469,7 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
   })
 
   // 调用 onLoad 触发完整的进入与加载流程
-  const { getRegisteredOnLoadHandler } = await import('./fuzzer-env')
+  const { getRegisteredOnLoadHandler } = await import('../helpers/fuzzer-env')
   const onLoadHandler = getRegisteredOnLoadHandler()
   const onLoadOptions = {
     tournamentId,

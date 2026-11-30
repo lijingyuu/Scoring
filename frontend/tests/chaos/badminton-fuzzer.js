@@ -1,8 +1,8 @@
 import { effectScope } from 'vue'
-import { useScoreboardState } from './use-scoreboard-state.js'
-import { setupFuzzerEnvironment } from './fuzzer-env.js'
-import { buildRecoveredState } from './badminton-recovery.js'
-import { rebuildHistorySeqs } from './match-events.js'
+import { useScoreboardState } from '@/pages/scoreboard/use-scoreboard-state.js'
+import { setupFuzzerEnvironment } from '../helpers/fuzzer-env.js'
+import { buildRecoveredState } from '@/pages/scoreboard/badminton-recovery.js'
+import { rebuildHistorySeqs } from '@/pages/scoreboard/match-events.js'
 
 /**
  * 羽毛球无头混沌 fuzzer —— 驱动【真实产品代码】
@@ -10,7 +10,7 @@ import { rebuildHistorySeqs } from './match-events.js'
  * 2026-09 P0-1 返工：删除原 createBadmintonScoreboard 手工副本（副本会随真实
  * 页面演进而静默腐化，夜跑全绿对产品零证明力），改为直接 import
  * pages/scoreboard/use-scoreboard-state.js（从 index.vue 提取的真实状态机，
- * 单一事实源）。storage 依赖经 ./fuzzer-env.js 垫片用内存实现 mock。
+ * 单一事实源）。storage 依赖经 ../helpers/fuzzer-env.js 垫片用内存实现 mock。
  *
  * 真实模块的 addScore 带侧别守卫并返回 boolean
  * （true=接受 / false=拒绝且无状态变更），全部审计断言基于该契约。

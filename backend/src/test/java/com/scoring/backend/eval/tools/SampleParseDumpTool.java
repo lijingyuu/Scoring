@@ -1,4 +1,4 @@
-package com.scoring.backend.eval;
+package com.scoring.backend.eval.tools;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;

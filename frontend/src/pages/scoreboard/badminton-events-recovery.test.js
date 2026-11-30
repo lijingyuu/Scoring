@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { setupFuzzerEnvironment } from './fuzzer-env'
+import { setupFuzzerEnvironment } from '../../../tests/helpers/fuzzer-env'
 import { useScoreboardState } from './use-scoreboard-state'
 import { createMatchEventPipeline, parseConflictServerMaxEventSeq, rebuildHistorySeqs } from './match-events'
 import {
