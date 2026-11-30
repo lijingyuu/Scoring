@@ -1322,6 +1322,66 @@ class TournamentControllerIntegrationTest {
         assertEquals(firstRight, knockoutMatches.get(1).getRightPlayerId());
     }
 
+    /**
+     * 2026-11-20 生产混沌冒烟 F1：手动排签三条拒绝文案原为英文（F2b 中文化口径遗漏），
+     * 现断言中文文案；末格为合法排列对照，证明用例有区分度（测试策略 §10.2）。
+     */
+    @Test
+    void generateKnockout_withInvalidSlots_shouldRejectWithChineseMessages() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(8, 4, 2, "1234567890", null, "9876543210");
+        List<Player> groupOne = loadGroupPlayers(tournamentId, 1);
+        List<Player> groupTwo = loadGroupPlayers(tournamentId, 2);
+        finishGroupNormally(tournamentId, 1, groupOne);
+        finishGroupNormally(tournamentId, 2, groupTwo);
+
+        String previewResponse = mockMvc.perform(post("/api/v1/tournaments/{id}/knockout-preview", tournamentId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        JsonNode previewMatches = objectMapper.readTree(previewResponse).path("data").path("matches");
+        assertEquals(2, previewMatches.size());
+        String firstLeft = previewMatches.get(0).path("leftPlayer").path("playerId").asText();
+        String firstRight = previewMatches.get(0).path("rightPlayer").path("playerId").asText();
+        String secondLeft = previewMatches.get(1).path("leftPlayer").path("playerId").asText();
+        String secondRight = previewMatches.get(1).path("rightPlayer").path("playerId").asText();
+        List<String> qualifiers = List.of(firstLeft, firstRight, secondLeft, secondRight);
+        String outsider = groupOne.stream().map(Player::getId)
+                .filter(id -> !qualifiers.contains(id))
+                .findFirst().orElseThrow();
+
+        // 数量不符
+        mockMvc.perform(post("/api/v1/tournaments/{id}/generate-knockout", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("slots", List.of(firstLeft, secondRight, secondLeft)))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("手动签位数量与淘汰赛签位数不一致"));
+        // 重复选手
+        mockMvc.perform(post("/api/v1/tournaments/{id}/generate-knockout", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("slots", List.of(firstLeft, firstLeft, secondLeft, firstRight)))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("手动签位存在重复选手"));
+        // 换人（集合不等）
+        mockMvc.perform(post("/api/v1/tournaments/{id}/generate-knockout", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("slots", List.of(outsider, secondRight, secondLeft, firstRight)))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("手动签位必须与晋级者集合一致，只能调整位置不能换人"));
+        // 对照格：合法排列仍成功
+        mockMvc.perform(post("/api/v1/tournaments/{id}/generate-knockout", tournamentId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("slots", List.of(firstLeft, secondRight, secondLeft, firstRight)))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+    }
+
     @Test
     void generateKnockout_asNonCreatorNonReferee_shouldReject() throws Exception {
         String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890");
