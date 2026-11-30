@@ -278,6 +278,28 @@ class MatchLockIntegrationTest {
         assertTrue(!afterExpire.isBefore(beforeExpire));
     }
 
+    /**
+     * F2（2026-11-21 夜间混沌 r4 S18 发现）：过期锁心跳不得续租「复活」——
+     * heartbeat 判活口径必须与 acquire/lock-status（isLockActive 含过期判定）同源，
+     * 否则原持有者迟到心跳会破坏「提示没锁=一定抢得到」与 75s 过期接管窗口保证。
+     * 对照格：未过期心跳仍正常续租（heartbeat_shouldExtendLockExpireTime）。
+     */
+    @Test
+    void heartbeat_shouldNotReviveExpiredLock_andTakeoverStillWorks() throws Exception {
+        acquireLock(REFEREE_A_ID, "token-a", true);
+        expireLock();
+
+        // 过期后原持有者心跳：拒绝续租（修复前返回 success=true 并复活租约）
+        heartbeat(REFEREE_A_ID, "token-a", false);
+        LocalDateTime afterHeartbeat = matchRecordMapper.selectById(MATCH_ID).getLockExpireTime();
+        assertTrue(afterHeartbeat.isBefore(LocalDateTime.now()), "过期锁心跳不得延长租约");
+
+        // 他人接管仍成功（过期窗口保证不被复活破坏）
+        acquireLock(REFEREE_B_ID, "token-b", true);
+        // 接管后原持有者心跳同样拒绝（token 已不匹配）
+        heartbeat(REFEREE_A_ID, "token-a", false);
+    }
+
     @Test
     void acquireLock_shouldAllowSameTokenReentry() throws Exception {
         acquireLock(REFEREE_A_ID, "token-a", true);

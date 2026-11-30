@@ -71,8 +71,12 @@ public class MatchLockService {
         MatchRecord match = requireMatchForUpdate(matchId);
         requireLockOperator(userId, match.getTournamentId());
         if (!StrUtil.equals(match.getLockToken(), lockToken)
-                || !StrUtil.equals(match.getLockedByUserId(), userId)) {
-            // 失败分支不下发持锁人 userId（口径同 acquire 失败分支，A4）
+                || !StrUtil.equals(match.getLockedByUserId(), userId)
+                || match.getLockExpireTime() == null
+                || match.getLockExpireTime().isBefore(LocalDateTime.now())) {
+            // F2（2026-11-21 夜间混沌 r4 S18 发现）：过期锁心跳不续租——与 acquire/lock-status 的
+            // isLockActive 判活口径同源，防止原持有者迟到心跳「复活」过期锁，破坏「提示没锁=一定抢得到」
+            // 与 75s 过期接管窗口保证。失败分支同样不下发持锁人 userId（A4 口径）。
             return buildLockVO(false, false, null, match.getLockExpireTime());
         }
 
