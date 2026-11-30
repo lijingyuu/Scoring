@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { setupFuzzerEnvironment, getRegisteredOnLoadHandler } from './fuzzer-env'
+import { setupFuzzerEnvironment, getRegisteredOnLoadHandler } from '../../../tests/helpers/fuzzer-env'
 
 // Setup global mocks before importing useScoreboard
 setupFuzzerEnvironment()
@@ -15,7 +15,7 @@ vi.mock('@dcloudio/uni-app', () => ({
   onHide: vi.fn(),
 }))
 
-import { setRegisteredOnLoadHandler } from './fuzzer-env'
+import { setRegisteredOnLoadHandler } from '../../../tests/helpers/fuzzer-env'
 
 vi.mock('@/utils/request', () => ({
   request: vi.fn(() => Promise.resolve({})),
@@ -51,7 +51,7 @@ vi.mock('@/utils/match-lock', () => ({
 
 import { effectScope } from 'vue'
 import { useScoreboard } from './composables/useScoreboard'
-import { auditStateInvariants, auditLiberoBindingSurvival } from './scoreboard-fuzzer'
+import { auditStateInvariants, auditLiberoBindingSurvival } from '../../../tests/chaos/volleyball-scoreboard-fuzzer'
 import {
   normalizeMatchState,
   swapMatchStateSides,

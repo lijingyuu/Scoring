@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mountLineup } from './test-utils/lineup-mount'
+import { mountLineup } from '../../../tests/helpers/lineup-mount'
 import { getMaxRecoveredEventSeq } from './score-recovery'
 import { loadMatchState, saveMatchState, normalizeMatchState } from './match-state'
 import {
@@ -20,7 +20,7 @@ import {
   playScoreboardSequence,
   resumeFromRecoveredCache,
   rotateCourtArray,
-} from './recovery-resume-harness'
+} from '../../../tests/chaos/volleyball-recovery-harness'
 
 // ===== 2026-11-07 事故·真实挂载链路回归 =====
 // recovery-resume-rotation.test.js 走 buildRecoveredCacheFromRecord → 直接 applyState

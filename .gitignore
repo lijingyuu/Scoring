@@ -40,6 +40,9 @@ Scoring-dev/
 /AGENTS.md
 /CLAUDE.md
 
+# Obsidian 编辑器配置（本机状态，不入库；用 Obsidian 打开 docs/ 会自动生成）
+docs/.obsidian/
+
 # Local dev secrets (只提交 *.example 模板)
 backend/local-env.ps1
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { effectScope } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { mountLineup } from './test-utils/lineup-mount'
+import { mountLineup } from '../../../tests/helpers/lineup-mount'
 import { useScoreboard } from './composables/useScoreboard'
 import {
   normalizeMatchState,

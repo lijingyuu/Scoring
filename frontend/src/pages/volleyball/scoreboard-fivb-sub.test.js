@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { setupFuzzerEnvironment, setRegisteredOnLoadHandler, getRegisteredOnLoadHandler } from './fuzzer-env'
+import { setupFuzzerEnvironment, setRegisteredOnLoadHandler, getRegisteredOnLoadHandler } from '../../../tests/helpers/fuzzer-env'
 
 // 1. 初始化全局垫片
 setupFuzzerEnvironment()

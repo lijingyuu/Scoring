@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { setupFuzzerEnvironment } from './fuzzer-env'
+import { setupFuzzerEnvironment } from '../../../tests/helpers/fuzzer-env'
 
 // 1. 初始化全局垫片（无头 uni / 内存存储）
 setupFuzzerEnvironment()
@@ -59,7 +59,7 @@ import {
   resumeFromRecoveredCache,
   rotateCourtArray,
   stripBaseCourtsFromLatestRuntimeFrame,
-} from './recovery-resume-harness'
+} from '../../../tests/chaos/volleyball-recovery-harness'
 
 // ===== 2026-11-07 排球生产事故复刻 =====
 // 事故：第 1 局 7:12（左发球）时裁判设备离线，另一台设备跨设备恢复

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { computed, ref } from 'vue'
-import { setupFuzzerEnvironment } from '../scoreboard/fuzzer-env'
+import { setupFuzzerEnvironment } from '../../../tests/helpers/fuzzer-env'
 import { createMatchEventPipeline, parseConflictServerMaxEventSeq } from '../scoreboard/match-events'
 import { isRestartedMatch, rebuildHistoryStack } from '../scoreboard/badminton-recovery'
 import {

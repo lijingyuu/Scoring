@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { setupFuzzerEnvironment } from './fuzzer-env'
+import { setupFuzzerEnvironment } from '../../../tests/helpers/fuzzer-env'
 
 // Setup global mocks before importing useScoreboard
 setupFuzzerEnvironment()
 
-import { setRegisteredOnLoadHandler } from './fuzzer-env'
+import { setRegisteredOnLoadHandler } from '../../../tests/helpers/fuzzer-env'
 
 vi.mock('@dcloudio/uni-app', () => ({
   onLoad: vi.fn((cb) => {
@@ -56,7 +56,7 @@ import {
   runFuzzerBatch,
   auditLiberoBindingSurvival,
   VOLLEYBALL_FUZZER_ACTIONS,
-} from './scoreboard-fuzzer'
+} from '../../../tests/chaos/volleyball-scoreboard-fuzzer'
 
 describe('Volleyball Headless Fuzzer Engine', () => {
   beforeEach(() => {

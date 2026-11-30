@@ -1,6 +1,6 @@
 # 羽球/排球赛事记分系统 — 接口文档
 
-> 版本：v2 | 更新时间：2026-10-25 | 后端：Spring Boot 3.3.5 | 前端：uni-app (Vue 3)
+> 版本：v3 | 更新时间：2026-11-30（补充 V33 AI 导入链路） | 后端：Spring Boot 3.3.5 | 前端：uni-app (Vue 3)
 
 ---
 
@@ -16,6 +16,7 @@
 - [8. 数据模型速查](#8-数据模型速查)
 - [9. 组别接口（V23 新增）](#9-组别接口v23-新增)
 - [10. 补充接口说明](#10-补充接口说明)
+- [11. AI 秩序册导入（V33 新增）](#11-ai-秩序册导入v33-新增)
 - [附录 A：接口总览](#附录-a接口总览)
 
 ---
@@ -1899,6 +1900,12 @@ GET /api/v1/matches/{id}/lock-status  🔒
 | 50 | `PUT` | `/api/v1/tournaments/{id}/teams/{participantId}` | 🔒 | 创建者编辑队伍（改队名/追加队员）；个人赛未开赛改名 |
 | 51 | `POST` | `/api/v1/files/avatars` | 🔒 | 上传头像图片（multipart，字段名 `file`） |
 | 52 | `GET` | `/api/v1/matches/{id}/lock-status` | 🔒 | 只读探测执裁锁持有状态（不抢锁，供前端遮罩/顶替确认） |
+| 53 | `POST` | `/api/v1/tournament-import/jobs` | 🔒 | 上传秩序册（1~3 文件）创建 AI 解析任务（`consent=true`） |
+| 54 | `GET` | `/api/v1/tournament-import/jobs/{id}` | 🔒 | 轮询导入任务状态（完成时带 `draftId`） |
+| 55 | `GET` | `/api/v1/tournament-import/drafts` | 🔒 | 我的 AI 导入草稿列表 |
+| 56 | `GET` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 草稿详情（中间 Schema + 映射失败项） |
+| 57 | `PUT` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 复核页增量保存（整份中间 Schema 覆盖） |
+| 58 | `POST` | `/api/v1/tournament-import/drafts/{id}/submit` | 🔒 | 校验通过后提交建赛 |
 
 ---
 
@@ -2089,5 +2096,132 @@ PUT /api/v1/matches/{id}/report-meta  🔒
 | 战报签名（5 枚） | `reportLeftParticipantSignature`、`reportRightParticipantSignature`、`reportRefereeSignature`、`reportChiefRefereeSignature`、`reportAssistantRefereeSignature` |
 
 **响应** — 无返回体 (`null`)。
+
+---
+
+## 11. AI 秩序册导入（V33 新增）
+
+> 链路：上传秩序册 → 解析（POI / PDFBox）→ LLM 多模型抽取 → 中间 Schema 草稿 → 复核页人工校正/补录 → 提交建赛。
+> 所有端点需登录（未登录 401），且只能访问本人的 job/draft。
+> 上传约束：`consent=true`（数据使用同意）；1~3 个文件；单文件 ≤20MB、合计 ≤40MB；页数上限 120；每用户每日 5 次解析（超限 429）。
+> LLM 未配置时创建任务直接失败（`LLM_NOT_CONFIGURED`）；扫描版 PDF 需要主/交叉双模型。
+> 中间 Schema 版本 v1，`draft_json` 整份存取；保存不做业务校验，提交时才跑 `DraftValidator` 阻断。
+
+### 11.1 创建解析任务
+
+```
+POST /api/v1/tournament-import/jobs  🔒
+```
+
+`multipart/form-data`：
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `files` | file[] | 与 `file` 二选一 | 1~3 个秩序册文件；`files` 非空时优先 |
+| `file` | file | 兼容旧单文件 | |
+| `consent` | boolean | 是 | 必须为 `true`，否则 400 |
+
+**响应** — `TournamentImportJobVO`
+
+```json
+{
+  "id": 12,
+  "status": "PENDING",
+  "docType": "PDF",
+  "fileName": "秩序册.pdf",
+  "pageCount": 36,
+  "errorCode": null,
+  "draftId": null,
+  "createdAt": "2026-11-30T10:00:00",
+  "updatedAt": "2026-11-30T10:00:00"
+}
+```
+
+状态：`PENDING` 排队 → `PARSING` 解析 → `EXTRACTING` LLM 抽取 → `COMPLETED`（`draftId` 非空）/ `FAILED`（`errorCode`）。
+
+### 11.2 轮询任务
+
+```
+GET /api/v1/tournament-import/jobs/{id}  🔒
+```
+
+响应同上；前端 1~3 秒轮询，`COMPLETED` 后带 `draftId` 跳复核页。
+
+### 11.3 我的草稿列表
+
+```
+GET /api/v1/tournament-import/drafts  🔒
+```
+
+**响应** — `TournamentImportDraftSummaryVO[]`：`id`/`jobId`/`schemaVersion`/`status`/`submittedTournamentId`/`expiresAt`/`updatedAt`。  
+`status`：`EDITING` / `SUBMITTED` / `EXPIRED`（草稿 7 天过期，同时删除原文件）。
+
+### 11.4 草稿详情
+
+```
+GET /api/v1/tournament-import/drafts/{id}  🔒
+```
+
+**响应** — `TournamentImportDraftDetailVO`：摘要字段 + `draft`（中间 Schema JSON）+ `mappingFailures[]`（`id`/`divisionName`/`rawRuleText`/`nearestSuggestion`/`resolution`）。  
+`resolution`：`PENDING` / `MAPPED` / `MANUAL` / `REJECTED`；存在 `PENDING` 时提交会被拒绝。
+
+### 11.5 保存草稿
+
+```
+PUT /api/v1/tournament-import/drafts/{id}  🔒
+```
+
+请求体：中间 Schema JSON 全量（整份覆盖）。保存阶段只做归属/状态校验，**不做业务校验**。
+
+**响应** — 无返回体 (`null`)。
+
+### 11.6 提交建赛
+
+```
+POST /api/v1/tournament-import/drafts/{id}/submit  🔒
+```
+
+**请求体**（可选）— `DraftConverter.SubmitOptions`
+
+```json
+{
+  "refereePassword": "12345678",
+  "adminRefereePassword": "87654321",
+  "teamMatchTemplate": 1,
+  "customItems": [],
+  "rankingTemplate": "badminton"
+}
+```
+
+> 提交时执行 `DraftValidator`：校验不通过返回 400，`data` 为阻断清单（`ValidationResult.blockings`）；通过后调用既有 `createTournament` 并回填 `submitted_tournament_id`。并发/重复提交 400；接力模板无法映射（`RelayUnmappableException`）400。
+
+**响应**
+
+```json
+{ "draftId": 34, "tournamentId": "1844", "status": "SUBMITTED" }
+```
+
+### 11.7 中间 Schema v1 顶层结构（draft_json）
+
+> 仅列契约；字段级校验以 `DraftValidator` / `TournamentCreationFactory` 为准。AI 抽取值统一为 `{ value, confidence, evidence }`，`confidence ∈ high|low|null`（null=文档未提及）。
+
+| 字段 | 说明 |
+|---|---|
+| `schemaVersion` | 恒 1 |
+| `meta` | `{docType, fileName, fileHash, pageCount}`，解析层生成 |
+| `sportType` / `participantType` | 0 羽毛球 / 1 排球；0 个人 / 1 团体 |
+| `tournament` | `{name, location}` |
+| `divisions[]` | 形态 A（羽毛球个人赛）：1~16 个组别 |
+| `teams[]` | 形态 B（排球/羽毛球团体）：≥2 队 |
+| `ruleMapping` | 形态 B 在顶层；形态 A 在 `divisions[]` 内 |
+| `crossCheck` / `stats` / `extractionFailures` | 系统生成：分歧、低置信计数、抽取失败段 |
+
+**形态 A 组别**：`name`、`playerCount`(1/2)、`players[{name, seed, members[2]}]`、`ruleMapping`、`drawMode`(`auto`/`manual-groups`)、`groups`(int[][])、`excluded`(用户操作，不参与抽取)。
+
+**形态 B 队伍**：`name`、`seed`、`members[{name, jerseyNumber, libero, captain}]`；排球球衣号>0 且队内唯一，队长每队恰 1，羽毛球形态忽略球衣号/自由人。
+
+**ruleMapping**：`status`(`OK`/`NEAR_MATCH`/`UNMAPPABLE`)、`unmappableReasons[]`、`evidence[]`、`tournamentType`(0/1/2)、`knockoutSlots`、`knockoutRounds`、`qualifiersPerGroup`、`roundRobinRounds`、`rule{bestOf,gamesToWin,pointsToWin,decidingPointsToWin,enableDeuce,capPoint,forceFullGames}`、`roundRules[{stageType,roundNum,rule}]`、`rankingPriorities`、`thirdPlaceEnabled`。
+
+**复核页注入（不进 draft）**：`teamMatchTemplate`、`refereePassword`、`adminRefereePassword`、`rankingTemplate`。
 
 ---

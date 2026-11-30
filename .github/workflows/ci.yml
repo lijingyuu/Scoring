@@ -53,6 +53,27 @@ jobs:
       - name: Build H5（捕获模板/引用级错误）
         run: npm run build:h5
 
+  admin-web:
+    name: 后台管理构建（Node 20）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web/admin-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: web/admin-web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: 模板绑定静态检查
+        run: npm run check:sfc
+      - name: 构建
+        run: npm run build
+
   gitleaks:
     name: 密钥扫描（仅当前代码，不扫历史）
     runs-on: ubuntu-latest

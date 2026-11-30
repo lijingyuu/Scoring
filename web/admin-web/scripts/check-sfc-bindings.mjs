@@ -3,9 +3,11 @@
 // 脚本作用域则直接 ReferenceError。Vite 构建不会发现，所以单独做一次静态检查。
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parse, compileScript, compileTemplate } from '@vue/compiler-sfc'
 
-const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
+// 用 fileURLToPath 解码百分号转义，避免 Windows 中文/空格路径下 scandir ENOENT
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SRC = join(ROOT, 'src')
 
 function walk(dir, out = []) {
