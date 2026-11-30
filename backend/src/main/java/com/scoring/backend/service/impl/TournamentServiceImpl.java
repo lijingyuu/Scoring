@@ -747,15 +747,15 @@ public class TournamentServiceImpl implements TournamentService {
                 .map(StrUtil::trim)
                 .collect(Collectors.toList());
         if (slots.size() != defaultSlots.size()) {
-            throw new IllegalArgumentException("slots size does not match knockout slots");
+            throw new IllegalArgumentException("手动签位数量与淘汰赛签位数不一致");
         }
         if (new HashSet<>(slots).size() != slots.size()) {
-            throw new IllegalArgumentException("slots contain duplicate player");
+            throw new IllegalArgumentException("手动签位存在重复选手");
         }
         Set<String> expected = new HashSet<>(defaultSlots);
         Set<String> actual = new HashSet<>(slots);
         if (!expected.equals(actual)) {
-            throw new IllegalArgumentException("slots do not match qualifiers");
+            throw new IllegalArgumentException("手动签位必须与晋级者集合一致，只能调整位置不能换人");
         }
         return slots;
     }
