@@ -23,6 +23,10 @@ import java.util.TreeSet;
  * <p>evidence 归一化规则：去所有空白 + 全半角统一后，quote 必须能在对应解析文本中命中；
  * 未命中 ⇒ 该字段 confidence 强制降 low + warning（不阻断，实施方案 §5#5）。</p>
  *
+ * <p>人工录入字段（复核页 manualFields，见 {@link ManualFields}）：仅这些路径免「必须有 evidence」与
+ * evidence 锚定两项，取值域、value/confidence 一致性、名单/规则/重复等业务校验一律照旧；
+ * 构造入参 manualEvidenceBasis 为空时行为与人工录入接入前逐字一致。</p>
+ *
  * <p>组别排除（Schema §5.2/§8.5.7，2026-11-17 产品决策③）：excluded=true 的组别跳过全部阻断项与
  * 计数（组别名/重名/规则映射均不参与），全部组别被排除 ⇒ 新阻断 all-divisions-excluded；
  * 当草稿携带 stats 块且存在排除组别时，同步重算 stats（不计被排除组别，disagreements 同步剔除
@@ -50,8 +54,28 @@ public class DraftValidator {
 
     private final AnchoringTextProvider anchoring;
 
+    /**
+     * 复核页人工录入字段：键=canonical path（集合即白名单命中集），值=该字段人工编辑前的 evidence。
+     * 人工字段自身只免「必须有 evidence + evidence 锚定」两项（值以人工输入为准，天生无原文出处）；
+     * 但它原先借给子字段的出处从本表继承，未改的 seed / 号码 / 队长等照常校验，
+     * 名单、规则、重复等业务校验一律不变。
+     */
+    private final Map<String, List<Draft.Evidence>> manualEvidenceBasis;
+
     public DraftValidator(AnchoringTextProvider anchoringTextProvider) {
+        this(anchoringTextProvider, Collections.emptyMap());
+    }
+
+    public DraftValidator(AnchoringTextProvider anchoringTextProvider,
+                          Map<String, List<Draft.Evidence>> manualEvidenceBasis) {
         this.anchoring = anchoringTextProvider;
+        this.manualEvidenceBasis = manualEvidenceBasis == null
+                ? Collections.emptyMap() : manualEvidenceBasis;
+    }
+
+    /** 该路径是否为复核页人工录入字段 */
+    private boolean isManualField(String path) {
+        return !manualEvidenceBasis.isEmpty() && manualEvidenceBasis.containsKey(path);
     }
 
     /**
@@ -144,6 +168,7 @@ public class DraftValidator {
         boolean hasOwn = own != null && !own.isEmpty();
         List<Draft.Evidence> effective = hasOwn ? own : contextEvidence;
 
+        boolean manual = isManualField(path);
         if (confidence == null) {
             // null ⇒ value=null 且 evidence=[]
             if (w.getValue() != null) {
@@ -159,13 +184,20 @@ public class DraftValidator {
             if (w.getValue() == null) {
                 r.addBlocking(path, "confidence-pairing", "confidence 为 " + confidence + " 时 value 不能为 null");
             }
-            if (!hasOwn && (contextEvidence == null || contextEvidence.isEmpty())) {
+            // 人工录入字段（复核页手填/清除）天生没有原文出处：只免"必须有 evidence"与锚定两项，
+            // 取值域与 value/confidence 一致性照旧复算
+            if (!manual && !hasOwn && (contextEvidence == null || contextEvidence.isEmpty())) {
                 r.addBlocking(path, "confidence-pairing",
                         "confidence 为 " + confidence + " 时必须有 evidence");
             }
-            if (hasOwn) {
+            if (!manual && hasOwn) {
                 anchorEvidence(path, own, r);
             }
+        }
+        if (manual) {
+            // 借用本字段出处的子字段，改用人工编辑前的 evidence 作配对基准
+            List<Draft.Evidence> basis = hasOwn ? own : manualEvidenceBasis.get(path);
+            return basis == null ? Collections.emptyList() : basis;
         }
         return effective == null ? Collections.emptyList() : effective;
     }
@@ -194,6 +226,12 @@ public class DraftValidator {
 
     /** 形态 A 双打成员逐名锚定（Schema §5.2：原始字符串数组，锚定逐名执行，借用所属参赛方 name 的 evidence） */
     private void anchorMember(String path, String member, List<Draft.Evidence> nameEvidence, ValidationResult r) {
+        // 人工补录的双打成员（divisions[i].players[j].members 整数组）没有文档出处，跳过锚定；
+        // 成员数、空名、重名等名单校验照旧
+        int bracket = path.lastIndexOf('[');
+        if (bracket > 0 && isManualField(path.substring(0, bracket))) {
+            return;
+        }
         if (nameEvidence == null || nameEvidence.isEmpty() || nameEvidence.get(0) == null || member == null) {
             return;
         }

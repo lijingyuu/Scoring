@@ -41,6 +41,14 @@ public class TournamentImportDraft {
     @TableField("draft_json")
     private String draftJson;
 
+    /**
+     * 人工录入字段元数据（V34）：{ "&lt;canonical path&gt;": { value, original } }。
+     * draft_json 存的是"生效草稿"（人工值已写入），本列只记录哪些字段是人工录入的、以及首次编辑前的
+     * 整份 wrapper / 裸数组，供详情回显、提交时免配对出处判定与留档摘录。NULL 等价于无人工字段。
+     */
+    @TableField("manual_fields_json")
+    private String manualFieldsJson;
+
     private String status;
 
     @TableField("submitted_tournament_id")
@@ -65,6 +73,8 @@ public class TournamentImportDraft {
     public void setSchemaVersion(Integer schemaVersion) { this.schemaVersion = schemaVersion; }
     public String getDraftJson() { return draftJson; }
     public void setDraftJson(String draftJson) { this.draftJson = draftJson; }
+    public String getManualFieldsJson() { return manualFieldsJson; }
+    public void setManualFieldsJson(String manualFieldsJson) { this.manualFieldsJson = manualFieldsJson; }
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
     public String getSubmittedTournamentId() { return submittedTournamentId; }

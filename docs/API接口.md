@@ -2091,3 +2091,17 @@ PUT /api/v1/matches/{id}/report-meta  🔒
 **响应** — 无返回体 (`null`)。
 
 ---
+
+### 10.7 AI 建赛草稿复核
+
+以下接口均需登录，草稿仅归属人可读写。`GET /api/v1/tournament-import/drafts` 返回本人的草稿列表，`displayName` 优先使用赛事名称，其次文件名，未取得时为 `null`。`GET /api/v1/tournament-import/drafts/{id}` 在 `data.draft` 返回当前草稿，在 `data.manualFields` 单独返回按字段路径索引的人工录入记录；无人工记录时为 `{}`。抽取使用的中间 Schema 仍为 v1。
+
+`PUT /api/v1/tournament-import/drafts/{id}` 保存整份复核快照，新客户端同时提交 `draft` 和 `manualFields`，旧客户端仍可提交裸草稿。人工记录格式示例：
+
+```json
+{"teams[0].members[2].jerseyNumber":{"value":8,"original":null}}
+```
+
+`value` 必须和草稿同位置的有效值一致；`original` 是修改前的识别字段（含已有出处），人工新增时为 `null`。可人工修改赛事名称、地点、队名与种子、队员姓名／号码／队长／自由人，以及个人参赛方的姓名／种子／双打成员。删行或移动时应同步这些字段路径。人工输入不需要原文引文，人数、号码、队长等建赛约束仍有效。只能保存编辑中的草稿。
+
+`POST /api/v1/tournament-import/drafts/{id}/submit` 根据**服务端最后保存成功**的草稿创建赛事；密码及适用的模板由提交请求传入。客户端须等待最新保存成功后再提交。成功响应含 `tournamentId`；如返回校验明细，可用 `data.blockings[].path` 定位要修改的字段。

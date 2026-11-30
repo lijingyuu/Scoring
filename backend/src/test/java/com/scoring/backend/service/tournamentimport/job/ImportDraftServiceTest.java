@@ -12,6 +12,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -25,7 +27,7 @@ import static org.mockito.Mockito.when;
  * 复核草稿服务并发/形状护栏用例（P1 Batch A）：
  * <ul>
  *   <li>B1：submit 用 CAS（EDITING→SUBMITTING）抢占，条件更新影响行≠1 ⇒ 拒绝提交且不建赛；</li>
- *   <li>W1-shape：saveDraft 按中间 Schema 形状校验，脏 JSON（裸值被包进 wrapper）在保存阶段即 400。</li>
+ *   <li>W1-shape：saveDraft 按中间 Schema 形状校验，脏 JSON（裸值被包进 wrapper）在保存阶段即 400；落库同样是 status=EDITING 条件更新（人工录入接入后与提交 CAS 互斥），因此桩走 selectList（行锁读）+ update(entity, wrapper)。</li>
  * </ul>
  * 纯 Mockito（不触网、不起 Spring）。
  */
@@ -78,6 +80,8 @@ class ImportDraftServiceTest {
     @Test
     void submitClaimsDraftBeforeRunningValidation() {
         when(draftMapper.selectById(9L)).thenReturn(editingDraft(9L));
+        // CAS 抢占成功后改走锁定读取最新内容，桩需同时满足 selectById（鉴权）与 selectList（取内容）
+        when(draftMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(editingDraft(9L)));
         when(draftMapper.update(any(TournamentImportDraft.class), any(QueryWrapper.class))).thenReturn(1);
 
         assertThrows(com.scoring.backend.service.tournamentimport.ValidationBlockedException.class,
@@ -94,7 +98,7 @@ class ImportDraftServiceTest {
     /** W1-shape 红测：裸值被包进 wrapper（rule.bestOf.value）⇒ 保存阶段即拒绝，并指明字段路径 */
     @Test
     void saveDraftRejectsWrappedBareValueWithPath() throws Exception {
-        when(draftMapper.selectById(10L)).thenReturn(editingDraft(10L));
+        when(draftMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(editingDraft(10L)));
         JsonNode body = objectMapper.readTree("{\"ruleMapping\":{\"rule\":{\"bestOf\":{\"value\":5}}}}");
 
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
@@ -102,13 +106,14 @@ class ImportDraftServiceTest {
 
         assertTrue(e.getMessage().contains("ruleMapping.rule.bestOf"),
                 "400 提示须指明出错路径：" + e.getMessage());
-        verify(draftMapper, never()).updateById(any(TournamentImportDraft.class));
+        verify(draftMapper, never()).update(any(TournamentImportDraft.class), any(QueryWrapper.class));
     }
 
     /** W1-shape 绿测：合法中间 Schema 形状照旧保存（唯一名锚回归：不得误伤正常草稿） */
     @Test
     void saveDraftAcceptsValidSchemaShape() throws Exception {
-        when(draftMapper.selectById(11L)).thenReturn(editingDraft(11L));
+        when(draftMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(editingDraft(11L)));
+        when(draftMapper.update(any(TournamentImportDraft.class), any(QueryWrapper.class))).thenReturn(1);
         JsonNode body = objectMapper.readTree("{\"schemaVersion\":1,"
                 + "\"sportType\":{\"value\":1,\"confidence\":\"high\"},"
                 + "\"tournament\":{\"name\":{\"value\":\"示例赛事\"}},"
@@ -118,7 +123,7 @@ class ImportDraftServiceTest {
         service.saveDraft("user-1", 11L, body);
 
         ArgumentCaptor<TournamentImportDraft> captor = ArgumentCaptor.forClass(TournamentImportDraft.class);
-        verify(draftMapper).updateById(captor.capture());
+        verify(draftMapper).update(captor.capture(), any(QueryWrapper.class));
         assertEquals(body.toString(), captor.getValue().getDraftJson());
         assertEquals(1, captor.getValue().getSchemaVersion());
     }
