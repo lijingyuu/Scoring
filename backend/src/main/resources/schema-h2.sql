@@ -404,6 +404,7 @@ CREATE TABLE tournament_import_draft (
   user_id VARCHAR(32) NOT NULL,
   schema_version INT NOT NULL,
   draft_json CLOB NOT NULL,
+  manual_fields_json CLOB,
   status VARCHAR(16) NOT NULL,
   submitted_tournament_id VARCHAR(64),
   expires_at TIMESTAMP NOT NULL,

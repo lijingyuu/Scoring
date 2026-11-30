@@ -63,6 +63,15 @@ public class DraftConverter {
         this(new DraftValidator(anchoring));
     }
 
+    /**
+     * 带人工录入白名单的构造：manualEvidenceBasis 键=人工字段 canonical path，值=该字段人工编辑前的
+     * evidence（供未改的子字段继续借用作配对基准）。传 null / 空 map 等价于无人工字段。
+     */
+    public DraftConverter(AnchoringTextProvider anchoring,
+                          java.util.Map<String, List<Draft.Evidence>> manualEvidenceBasis) {
+        this(new DraftValidator(anchoring, manualEvidenceBasis));
+    }
+
     public DraftConverter(DraftValidator validator) {
         this.validator = Objects.requireNonNull(validator, "validator");
     }
