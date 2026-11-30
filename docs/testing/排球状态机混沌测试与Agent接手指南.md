@@ -13,8 +13,8 @@
    - **⚠️ 严禁去测后端 HTTP 接口或搞微信小程序 UI 自动化**：后端只负责将事件流水存入 MySQL，不校验站位规则；微信小程序 UI 极其脆弱缓慢。本项目已搭建纯无头（Headless）状态机仿真体系，本机实测约 25~40 秒/场（瓶颈在全量状态序列化与存取回环重入，非毫秒级；测试基建的内存/超时修复已落地，过程细节可从 git 历史找回）。
 
 2. **核心工具与文件位置**：
-   - **仿真核心库**：`frontend/src/pages/volleyball/scoreboard-fuzzer.js`
-   - **环境垫片/Mock**：`frontend/src/pages/volleyball/fuzzer-env.js`
+   - **仿真核心库**：`frontend/tests/chaos/volleyball-scoreboard-fuzzer.js`
+   - **环境垫片/Mock**：`frontend/tests/helpers/fuzzer-env.js`
    - **Vitest 集成用例**：`frontend/src/pages/volleyball/scoreboard-fuzzer.test.js`
    - **阵容流程混沌用例**：`frontend/src/pages/volleyball/lineup-flow-fuzzer.test.js`（阵容流程混沌，走 fuzzer-env + useScoreboard onLoad）
    - **命令行执行脚本**：`frontend/scripts/run-fuzz.mjs`（单次）
@@ -153,7 +153,7 @@ npm --prefix frontend run fuzz -- --matches 1 --seed <ANOMALY_SEED>
 ## 7. 页面级 SFC 挂载测试能力（已实施）
 
 > **状态：共享基建已落地。**
-> `frontend/src/pages/volleyball/test-utils/lineup-mount.js` 导出 `mountLineup({ matchId, tournamentId, lockToken })`；`test-utils/volleyball-page-mocks.js` 集中注册 uni/请求/锁/权限/播报等 mock 栈。`lineup-mount-force-full-inherit.test.js` 已改用该 helper，覆盖非空绑定、首局/决胜局换边、第二局屏侧交换继承与「幽灵自由人」对照。
+> `frontend/tests/helpers/lineup-mount.js` 导出 `mountLineup({ matchId, tournamentId, lockToken })`；`frontend/tests/helpers/volleyball-page-mocks.js` 集中注册 uni/请求/锁/权限/播报等 mock 栈。`lineup-mount-force-full-inherit.test.js` 已改用该 helper，覆盖非空绑定、首局/决胜局换边、第二局屏侧交换继承与「幽灵自由人」对照。
 > 触发背景：2026-10-30「决胜局换边丢失自由人」事故（[[排球自由人绑定丢失事故复盘-20261102.md]]）。该缺陷是页面内引用时序问题，记分牌 fuzzer、后端混沌引擎都无法命中。
 
 ### 7.1 为什么现有无头体系不够
@@ -170,7 +170,7 @@ npm --prefix frontend run fuzz -- --matches 1 --seed <ANOMALY_SEED>
 ### 7.2 已落地的最小能力
 
 - 技术栈：`vitest` + `jsdom` + `@vue/test-utils`。
-- Mock 边界：`test-utils/volleyball-page-mocks.js` 集中注册 `@dcloudio/uni-app`（onLoad/redirectTo/showToast）、`@/utils/request`、`@/utils/match-lock`、`@/store/auth`、`@/utils/match-guard`、`use-lock-guard`、播报与导航替身。
+- Mock 边界：`frontend/tests/helpers/volleyball-page-mocks.js` 集中注册 `@dcloudio/uni-app`（onLoad/redirectTo/showToast）、`@/utils/request`、`@/utils/match-lock`、`@/store/auth`、`@/utils/match-guard`、`use-lock-guard`、播报与导航替身。
 - 入口：`mountLineup` 按真实页面参数挂载 `lineup.vue` 并触发 onLoad，让 `loadMatch()` 走 mock 的 `GET /record` 与 `GET /lineup-config`。
 - 断言：现有用例使用 `wrapper.vm` 快照；长期建议优先黑盒——点击按钮后继续「确认上场」，检查 `request` mock 收到的 `PUT /lineup-config` 请求体，减少对 `<script setup>` 内部命名的耦合。
 

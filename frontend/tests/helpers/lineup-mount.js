@@ -4,7 +4,7 @@ import './volleyball-page-mocks'
 import {
   getRegisteredOnLoadHandler,
   setRegisteredOnLoadHandler,
-} from '../fuzzer-env'
+} from './fuzzer-env'
 
 /**
  * 按真实页面进入参数挂载 lineup.vue，并触发 onLoad。
@@ -25,7 +25,7 @@ export async function mountLineup(matchIdOrOptions = {}) {
     lockToken = 'mock-token',
   } = options
 
-  const { default: Lineup } = await import('../lineup.vue')
+  const { default: Lineup } = await import('@/pages/volleyball/lineup.vue')
   setRegisteredOnLoadHandler(null)
   const wrapper = mount(Lineup, { global: { stubs: {} } })
   const handler = getRegisteredOnLoadHandler()

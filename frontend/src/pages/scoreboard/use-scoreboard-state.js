@@ -13,7 +13,7 @@ import {
  * 单一事实源，index.vue 现在是消费本模块的薄封装）：
  * - 比分/局数/发球权/历史栈等全部状态、快照构建与恢复、本地缓存读写
  *   （uni.setStorageSync / getStorageSync / removeStorageSync 保留真实调用，
- *   无头测试经 pages/scoreboard/fuzzer-env.js 垫片 mock）
+ *   无头测试经 frontend/tests/helpers/fuzzer-env.js 垫片 mock）
  * - 加分、撤销、换边、退赛、完局、临场规则归一化等全部状态转移与胜利条件判定
  *
  * 页面保留 UI 胶水：onLoad 流程、执裁权锁、uni.showModal/showActionSheet 确认、

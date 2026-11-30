@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { setupFuzzerEnvironment } from './fuzzer-env'
+import { setupFuzzerEnvironment } from '../../../tests/helpers/fuzzer-env'
 import { useScoreboardState } from './use-scoreboard-state'
 import { runtimeToSnapshot } from './badminton-recovery'
 import { deriveCourtView } from './court-position'

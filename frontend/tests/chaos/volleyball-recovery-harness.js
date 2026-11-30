@@ -11,8 +11,8 @@ import { effectScope } from 'vue'
 import {
   createEmptyLiberoRuntime,
   normalizeMatchState,
-} from './match-state'
-import { useScoreboard } from './composables/useScoreboard'
+} from '@/pages/volleyball/match-state'
+import { useScoreboard } from '@/pages/volleyball/composables/useScoreboard'
 
 export const MATCH_ID = 'm_recovery_incident_1107'
 export const TOURNAMENT_ID = 't_recovery_incident_1107'

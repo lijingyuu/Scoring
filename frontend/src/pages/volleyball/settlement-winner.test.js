@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { reactive } from 'vue'
 import { mount } from '@vue/test-utils'
-import { setupFuzzerEnvironment } from './fuzzer-env'
+import { setupFuzzerEnvironment } from '../../../tests/helpers/fuzzer-env'
 
 // 1. 初始化全局垫片
 setupFuzzerEnvironment()

@@ -19,10 +19,10 @@
  * FUZZ_MATCHES / FUZZ_SUMMARY_DIR 环境变量惯例与其保持一致。
  */
 import { effectScope } from 'vue'
-import { setupFuzzerEnvironment } from './fuzzer-env'
-import { useScoreboardState } from './use-scoreboard-state'
-import { deriveCourtView } from './court-position'
-import { runtimeToSnapshot } from './badminton-recovery'
+import { setupFuzzerEnvironment } from '../helpers/fuzzer-env'
+import { useScoreboardState } from '@/pages/scoreboard/use-scoreboard-state'
+import { deriveCourtView } from '@/pages/scoreboard/court-position'
+import { runtimeToSnapshot } from '@/pages/scoreboard/badminton-recovery'
 
 import { createPRNG } from './badminton-fuzzer'
 
