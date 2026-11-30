@@ -58,6 +58,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
 
 | 文档 | 内容 | 何时读 |
 |---|---|---|
+| [`docs/README.md`](docs/README.md) | 文档总入口（主文档/手册/测试/方案/归档分类） | 第一次看文档 |
 | [`docs/架构.md`](docs/架构.md) | 目录规范与分层、路由、数据流、部署拓扑 | 写代码前 / 了解整体 |
 | [`docs/数据库.md`](docs/数据库.md) | 24 张表字段字典 + 枚举 + 表关系 | 写 SQL / 条件渲染 |
 | [`docs/业务规则.md`](docs/业务规则.md) | 状态机、赛制流转、排名/晋级算法 | 写计分/排表逻辑 |
@@ -70,7 +71,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
  | [`docs/manuals/页面清单.md`](docs/manuals/页面清单.md) | 小程序页面路由 ↔ 中文说明 | 找页面/改分享链接 |
  | [`docs/manuals/羽毛球裁判操作说明书.md`](docs/manuals/羽毛球裁判操作说明书.md) | 羽毛球执裁全流程操作手册 | 裁判培训/验收 UI |
  | [`docs/manuals/排球裁判操作说明书.md`](docs/manuals/排球裁判操作说明书.md) | 排球执裁全流程操作手册 | 裁判培训/验收 UI |
- | [`docs/manuals/排球计分板.md`](docs/manuals/排球计分板.md) | 排球记分板模块：架构、数据流、自由人/换人/换边规则、接口依赖 | 改排球记分板/状态机 |
+ | [`docs/modules/排球计分板.md`](docs/modules/排球计分板.md) | 排球记分板模块：架构、数据流、自由人/换人/换边规则、接口依赖 | 改排球记分板/状态机 |
  | [`docs/testing/测试策略.md`](docs/testing/测试策略.md) | 跑测命令、测试架构、已知问题、手动验收、线上混沌账号 | 写测试/验收 |
  | [`docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md`](docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md) | 羽毛球混沌仿真与回放 | 改引擎/状态机后回归 |
  | [`docs/testing/排球状态机混沌测试与Agent接手指南.md`](docs/testing/排球状态机混沌测试与Agent接手指南.md) | 排球混沌仿真与回放 | 改排球状态机后回归 |
@@ -83,7 +84,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
  | [`docs/plans/羽毛球双打拆分与四半区沙盘-可行性报告-20261025.md`](docs/plans/羽毛球双打拆分与四半区沙盘-可行性报告-20261025.md) | 双打选手拆分存储 + 四半区实时沙盘可行性（结论：可行） | 改双打创建/记分牌站位时读 |
  | [`docs/plans/执裁锁遮罩-待处理清单-20261024.md`](docs/plans/执裁锁遮罩-待处理清单-20261024.md) | 执裁锁全屏遮罩改造待处理清单（逐条附 文件:行 证据） | 改执裁锁/遮罩交互时读 |
  | [`docs/plans/羽毛球执裁链路对齐排球-事件上云与服务端恢复方案.md`](docs/plans/羽毛球执裁链路对齐排球-事件上云与服务端恢复方案.md) | 羽毛球事件上云与服务端恢复对齐排球（已落地 + 两轮对抗审查闭环） | 改羽毛球事件同步/恢复时读 |
- | [`docs/plans/README.md`](docs/plans/README.md) | 方案文档总索引（含未在下方逐条列出的 AI 建赛/六维度优化方案） | 查方案 / 新写方案前 |
+ | [`docs/plans/README.md`](docs/plans/README.md) | 方案文档索引（活跃方案 + 归档路径） | 查方案 / 新写方案前 |
  | [`docs/archive/审查与修复记录.md`](docs/archive/审查与修复记录.md) | 两轮全链路审查归档：结论、业务拍板、遗留 backlog | 查历史决策/待办清单 |
  | [`docs/archive/全项目诊断报告-20261026.md`](docs/archive/全项目诊断报告-20261026.md) | 六维度全项目诊断快照（2026-10-26，含六维度优化方案的事实源） | 查历史诊断/评级 |
 
