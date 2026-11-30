@@ -2201,4 +2201,27 @@ POST /api/v1/tournament-import/drafts/{id}/submit  🔒
 { "draftId": 34, "tournamentId": "1844", "status": "SUBMITTED" }
 ```
 
+### 11.7 中间 Schema v1 顶层结构（draft_json）
+
+> 仅列契约；字段级校验以 `DraftValidator` / `TournamentCreationFactory` 为准。AI 抽取值统一为 `{ value, confidence, evidence }`，`confidence ∈ high|low|null`（null=文档未提及）。
+
+| 字段 | 说明 |
+|---|---|
+| `schemaVersion` | 恒 1 |
+| `meta` | `{docType, fileName, fileHash, pageCount}`，解析层生成 |
+| `sportType` / `participantType` | 0 羽毛球 / 1 排球；0 个人 / 1 团体 |
+| `tournament` | `{name, location}` |
+| `divisions[]` | 形态 A（羽毛球个人赛）：1~16 个组别 |
+| `teams[]` | 形态 B（排球/羽毛球团体）：≥2 队 |
+| `ruleMapping` | 形态 B 在顶层；形态 A 在 `divisions[]` 内 |
+| `crossCheck` / `stats` / `extractionFailures` | 系统生成：分歧、低置信计数、抽取失败段 |
+
+**形态 A 组别**：`name`、`playerCount`(1/2)、`players[{name, seed, members[2]}]`、`ruleMapping`、`drawMode`(`auto`/`manual-groups`)、`groups`(int[][])、`excluded`(用户操作，不参与抽取)。
+
+**形态 B 队伍**：`name`、`seed`、`members[{name, jerseyNumber, libero, captain}]`；排球球衣号>0 且队内唯一，队长每队恰 1，羽毛球形态忽略球衣号/自由人。
+
+**ruleMapping**：`status`(`OK`/`NEAR_MATCH`/`UNMAPPABLE`)、`unmappableReasons[]`、`evidence[]`、`tournamentType`(0/1/2)、`knockoutSlots`、`knockoutRounds`、`qualifiersPerGroup`、`roundRobinRounds`、`rule{bestOf,gamesToWin,pointsToWin,decidingPointsToWin,enableDeuce,capPoint,forceFullGames}`、`roundRules[{stageType,roundNum,rule}]`、`rankingPriorities`、`thirdPlaceEnabled`。
+
+**复核页注入（不进 draft）**：`teamMatchTemplate`、`refereePassword`、`adminRefereePassword`、`rankingTemplate`。
+
 ---
