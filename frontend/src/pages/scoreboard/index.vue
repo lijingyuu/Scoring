@@ -877,7 +877,7 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 0 14px 0 calc(14px + env(safe-area-inset-left));
-  padding-right: calc(14px + env(safe-area-inset-right));
+  padding-right: calc(120px + env(safe-area-inset-right));
   background: var(--block-2);
 }
 
