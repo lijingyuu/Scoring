@@ -146,15 +146,5 @@
     "backgroundColorTop": "#f2f2ec",
     "backgroundColorBottom": "#f2f2ec",
     "backgroundTextStyle": "dark"
-  },
-  "condition": {
-    "current": 0,
-    "list": [
-      {
-        "name": "羽毛球记分板",
-        "path": "pages/scoreboard/index",
-        "query": ""
-      }
-    ]
   }
 }

@@ -112,7 +112,12 @@
             :key="division.divisionId || index"
             class="group-card-lift lift"
           >
-            <view class="group-card" :class="groupClass(division)">
+            <view
+              class="group-card"
+              :class="groupClass(division)"
+              :hover-class="mockMode ? 'group-card--pressed' : 'none'"
+              @tap="openDemoScoreboard(division)"
+            >
               <view class="group-code">
                 <text class="group-code__main num">{{ divisionCode(division, index) }}</text>
                 <text class="group-code__sub">{{ divisionShortName(division.name) }}</text>
@@ -133,7 +138,7 @@
                   <text class="group-count">
                     <text class="group-count__num num">{{ division.playerCount || 0 }}</text> 位参赛
                   </text>
-                  <text class="group-state">{{ groupStateText(division) }}</text>
+                  <text class="group-state" :class="{ 'is-cta': mockMode }">{{ mockMode ? '进入记分 →' : groupStateText(division) }}</text>
                 </view>
               </view>
             </view>
@@ -550,6 +555,15 @@ function groupStateText(division) {
   return '赛程未生成'
 }
 
+/** 样张构建里从组别卡直接进入记分板，用于无后端验收。 */
+function openDemoScoreboard(division) {
+  if (!mockMode.value) return
+  const singles = /单打/.test(String(division?.name || ''))
+  uni.navigateTo({
+    url: '/pages/scoreboard/index?playerCount=' + (singles ? 1 : 2),
+  })
+}
+
 function openRefereeAuth() {
   if (isArchived.value) return
   refereePassword.value = ''
@@ -949,6 +963,11 @@ async function savePasswords() {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
+}
+
+.group-state.is-cta {
+  color: var(--accent);
+  font-weight: 800;
 }
 
 .role-card {
