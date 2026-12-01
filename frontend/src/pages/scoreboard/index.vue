@@ -144,11 +144,13 @@
       </view>
     </view>
 
+    <!-- #ifdef H5 -->
     <view class="sb-rotate">
       <view class="sb-rotate__mark" />
       <text class="sb-rotate__title display-dynamic">请横屏使用记分板</text>
       <text class="sb-rotate__desc">横向握持设备，比分与操作区会完整展开。</text>
     </view>
+    <!-- #endif -->
 
     <view v-if="moreOpen" class="sb-veil" @tap="moreOpen = false">
       <view class="sb-sheet" @tap.stop>
@@ -521,11 +523,15 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useBadmintonScoreboardController } from '@/features/badminton-scoreboard/controller'
+import { useDemoScoreboardController } from '@/pages/dev/mock-scoreboard'
 import { navigateBackOrHome } from '@/utils/back-navigation'
+import { MOCK_ENABLED } from '@/utils/demo'
 import { useTheme } from '@/store/theme'
 import { deriveCourtView } from './court-position'
 
-const controller = useBadmintonScoreboardController()
+const controller = MOCK_ENABLED
+  ? useDemoScoreboardController()
+  : useBadmintonScoreboardController()
 const state = reactive(controller.state)
 const { openThemeSheet } = useTheme()
 
@@ -1858,6 +1864,7 @@ onUnmounted(() => {
 
 /* ---------- rotate hint ---------- */
 
+/* #ifdef H5 */
 @media (orientation: portrait) and (max-width: 700px) {
   .sb {
     display: none;
@@ -1902,4 +1909,5 @@ onUnmounted(() => {
     color: var(--on-block-muted);
   }
 }
+/* #endif */
 </style>

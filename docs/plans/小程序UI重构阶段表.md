@@ -392,7 +392,19 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 - 站位弹层复用 `pages/scoreboard/court-position.js` 的 `deriveCourtView`，与状态机同源；先发球方、锚点交换、交换场地、确认全部走控制器动作。
 - 结算：`settlement` 摘要展示胜方/比分/用时；`syncAndBack` 由按钮触发，自动结算仍由控制器 10s 定时器托管，页面不重复实现。
 - 返回：页面先处理本地弹层，再走 `controller.onBackPress()`；`onUnload` 与 `onUnmounted` 分别接控制器的冲刷释锁与定时器清理。
-- 验证：`build:mp-weixin:demo` 通过；`wcsc -lc` 编译全部 wxss 0 失败；`wcc` 编译全部 wxml 0 失败；H5 844×390 截图核对主记分板、更多菜单、临场规则、站位弹层。
+- 样张通道：demo 构建（`VITE_USE_MOCK=true`）下页面使用 `pages/dev/mock-scoreboard.js` 的本地控制器，复刻同一套 `state`/`actions` 语义（站位、局末、决胜局换边、退赛、重置、规则、结算），不连后端、不抢锁；普通构建 `MOCK_ENABLED=false`，走真实控制器。页面默认双打开局，便于验收站位弹层。
+- 验收入口：`pages.json` 增加了 `condition` 编译模式“羽毛球记分板”；微信开发者工具里选该编译模式即可直接进入，不需要真实比赛。
+
+**P2 微信开发者工具验收**
+
+1. `cd frontend && npm run build:mp-weixin:demo`，导入 `frontend/dist/build/mp-weixin`。
+2. 编译模式选“羽毛球记分板”（或直接打开 `pages/scoreboard/index`）。
+3. 开局站位：选先发球方 → 交换站位 / 交换场地 → 确认站位。
+4. 加分、撤销、换边；连续加到 21 分看局末弹层，确认后看局间站位。
+5. 更多 → 临场规则（1/3/5 局、每局分数、追分、封顶）→ 保存后顶部赛制文案变化。
+6. 更多 → 退赛 → 确认 → 结算；更多 → 重置 → 确认 → 回到开局站位。
+7. 顶部外观、静音可用；真机进入页面应自动横屏。
+- 验证：`build:mp-weixin:demo` 通过；`wcsc -lc` 编译全部 wxss 0 失败；`wcc` 编译全部 wxml 0 失败；H5 844×390 走通“开局站位 → 加分 → 撤销 → 21 分触发局末 → 局间站位 → 退赛确认 → 结算”“规则改成 1 局 5 分 → 保存生效”“重置 → 回到开局站位”三条链路。
 
 ---
 
@@ -570,7 +582,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 |---|---|---|---|---|
 | P0 设计系统底座 | 已完成 | f24e8ee / 5abb0d6 / dbf6549 / 1d32416 | 2026-12-01 | 验收通过；三色条/硬编码 VOLT 已修复，三色扫描零串色 |
 | P1 产品壳 | 待验收 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e / 315508c / de37d15 / a7aa0b2 / 95f790c / 2a62307 / a3daa8a | 2026-12-01 | 大厅/我的/详情；env 驱动样张；去开发化；无 filter 硬投影（修整层发糊）；切页改单页双视图常驻；575 tests；三色隔离通过 |
-| P2 羽毛球记分板 | 待验收 | a64fb56 | 2026-12-01 | 横屏记分板；全部决策弹层；站位沙盘复用 court-position；结算/执裁锁/只读；wxss+wxml 编译校验通过 |
+| P2 羽毛球记分板 | 待验收 | a64fb56 / 52be94a / cb9fb64 | 2026-12-01 | 横屏记分板；全部决策弹层；站位沙盘复用 court-position；结算/执裁锁/只读；demo 构建走本地样张控制器，无需后端；wxss+wxml 编译校验通过 |
 | P3 排球记分板 + 阵容 | 待开始 | | | |
 | P4 战报 | 待开始 | | | |
 | P5 建赛流程 | 待开始 | | | |
