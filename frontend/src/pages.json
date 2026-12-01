@@ -1,16 +1,21 @@
 {
   "pages": [
     {
-      "path": "pages/dev/ui-kit"
-    },
-    {
-      "path": "pages/index/index"
+      "path": "pages/index/index",
+      "style": {
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
+      }
     },
     {
       "path": "pages/mine/index"
     },
     {
-      "path": "pages/tournament/detail"
+      "path": "pages/tournament/detail",
+      "style": {
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark"
+      }
     },
     {
       "path": "pages/tournament/team-match"
@@ -53,6 +58,9 @@
     },
     {
       "path": "pages/auth/pc-confirm"
+    },
+    {
+      "path": "pages/dev/ui-kit"
     }
   ],
   "subPackages": [
