@@ -382,6 +382,18 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 
 **出口**：所有决策都能走完；退赛/重置/结算闭环。
 
+**P2 已实现（2026-12-01）**
+
+- 路由与方向：`pages/scoreboard/index`，`pages.json` 配 `pageOrientation: "landscape"`、`disableScroll: true`、深色底；竖屏窄屏时用 CSS 媒体查询显示“请横屏使用记分板”，不伪造业务状态。
+- 页面壳：`ScoreShell` 深色横屏，顶部返回 / 赛事标识 / 第 N 局 / 执裁状态 / 外观 / 静音；`ScoreShell` 现在也会跟随强调色，并自带 `ThemeSheet` 与 `UiToast`。
+- 比分区：左右队名（双打显示搭档名单）、本局大比分、局分条、发球标记、当前局与赛制标签、已结束局比分条。
+- 操作区：左右 `+1`、撤销（`canJudge && historyStack.length`）、换边、更多菜单（临场规则 / 双方退赛 / 交换站位 / 重置比赛）。
+- 决策弹层：局末（`game-end`）、决胜局技术换边（`final-game-side-switch`）、双打开局站位（`court-placement`）、局间站位（`next-game-court-placement`）、退赛/重置确认、结算、执裁锁、只读条。
+- 站位弹层复用 `pages/scoreboard/court-position.js` 的 `deriveCourtView`，与状态机同源；先发球方、锚点交换、交换场地、确认全部走控制器动作。
+- 结算：`settlement` 摘要展示胜方/比分/用时；`syncAndBack` 由按钮触发，自动结算仍由控制器 10s 定时器托管，页面不重复实现。
+- 返回：页面先处理本地弹层，再走 `controller.onBackPress()`；`onUnload` 与 `onUnmounted` 分别接控制器的冲刷释锁与定时器清理。
+- 验证：`build:mp-weixin:demo` 通过；`wcsc -lc` 编译全部 wxss 0 失败；`wcc` 编译全部 wxml 0 失败；H5 844×390 截图核对主记分板、更多菜单、临场规则、站位弹层。
+
 ---
 
 ### P3 · 排球记分板 + 阵容（2 个路由）
@@ -558,7 +570,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 |---|---|---|---|---|
 | P0 设计系统底座 | 已完成 | f24e8ee / 5abb0d6 / dbf6549 / 1d32416 | 2026-12-01 | 验收通过；三色条/硬编码 VOLT 已修复，三色扫描零串色 |
 | P1 产品壳 | 待验收 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e / 315508c / de37d15 / a7aa0b2 / 95f790c / 2a62307 / a3daa8a | 2026-12-01 | 大厅/我的/详情；env 驱动样张；去开发化；无 filter 硬投影（修整层发糊）；切页改单页双视图常驻；575 tests；三色隔离通过 |
-| P2 羽毛球记分板 | 待开始 | | | |
+| P2 羽毛球记分板 | 待验收 | a64fb56 | 2026-12-01 | 横屏记分板；全部决策弹层；站位沙盘复用 court-position；结算/执裁锁/只读；wxss+wxml 编译校验通过 |
 | P3 排球记分板 + 阵容 | 待开始 | | | |
 | P4 战报 | 待开始 | | | |
 | P5 建赛流程 | 待开始 | | | |
