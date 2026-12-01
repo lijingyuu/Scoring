@@ -612,7 +612,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 | P1 产品壳 | 已完成 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e / 315508c / de37d15 / a7aa0b2 / 95f790c / 2a62307 / a3daa8a | 2026-12-01 | 大厅/我的/详情；env 驱动样张；去开发化；无 filter 硬投影（修整层发糊）；切页改单页双视图常驻；575 tests；三色隔离通过 |
 | P2 羽毛球记分板 | 已完成 | a64fb56 / 52be94a / cb9fb64 | 2026-12-01 | 横屏记分板；全部决策弹层；站位沙盘复用 court-position；结算/执裁锁/只读；demo 构建走本地样张控制器，无需后端；wxss+wxml 编译校验通过 |
 | P3 排球记分板 + 阵容 | 已完成 | 20c9e24 | 2026-12-02 | 横屏三栏记分板；六人轮转/换人/暂停倒计时/决胜局换边/结算/执裁锁；竖屏阵容主页面+编辑页+自由人；样张入口与本地控制器 |
-| P4 战报 + 签名 | 待验收 | 8c9593a / 77208fe | 2026-12-02 | 四张战报共用 ReportHero/GameScoreList/TeamItemList/SignatureList/ReportOverlays；个人/团体/接力/排球字段映射；签名画布按笔画包围盒裁剪导出并回传；封存/裁判验证/只读/登录引导；`--accent-on-block` 修复 COBALT 深底对比度；`AppDock solid` 防叠字；样张结算后进入战报；588 tests；H5 明暗×三色与小程序样张截图通过 |
+| P4 战报 + 签名 | 待验收 | 8c9593a / 77208fe / 54b1bf9 | 2026-12-02 | 四张战报共用 ReportHero/GameScoreList/TeamItemList/SignatureList/ReportOverlays；个人/团体/接力/排球字段映射；签名画布按笔画包围盒裁剪导出并回传；封存/裁判验证/只读/登录引导；`--accent-on-block` 修复 COBALT 深底对比度；`AppDock solid` 防叠字；样张结算后进入战报；修复样张局间换边、排球局间换边、中途退出确认（不再要求撤销到 0:0）、排球换人网格斜线/号码位置；589 tests；H5 明暗×三色与小程序样张截图通过 |
 | P5 建赛流程 | 待开始 | | | |
 | P6 队伍管理 + 归档 | 待开始 | | | |
 | P7 赛程与团体 | 待开始 | | | |
