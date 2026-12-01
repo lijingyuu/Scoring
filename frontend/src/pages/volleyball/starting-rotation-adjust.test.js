@@ -225,17 +225,12 @@ describe('Volleyball Scoreboard: 0:0 Starting Rotation Adjust', () => {
     expect(sb.matchEvents.value.some((item) => item.payload?.reason === 'undo')).toBe(true)
   })
 
-  it('出现比分后 canAdjustStartingRotation 变 false，弹窗自动收起', () => {
+  it('出现比分后 canAdjustStartingRotation 变 false，轮次修正入口关闭', () => {
     const sb = buildScoreboard()
-    sb.openRotationAdjustSheet()
-    expect(sb.isRotationAdjustSheetVisible.value).toBe(true)
 
     sb.addScore('left')
     vi.advanceTimersByTime(200)
 
     expect(sb.canAdjustStartingRotation.value).toBe(false)
-    expect(sb.isRotationAdjustSheetVisible.value).toBe(false)
-
-    sb.closeRotationAdjustSheet()
   })
 })

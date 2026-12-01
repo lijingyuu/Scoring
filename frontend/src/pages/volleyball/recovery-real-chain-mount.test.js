@@ -56,7 +56,6 @@ function buildOpeningLineupConfigResponse() {
 
 describe('排球跨设备恢复·真实挂载 lineup.vue 全链路回归（2026-11-07 事故）', () => {
   const createdScopes = []
-  let lineupWrapper = null
 
   function replayIncident(teams) {
     const instance = createScoreboardInstance(teams, buildInitialIncidentState())
@@ -88,8 +87,7 @@ describe('排球跨设备恢复·真实挂载 lineup.vue 全链路回归（2026-
       return Promise.resolve({})
     })
     globalThis.uni.redirectTo.mockClear()
-    lineupWrapper = await mountLineup({ matchId: MATCH_ID, tournamentId: TOURNAMENT_ID })
-    return lineupWrapper
+    return mountLineup({ matchId: MATCH_ID, tournamentId: TOURNAMENT_ID })
   }
 
   /** 事故中断帧的已知相位常量（左 5 步 / 右 4 步，两队相位错开）。 */
@@ -102,10 +100,6 @@ describe('排球跨设备恢复·真实挂载 lineup.vue 全链路回归（2026-
   })
 
   afterEach(() => {
-    if (lineupWrapper) {
-      lineupWrapper.unmount()
-      lineupWrapper = null
-    }
     for (const scope of createdScopes.splice(0)) {
       scope.stop()
     }

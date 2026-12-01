@@ -226,12 +226,12 @@ describe('Volleyball Scoreboard Fixes: side switch undo keeps roster-court consi
       const sb = createScoreboard(buildInitialState())
       const before = sb.leftTimeouts.value
 
-      sb.openTimeoutSheet()
-      sb.openTimeoutSheet()
+      sb.requestTimeout('left')
+      sb.requestTimeout('left')
       expect(sb.leftTimeouts.value).toBe(before - 1)
 
       vi.advanceTimersByTime(150)
-      sb.openTimeoutSheet()
+      sb.requestTimeout('left')
       expect(sb.leftTimeouts.value).toBe(before - 2)
     })
 

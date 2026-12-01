@@ -11,6 +11,7 @@ import {
   toggleSide,
 } from '@/pages/volleyball/match-state'
 import { useScoreboard } from '@/pages/volleyball/composables/useScoreboard'
+import { useVolleyballScoreboardController } from '@/features/volleyball-scoreboard/controller'
 
 /**
  * 记分牌无头动作词典（首发页动作见 lineup-flow-fuzzer 的 LINEUP_FLOW_ACTIONS）。
@@ -449,7 +450,7 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
   // 赛后 scope.stop() 整体释放，否则无组件实例挂载的副作用会跨场次永久残留，
   // 数百场连续仿真即耗尽 worker 堆内存（Ineffective mark-compacts OOM）
   let matchScope = effectScope()
-  let sb = matchScope.run(() => useScoreboard())
+  let sb = matchScope.run(() => useVolleyballScoreboardController())
 
   // 注入 match record 到 request mock
   const { request } = await import('@/utils/request')
@@ -503,7 +504,7 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
     matchScope.stop()
     vi.clearAllTimers()
     matchScope = effectScope()
-    sb = matchScope.run(() => useScoreboard())
+    sb = matchScope.run(() => useVolleyballScoreboardController())
     const freshHandler = getRegisteredOnLoadHandler()
     if (freshHandler) {
       await freshHandler(onLoadOptions)
@@ -833,7 +834,7 @@ export async function simulateVolleyballMatch(scenario, prng, options = {}) {
       const timeoutSide = prng.choice(['left', 'right'])
       const remaining = timeoutSide === 'left' ? sb.leftTimeouts.value : sb.rightTimeouts.value
       if (remaining > 0) {
-        sb.openTimeoutSheet()
+        sb.requestTimeout(timeoutSide)
         vi.advanceTimersByTime(100)
         matchStats.timeouts++
         actionHistory.push({ step: totalActionCount, action: 'TIMEOUT', side: timeoutSide })

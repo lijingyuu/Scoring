@@ -273,16 +273,16 @@ function snapshotLibero(setup) {
   }
 }
 
-function snapshotPage(vm) {
+function snapshotPage(controller) {
   return {
-    screenLeft: vm.screenLeftParticipantSide,
-    currentGameNo: vm.currentGameNo,
-    leftFirst: vm.leftTeam?.members?.[0]?.id || '',
-    rightFirst: vm.rightTeam?.members?.[0]?.id || '',
-    courtLeft: [...vm.draftLeftCourt],
-    courtRight: [...vm.draftRightCourt],
-    setupL: snapshotLibero(vm.draftLeftLiberoSetup),
-    setupR: snapshotLibero(vm.draftRightLiberoSetup),
+    screenLeft: controller.screenLeftParticipantSide.value,
+    currentGameNo: controller.currentGameNo.value,
+    leftFirst: controller.leftTeam.value?.members?.[0]?.id || '',
+    rightFirst: controller.rightTeam.value?.members?.[0]?.id || '',
+    courtLeft: [...controller.draftLeftCourt.value],
+    courtRight: [...controller.draftRightCourt.value],
+    setupL: snapshotLibero(controller.draftLeftLiberoSetup.value),
+    setupR: snapshotLibero(controller.draftRightLiberoSetup.value),
   }
 }
 
@@ -319,8 +319,7 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
     })
 
     await buildGame3Cache(matchId, { left: leftTeam, right: rightTeam })
-    const wrapper = await mountLineup(matchId)
-    const vm = wrapper.vm
+    const vm = await mountLineup(matchId)
     const page = snapshotPage(vm)
 
     expect(page.currentGameNo).toBe(3)
@@ -332,10 +331,9 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
 
     await vm.openLineupEditor('left')
     await flushPromises()
-    expect(vm.showLiberoBindingPanel).toBe(true)
-    expect(vm.currentResolvedMiddlePairIndexes.length).toBe(2)
+    expect(vm.isLiberoBindingPanelActive.value).toBe(true)
+    expect(vm.currentResolvedMiddlePairIndexes.value.length).toBe(2)
 
-    wrapper.unmount()
   })
 
   it('game2 entry (screenLeft=right) keeps both sides bound', async () => {
@@ -359,8 +357,7 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
     scope.stop()
 
     vi.useRealTimers()
-    const wrapper = await mountLineup(matchId)
-    const vm = wrapper.vm
+    const vm = await mountLineup(matchId)
     const page = snapshotPage(vm)
 
     expect(page.currentGameNo).toBe(2)
@@ -372,13 +369,12 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
 
     await vm.openLineupEditor('left')
     await flushPromises()
-    expect(vm.showLiberoBindingPanel).toBe(true)
+    expect(vm.isLiberoBindingPanelActive.value).toBe(true)
     await vm.backToSetupHome()
     await vm.openLineupEditor('right')
     await flushPromises()
-    expect(vm.showLiberoBindingPanel).toBe(true)
+    expect(vm.isLiberoBindingPanelActive.value).toBe(true)
 
-    wrapper.unmount()
   })
 
   it('game3 (deciding game) side switch keeps libero ids and pair indexes', async () => {
@@ -395,11 +391,10 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
     })
 
     await buildGame3Cache(matchId, { left: leftTeam, right: rightTeam })
-    const wrapper = await mountLineup(matchId)
-    const vm = wrapper.vm
+    const vm = await mountLineup(matchId)
     const before = snapshotPage(vm)
     expect(before.screenLeft).toBe('left')
-    expect(vm.showStartingSideSwitch).toBe(true)
+    expect(vm.canSwapStartingSides.value).toBe(true)
 
     vm.swapStartingSides()
     await flushPromises()
@@ -422,10 +417,9 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
 
     await vm.openLineupEditor('left')
     await flushPromises()
-    expect(vm.showLiberoBindingPanel).toBe(true)
-    expect(vm.currentResolvedMiddlePairIndexes.length).toBe(2)
+    expect(vm.isLiberoBindingPanelActive.value).toBe(true)
+    expect(vm.currentResolvedMiddlePairIndexes.value.length).toBe(2)
 
-    wrapper.unmount()
   })
 
   it('game1 side switch keeps libero ids and pair indexes', async () => {
@@ -446,12 +440,11 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
       return Promise.resolve({})
     })
 
-    const wrapper = await mountLineup(matchId)
-    const vm = wrapper.vm
+    const vm = await mountLineup(matchId)
     const before = snapshotPage(vm)
     expect(before.currentGameNo).toBe(1)
     expect(before.screenLeft).toBe('left')
-    expect(vm.showStartingSideSwitch).toBe(true)
+    expect(vm.canSwapStartingSides.value).toBe(true)
     expect([before.setupL.libero1Id, before.setupL.libero2Id]).toEqual(['A7', 'A8'])
 
     vm.swapStartingSides()
@@ -467,7 +460,6 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
     expect(after.setupR.pairIndexes).toEqual([2, 3])
     expect([after.setupR.libero1Id, after.setupR.libero2Id]).toEqual(['A7', 'A8'])
 
-    wrapper.unmount()
   })
 
   it('sanitize still drops libero ids that are absent from the roster', async () => {
@@ -497,8 +489,7 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
       return Promise.resolve({})
     })
 
-    const wrapper = await mountLineup(matchId)
-    const vm = wrapper.vm
+    const vm = await mountLineup(matchId)
     const loaded = snapshotPage(vm)
 
     expect(loaded.setupL.pairIndexes).toEqual([2, 3])
@@ -517,6 +508,5 @@ describe('lineup mount: cross-game libero inheritance + side swap', () => {
     expect(swapped.setupR.libero1Id).toBe('')
     expect(swapped.setupR.libero2Id).toBe('')
 
-    wrapper.unmount()
   })
 })

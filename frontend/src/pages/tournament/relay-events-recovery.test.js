@@ -14,8 +14,9 @@ import {
 /**
  * 接力赛「事件上云 + 服务端恢复」测试
  *
- * 驱动真实事件管道（match-events，注入 relay 版动作映射）+ 与 team-relay.vue
- * 动作函数严格同构的无头 harness，验证羽毛球同款的「锁交接 + 分数交接」在接力赛侧成立：
+ * 驱动真实事件管道（match-events，注入 relay 版动作映射）+ 与接力赛控制器
+ * （features/tournament-team-relay）动作函数严格同构的无头 harness，验证羽毛球同款的
+ * 「锁交接 + 分数交接」在接力赛侧成立：
  * - 换设备 / 清缓存后从服务端事件重放恢复比分、各段记录、换边镜像、撤销栈；
  * - 事件全部以 score_snapshot 落库（gameNo=段号，serveSide=最近得分方），
  *   换边事件不被后端 undo 补偿剔除（接力赛换边不进撤销栈）；
@@ -136,8 +137,8 @@ function createFakeServer() {
 const STORAGE_KEY = 'team_relay_scoreboard_state_match-1'
 
 /**
- * 与 team-relay.vue 动作函数严格同构的无头 harness（3 段、基准分 10、目标分 30）。
- * 页面改动作逻辑时必须同步这里——本文件是页面动作/恢复链路的行为规格。
+ * 与 features/tournament-team-relay 控制器动作函数严格同构的无头 harness（3 段、基准分 10、目标分 30）。
+ * 控制器改动作逻辑时必须同步这里——本文件是动作/恢复链路的行为规格。
  */
 function createRelayHarness(server, options = {}) {
   const detail = ref({

@@ -1,6 +1,4 @@
 import { describe, it, expect, vi } from 'vitest'
-import { reactive } from 'vue'
-import { mount } from '@vue/test-utils'
 import { setupFuzzerEnvironment } from '../../../tests/helpers/fuzzer-env'
 
 // 1. 初始化全局垫片
@@ -52,8 +50,6 @@ vi.mock('@/utils/match-lock', () => ({
 
 import { useScoreboard } from './composables/useScoreboard'
 import { normalizeMatchState, saveMatchState, swapMatchStateSides } from './match-state'
-import ScoreboardPhone from './components/ScoreboardPhone.vue'
-import ScoreboardPad from './components/ScoreboardPad.vue'
 
 function createScoreboard(matchId) {
   const state = normalizeMatchState({
@@ -78,27 +74,14 @@ function createScoreboard(matchId) {
   return sb
 }
 
-function retireViaSheet(sb, tapIndex) {
-  const uniGlobal = globalThis.uni
-  const original = uniGlobal.showActionSheet
-  uniGlobal.showActionSheet = vi.fn(({ success }) => success({ tapIndex }))
-  try {
-    sb.openRetireSheet()
-  } finally {
-    uniGlobal.showActionSheet = original
-  }
+function retireViaDecision(sb, side) {
+  expect(sb.requestRetire(side)).toBe(true)
+  expect(sb.pendingDecision.value).toBe('confirm-retire')
+  expect(sb.pendingRetireSide.value).toBe(side)
+  expect(sb.confirmRetire()).toBe(true)
 }
 
-function assertSettlementCard(wrapper, expected) {
-  const names = wrapper.findAll('.settlement-team-name')
-  expect(names.map((node) => node.text())).toEqual(expected.names)
-  expect(names[0].classes()).toContain('winner')
-  expect(names[1].classes()).not.toContain('winner')
-  expect(wrapper.find('.settlement-score').text()).toBe(expected.score)
-  expect(wrapper.find('.settlement-games').text()).toBe(expected.games)
-}
-
-describe('Volleyball settlement card: 胜方名 胜 负方名', () => {
+describe('Volleyball settlement: 胜方名 胜 负方名', () => {
   it('左胜：胜方名在前，负方名在后', () => {
     const sb = createScoreboard('m_settlement_left')
     sb.leftGameWins.value = 2
@@ -130,12 +113,6 @@ describe('Volleyball settlement card: 胜方名 胜 负方名', () => {
     expect(sb.settlementLoserTeamName.value).toBe('左队')
     expect(sb.settlementScoreText.value).toBe('2 : 0')
     expect(sb.settlementScoreSummary.value).toBe('25:20, 25:18')
-
-    const wrapper = mount(ScoreboardPhone, { props: { ctx: reactive(sb) } })
-    assertSettlementCard(wrapper, { names: ['右队', '左队'], score: '2 : 0', games: '25:20, 25:18' })
-
-    const padWrapper = mount(ScoreboardPad, { props: { ctx: reactive(sb) } })
-    assertSettlementCard(padWrapper, { names: ['右队', '左队'], score: '2 : 0', games: '25:20, 25:18' })
   })
 
   it('无退赛且局分并列：保持左前右后、0 : 0、无高亮', () => {
@@ -149,14 +126,6 @@ describe('Volleyball settlement card: 胜方名 胜 负方名', () => {
     expect(sb.settlementLoserTeamName.value).toBe('右队')
     expect(sb.settlementScoreText.value).toBe('0 : 0')
     expect(sb.settlementScoreSummary.value).toBe('')
-
-    const wrapper = mount(ScoreboardPhone, { props: { ctx: reactive(sb) } })
-    const names = wrapper.findAll('.settlement-team-name')
-    expect(names.map((node) => node.text())).toEqual(['左队', '右队'])
-    expect(names[0].classes()).not.toContain('winner')
-    expect(names[1].classes()).not.toContain('winner')
-    expect(wrapper.find('.settlement-score').text()).toBe('0 : 0')
-    expect(wrapper.find('.settlement-games').text()).toBe('暂无局分')
   })
 
   it('bestOf=5 打满五局 3:2：多局 summary 逐局跟随胜方序翻转', () => {
@@ -193,7 +162,7 @@ describe('Volleyball settlement card: 胜方名 胜 负方名', () => {
 
   it('0:0 时右方退赛：左方为胜方（退赛方不能占「胜」字前位）', () => {
     const sb = createScoreboard('m_settlement_retire_right')
-    retireViaSheet(sb, 1)
+    retireViaDecision(sb, 'right')
 
     expect(sb.retiredSide.value).toBe('right')
     // 退赛落定逻辑会把非退赛方局分补到 gamesToWin
@@ -207,7 +176,7 @@ describe('Volleyball settlement card: 胜方名 胜 负方名', () => {
 
   it('0:0 时左方退赛：右方为胜方', () => {
     const sb = createScoreboard('m_settlement_retire_left')
-    retireViaSheet(sb, 0)
+    retireViaDecision(sb, 'left')
 
     expect(sb.retiredSide.value).toBe('left')
     expect(sb.rightGameWins.value).toBe(2)

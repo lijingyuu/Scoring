@@ -1,12 +1,9 @@
 <template>
-  <view>
-    <ProfileGatePopup />
-  </view>
+  <view />
 </template>
 
 <script setup>
 import { onLaunch, onShow } from '@dcloudio/uni-app'
-import ProfileGatePopup from '@/components/ProfileGatePopup.vue'
 import { bootstrapAuth } from '@/store/auth'
 
 // 微信小程序初始启动时 onShow 紧跟在 onLaunch 之后触发，
@@ -27,17 +24,3 @@ onShow(() => {
   bootstrapAuth()
 })
 </script>
-
-<style>
-page {
-  background: #13202d;
-}
-
-.safe-back-btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 16rpx 0 0;
-  box-sizing: border-box;
-}
-</style>

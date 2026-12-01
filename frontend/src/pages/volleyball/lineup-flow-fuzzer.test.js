@@ -50,7 +50,7 @@ vi.mock('@/utils/match-lock', () => ({
 }))
 
 import { effectScope } from 'vue'
-import { useScoreboard } from './composables/useScoreboard'
+import { useVolleyballScoreboardController } from '@/features/volleyball-scoreboard/controller'
 import { auditStateInvariants, auditLiberoBindingSurvival } from '../../../tests/chaos/volleyball-scoreboard-fuzzer'
 import {
   normalizeMatchState,
@@ -238,7 +238,7 @@ async function runFlowIteration(iterSeed) {
   }
 
   let scope = effectScope()
-  let sb = scope.run(() => useScoreboard())
+  let sb = scope.run(() => useVolleyballScoreboardController())
 
   async function enterScoreboard(extraOptions = {}) {
     // 重走真实页面进入：新实例构造时注册新的 onLoad 处理器，取最新的。
@@ -246,7 +246,7 @@ async function runFlowIteration(iterSeed) {
     scope.stop()
     vi.clearAllTimers()
     scope = effectScope()
-    sb = scope.run(() => useScoreboard())
+    sb = scope.run(() => useVolleyballScoreboardController())
     const handler = getRegisteredOnLoadHandler()
     if (handler) {
       await handler({ ...onLoadOptions, ...extraOptions })
@@ -274,7 +274,7 @@ async function runFlowIteration(iterSeed) {
     }
   }
 
-  // 首次进入（此时处理器由上一次 useScoreboard() 构造注册）
+  // 首次进入（此时处理器由上一次 useVolleyballScoreboardController() 构造注册）
   {
     const handler = getRegisteredOnLoadHandler()
     if (handler) {
@@ -549,14 +549,14 @@ describe('跨局填写流混沌（真实 goToNextLineup 生命周期）', () => 
     for (const r of allRecords) {
       console.log(`  [flow] seed=${r.iterSeed} games=${JSON.stringify(r.games.map((g) => g.gameNo))} rallies=${JSON.stringify(r.games.map((g) => g.rallies))} ended=${r.matchEnded}`)
     }
-    expect(coverage.swapSides).toBeGreaterThan(0)
-    expect(coverage.bindingChecks).toBeGreaterThan(0)
     if (allFailures.length) {
       console.error('失败清单:')
       for (const f of allFailures) {
         console.error('  -', f)
       }
     }
+    expect(coverage.swapSides).toBeGreaterThan(0)
+    expect(coverage.bindingChecks).toBeGreaterThan(0)
     expect(allFailures).toEqual([])
   }, Math.max(180000, 90000 * (process.env.FUZZ_FLOW_ITERS ? parseInt(process.env.FUZZ_FLOW_ITERS, 10) : 6)))
 })

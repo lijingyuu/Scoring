@@ -1,9 +1,9 @@
 import { vi } from 'vitest'
 import { setRegisteredOnLoadHandler, setupFuzzerEnvironment } from './fuzzer-env'
 
-// 页面级 SFC 挂载的共享 mock 栈。导入本模块即完成 uni 全局垫片与
-// lineage/权限/锁/请求/播报等边界的替身注册，供 mountLineup 与后续页面
-// 挂载用例复用，避免每个测试文件各抄一份易漂移的 mock 组合。
+// 无头页面控制器的共享 mock 栈。导入本模块即完成 uni 全局垫片与
+// 权限/锁/请求/播报等边界的替身注册，供 mountLineup 与后续控制器用例复用，
+// 避免每个测试文件各抄一份易漂移的 mock 组合。
 setupFuzzerEnvironment()
 
 vi.mock('@dcloudio/uni-app', () => ({
@@ -13,13 +13,6 @@ vi.mock('@dcloudio/uni-app', () => ({
   onReady: vi.fn(),
   onShow: vi.fn(),
   onHide: vi.fn(),
-}))
-
-vi.mock('@/components/RefereeAuthPopup.vue', () => ({
-  default: { name: 'RefereeAuthPopup', render: () => null },
-}))
-vi.mock('@/components/LockMask.vue', () => ({
-  default: { name: 'LockMask', render: () => null },
 }))
 
 vi.mock('@/composables/use-lock-guard', async () => {

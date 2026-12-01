@@ -1,0 +1,124 @@
+# UI 重构交接说明
+
+> 本文件是 UI 重构期间 AI 的唯一入口。
+> 旧 UI 已从工作区清理；不要参考 git 历史、`docs/界面设计.md`、旧裁判操作说明书或 `web/product-web` 截图来还原视觉与交互。
+
+## 1. 这次重构的边界
+
+`frontend/` 被拆成三层：
+
+| 层 | 目录 | 职责 |
+|---|---|---|
+| 页面壳 | `frontend/src/pages/`、`pkg-create/`、`pkg-manage/`、`pkg-archive/` | 只保留路由和空壳，等待新设计稿实现 |
+| 无头业务 | `frontend/src/features/` | 页面级状态、接口调用、校验、状态机、锁、恢复、结算 |
+| 基础设施 | `frontend/src/store/`、`utils/`、`static/audio_xiaoxiao/` | 登录、请求、导航、分享、锁、领域工具、比分语音 |
+
+**唯一视觉依据是新 UI 设计稿。** 设计稿未到位前，不要根据旧代码猜配色、字号、间距、组件形态或交互方式。
+
+## 2. 无头控制器约定
+
+每个页面对应一个控制器：
+
+```js
+// frontend/src/features/<feature>/controller.js
+export function useXxxController() {
+  return {
+    state,          // 语义状态
+    actions,        // 加载、提交、确认、重试
+    onLoad,         // 解析路由参数
+    onShow,
+    onBackPress,
+  }
+}
+```
+
+允许保留：
+
+- `loading` / `error` / `empty`
+- 需要用户决策的语义状态，例如 `pendingDecision: 'confirm-retire'`
+- 表单字段、校验错误、当前步骤
+- 权限、锁定、只读原因
+- 接口原始数据与领域状态
+
+必须删除：
+
+- 弹窗/抽屉/Tab/滚动/手势的开关状态
+- CSS class、内联样式、`rpx`、`--theme-*`、颜色值
+- `uni.createSelectorQuery`、视口/布局测量
+- 仅用于模板显示的格式化字符串
+- 组件 props/events、`showXxx`、`xxxVisible`、`activeTab`
+
+页面壳保持空白：
+
+```vue
+<template>
+  <view />
+</template>
+```
+
+新 UI 接入时：
+
+- 在页面 `<script setup>` 中调用对应控制器的 `useXxxController()`，并注册 `onLoad/onShow/onBackPress/onUnload`。
+- `onShareAppMessage/onShareTimeline` 必须在页面脚本中直接注册，不能放在控制器里。
+- 控制器返回的 `pendingDecision` / `pendingConfirmation` 必须由新 UI 渲染确认界面并调用确认/取消动作，否则流程不会推进。
+
+## 3. 路由与控制器映射
+
+| 路由 | 页面用途 | 控制器 |
+|---|---|---|
+| `pages/index/index` | 赛事大厅 | `features/lobby` |
+| `pages/mine/index` | 我的 | `features/profile` |
+| `pages/tournament/detail` | 赛事详情 | `features/tournament-detail` |
+| `pages/tournament/team-match` | 团体赛对阵 | `features/tournament-team-match` |
+| `pages/tournament/team-record` | 团体赛记录 | `features/tournament-team-record` |
+| `pages/tournament/relay-record` | 接力赛记录 | `features/tournament-relay-record` |
+| `pages/tournament/individual-record` | 个人赛记录 | `features/tournament-individual-record` |
+| `pages/tournament/team-lineup` | 团体赛阵容 | `features/tournament-team-lineup` |
+| `pages/tournament/team-relay` | 团体接力记分 | `features/tournament-team-relay` |
+| `pages/scoreboard/index` | 羽毛球记分板 | `features/badminton-scoreboard` |
+| `pages/volleyball/lineup` | 排球阵容 | `features/volleyball-lineup` |
+| `pages/volleyball/scoreboard` | 排球记分板 | `features/volleyball-scoreboard` |
+| `pages/volleyball/record` | 排球记录 | `features/volleyball-record` |
+| `pages/tournament/bracket` | 淘汰赛签表 | `features/tournament-bracket` |
+| `pages/tournament/groups` | 分组与排名 | `features/tournament-groups` |
+| `pages/auth/pc-confirm` | PC 登录确认 | `features/auth-pc-confirm` |
+| `pages/signature/index` | 签名 | `features/signature` |
+| `pkg-create/sport` | 选择运动 | `features/create-sport` |
+| `pkg-create/index` | 创建羽毛球赛事 | `features/create-badminton` |
+| `pkg-create/volleyball` | 创建排球赛事 | `features/create-volleyball` |
+| `pkg-create/custom-ranking` | 自定义排名 | `features/create-ranking` |
+| `pkg-manage/teams` | 队伍列表 | `features/manage-teams` |
+| `pkg-manage/team-members` | 队伍成员 | `features/manage-team-members` |
+| `pkg-manage/team-edit` | 编辑队伍 | `features/manage-team-edit` |
+| `pkg-archive/mine-list` | 我的归档 | `features/archive-list` |
+| `pkg-archive/archived` | 归档详情 | `features/archive-detail` |
+
+## 4. 必须保留的领域模块
+
+- 登录与权限：`store/auth.js`
+- 请求、导航、分享、签名：`utils/request.js`、`back-navigation.js`、`share.js`、`signature-capture.js`
+- 执裁锁与结算：`utils/match-lock.js`、`match-guard.js`、`settlement-winner.js`
+- 排名与队伍：`utils/ranking-options.js`、`volleyball-team.js`、`pkg-create/team-paste.js`、`pkg-manage/utils/team-edit.js`
+- 羽毛球：`pages/scoreboard/use-scoreboard-state.js`、`match-events.js`、`badminton-recovery.js`、`court-position.js`
+- 排球：`pages/volleyball/match-state.js`、`score-recovery.js`、核心会话状态
+- 赛程：`pages/tournament/groups-data.js`、`relay-scoring.js`、`relay-recovery.js`、`tournament-navigation.js`
+- 比分语音：`composables/useScoreAnnouncer.js`、`static/audio_xiaoxiao/`
+
+## 5. 验收命令
+
+> 根目录 `README.md` 本次刻意未改动；其中仍可能指向已删除的旧 UI 文档（如 `docs/界面设计.md`、旧裁判操作说明书、`docs/modules/排球计分板.md`），待人工统一清理。
+
+```bash
+cd frontend
+npm test
+npm run build:h5
+npm run build:mp-weixin
+```
+
+另外检查：
+
+```bash
+rg "<style|rpx|--theme-|show[A-Z]|Visible|activeTab" frontend/src
+```
+
+命中项应仅为领域数据或必要注释，不应再出现旧视觉/旧交互实现。

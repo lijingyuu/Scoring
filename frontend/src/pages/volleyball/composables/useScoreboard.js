@@ -1,5 +1,4 @@
-import { computed, onUnmounted, reactive, ref, watch } from 'vue'
-import { onBackPress, onLoad, onUnload } from '@dcloudio/uni-app'
+import { computed, ref, watch } from 'vue'
 import { navigateBackOrHome } from '@/utils/back-navigation'
 import { useActionLock } from '@/utils/interaction-guard'
 import { request } from '@/utils/request'
@@ -30,192 +29,6 @@ import {
   toggleSide,
 } from '../match-state'
 import { getMaxRecoveredEventSeq, shouldUseLocalRecoveryCache } from '../score-recovery'
-
-const THEME_DEBUG_STORAGE_KEY = 'volleyball_scoreboard_theme_debug_v1'
-// 调色板隐藏开关（2026-09-22 产品拍板：默认隐藏，长按记分板中央局分调出/收起，本机记忆解锁状态）
-function loadThemeDebuggerUnlock() {
-  try {
-    return !!uni.getStorageSync(THEME_DEBUG_STORAGE_KEY)
-  } catch (_) {
-    return false
-  }
-}
-const isThemeDebuggerEnabled = ref(loadThemeDebuggerUnlock())
-const THEME_MODE_STORAGE_KEY = 'volleyball_scoreboard_theme_pref_v1'
-const THEME_DEVICE_PHONE = 'phone'
-const THEME_DEVICE_PAD = 'pad'
-const THEME_MODE_DARK = 'dark'
-const THEME_MODE_LIGHT = 'light'
-const DEFAULT_PHONE_DARK_THEME_DRAFT = Object.freeze({
-  themeBase: '#003E50',
-  themeBaseDeep: '#00123A',
-  themeAccent: '#EC822F',
-  themeAccentInk: '#194955',
-  captain: '#2EC6FD',
-  courtSurface: '#194955',
-  rightScoreAccent: '#F49227',
-  dangerAccent: '#F49227',
-  textStrong: '#EEFFE0',
-  surfaceGlass: '#002F00',
-  shadowColor: '#000000',
-  overlayMask: '#07121C',
-  courtSlotAccent: '#F49227',
-  rotationPanelSurface: '#005058',
-})
-const DEFAULT_PHONE_LIGHT_THEME_DRAFT = Object.freeze({
-  themeBase: '#B7C5E4',
-  themeBaseDeep: '#E8E8ED',
-  themeAccent: '#860F36',
-  themeAccentInk: '#194955',
-  captain: '#146400',
-  courtSurface: '#194955',
-  rightScoreAccent: '#F49227',
-  dangerAccent: '#DD0000',
-  textStrong: '#190F55',
-  surfaceGlass: '#003FBB',
-  shadowColor: '#040000',
-  overlayMask: '#05121C',
-  courtSlotAccent: '#4D4527',
-  rotationPanelSurface: '#C6C3FF',
-})
-const DEFAULT_PAD_DARK_THEME_DRAFT = Object.freeze({
-  themeBase: '#131063',
-  themeBaseDeep: '#6F1522',
-  themeAccent: '#FFA500',
-  themeAccentInk: '#002046',
-  captain: '#00F0FF',
-  courtSurface: '#005000',
-  rightScoreAccent: '#52C41A',
-  dangerAccent: '#FF424B',
-  textStrong: '#F8F3DB',
-  surfaceGlass: '#00A9FF',
-  shadowColor: '#000000',
-  overlayMask: '#07121C',
-  courtSlotAccent: '#008F8D',
-  rotationPanelSurface: '#7F0A08',
-})
-const DEFAULT_PAD_LIGHT_THEME_DRAFT = Object.freeze({
-  themeBase: '#E5EEFF',
-  themeBaseDeep: '#FFFFFF',
-  themeAccent: '#880072',
-  themeAccentInk: '#194955',
-  captain: '#004BFF',
-  courtSurface: '#B0F3CE',
-  rightScoreAccent: '#52C41A',
-  dangerAccent: '#E30000',
-  textStrong: '#171B4B',
-  surfaceGlass: '#0046BC',
-  shadowColor: '#000000',
-  overlayMask: '#07121C',
-  courtSlotAccent: '#008F8D',
-  rotationPanelSurface: '#FF9BA3',
-})
-const DEFAULT_THEME_DRAFT = DEFAULT_PHONE_DARK_THEME_DRAFT
-const THEME_DEBUG_TOKENS = Object.freeze([
-  { key: 'themeBase', label: '主背景' },
-  { key: 'themeBaseDeep', label: '深背景' },
-  { key: 'themeAccent', label: '强调色' },
-  { key: 'themeAccentInk', label: '强调字色' },
-  { key: 'captain', label: '队长高亮' },
-  { key: 'courtSurface', label: '球场底色' },
-  { key: 'rightScoreAccent', label: '右侧比分边框' },
-  { key: 'dangerAccent', label: '危险按钮' },
-  { key: 'textStrong', label: '主白字色' },
-  { key: 'surfaceGlass', label: '面板玻璃色' },
-  { key: 'shadowColor', label: '阴影色' },
-  { key: 'overlayMask', label: '遮罩色' },
-  { key: 'courtSlotAccent', label: '球场描边色' },
-  { key: 'rotationPanelSurface', label: '轮次大框背景' },
-])
-const RGB_CHANNELS = Object.freeze([
-  { key: 'r', label: 'R' },
-  { key: 'g', label: 'G' },
-  { key: 'b', label: 'B' },
-])
-
-function normalizeHexColor(value) {
-  const text = String(value || '').trim().replace(/^#/, '')
-  if (/^[0-9a-fA-F]{3}$/.test(text)) {
-    return `#${text.split('').map((item) => item + item).join('').toUpperCase()}`
-  }
-  if (/^[0-9a-fA-F]{6}$/.test(text)) {
-    return `#${text.toUpperCase()}`
-  }
-  return ''
-}
-
-function clampColorChannel(value) {
-  return Math.max(0, Math.min(255, Math.round(Number(value) || 0)))
-}
-
-function hexToRgb(hex) {
-  const normalized = normalizeHexColor(hex) || '#000000'
-  const value = normalized.slice(1)
-  return {
-    r: parseInt(value.slice(0, 2), 16),
-    g: parseInt(value.slice(2, 4), 16),
-    b: parseInt(value.slice(4, 6), 16),
-  }
-}
-
-function rgbToHex(rgb) {
-  const channels = ['r', 'g', 'b'].map((key) => clampColorChannel(rgb[key]).toString(16).padStart(2, '0').toUpperCase())
-  return `#${channels.join('')}`
-}
-
-function toRgbText(hex) {
-  const rgb = hexToRgb(hex)
-  return `${rgb.r}, ${rgb.g}, ${rgb.b}`
-}
-
-function getDefaultThemeDraftByDevice(device, mode = THEME_MODE_DARK) {
-  if (device === THEME_DEVICE_PAD) {
-    return mode === THEME_MODE_LIGHT ? DEFAULT_PAD_LIGHT_THEME_DRAFT : DEFAULT_PAD_DARK_THEME_DRAFT
-  }
-  return mode === THEME_MODE_LIGHT ? DEFAULT_PHONE_LIGHT_THEME_DRAFT : DEFAULT_PHONE_DARK_THEME_DRAFT
-}
-
-function normalizeThemeMode(mode) {
-  return mode === THEME_MODE_LIGHT ? THEME_MODE_LIGHT : THEME_MODE_DARK
-}
-
-function buildThemeModeStorageKey(accountKey, device) {
-  return `${accountKey || 'guest'}::${device === THEME_DEVICE_PAD ? THEME_DEVICE_PAD : THEME_DEVICE_PHONE}`
-}
-
-function getThemeAccountKey() {
-  const profileId = authState.profile?.id
-  if (profileId !== undefined && profileId !== null && String(profileId).trim()) {
-    return `profile:${String(profileId).trim()}`
-  }
-  const token = authState.token
-  if (token && String(token).trim()) {
-    return `token:${String(token).trim()}`
-  }
-  return 'guest'
-}
-
-function readThemeModePreference(accountKey, device) {
-  try {
-    const cache = uni.getStorageSync(THEME_MODE_STORAGE_KEY)
-    if (!cache || typeof cache !== 'object') return ''
-    const value = cache[buildThemeModeStorageKey(accountKey, device)]
-    return value === THEME_MODE_LIGHT || value === THEME_MODE_DARK ? value : ''
-  } catch (_) {
-    return ''
-  }
-}
-
-function writeThemeModePreference(accountKey, device, mode) {
-  try {
-    const cache = uni.getStorageSync(THEME_MODE_STORAGE_KEY)
-    const nextCache = cache && typeof cache === 'object' ? { ...cache } : {}
-    nextCache[buildThemeModeStorageKey(accountKey, device)] = normalizeThemeMode(mode)
-    uni.setStorageSync(THEME_MODE_STORAGE_KEY, nextCache)
-  } catch (_) {
-    // noop
-  }
-}
 
 export function useScoreboard() {
   const loading = ref(true)
@@ -271,28 +84,15 @@ export function useScoreboard() {
   const matchEnded = ref(false)
   const winnerName = ref('')
   const selectedBench = ref({ side: '', memberId: '' })
+  const pendingDecision = ref('')
+  const pendingRetireSide = ref('')
   const captainPromptQueue = ref([])
   const captainCandidateMemberId = ref('')
-  const windowWidth = ref(0)
-  const windowHeight = ref(0)
   const sessionLockToken = ref('')
   const isReadOnly = ref(false)
   const lockDenied = ref(false)
   const lockDeniedMessage = ref('')
   const lockSessionContinued = ref(false)
-
-  const isH5PortraitPreview = ref(false)
-  const previewScale = ref(1)
-  const previewOffsetX = ref(0)
-  const previewOffsetY = ref(0)
-  const themeDebuggerCollapsed = ref(true)
-  const themeMode = ref(THEME_MODE_DARK)
-  const isThemeModePickerOpen = ref(false)
-  const activeThemeToken = ref(THEME_DEBUG_TOKENS[0].key)
-  // 配色直接从硬编码预设加载，调色板修改仅内存中生效
-  const themeDraft = reactive({})
-  const themeHexInputs = reactive({})
-  const rgbChannels = RGB_CHANNELS
   const { locked: resetMatchRunning, run: runResetMatch } = useActionLock()
 
   let eventFlushTimer = null
@@ -322,17 +122,9 @@ export function useScoreboard() {
 
   const isLocked = computed(() => !!retiredSide.value || matchEnded.value)
   const isDecidingGame = computed(() => currentGameNo.value === Number(info.value.bestOf || 3))
-  const leftDisplayTeam = computed(() => leftTeam.value)
-  const rightDisplayTeam = computed(() => rightTeam.value)
-  const leftDisplayTeamName = computed(() => formatTeamName(leftDisplayTeam.value.name))
-  const rightDisplayTeamName = computed(() => formatTeamName(rightDisplayTeam.value.name))
-  const leftDisplayScore = computed(() => leftScore.value)
-  const rightDisplayScore = computed(() => rightScore.value)
-  const leftDisplayGameWins = computed(() => leftGameWins.value)
-  const rightDisplayGameWins = computed(() => rightGameWins.value)
-  const displayServeSide = computed(() => serveSide.value)
-  const winnerDisplayName = computed(() => formatTeamName(winnerName.value))
-  // 结算卡片胜方：退赛时以非退赛方为胜方（retire 同时把其局分补到 gamesToWin），
+  const leftTeamName = computed(() => formatTeamName(leftTeam.value.name))
+  const rightTeamName = computed(() => formatTeamName(rightTeam.value.name))
+  // 结算胜方：退赛时以非退赛方为胜方（retire 同时把其局分补到 gamesToWin），
   // 与 syncAndBack 的 winnerSide 判定同源；正常结束则按局分比较。
   const settlementWinnerSide = computed(() => resolveSettlementWinnerSide({
     retiredSide: retiredSide.value,
@@ -341,20 +133,20 @@ export function useScoreboard() {
   }))
   // 结算卡片固定「胜方名 胜 负方名」顺序，winner 高亮落在胜方名上
   const settlementWinnerTeamName = computed(() => {
-    if (settlementWinnerSide.value === 'left') return leftDisplayTeamName.value
-    if (settlementWinnerSide.value === 'right') return rightDisplayTeamName.value
-    return leftDisplayTeamName.value
+    if (settlementWinnerSide.value === 'left') return leftTeamName.value
+    if (settlementWinnerSide.value === 'right') return rightTeamName.value
+    return leftTeamName.value
   })
   const settlementLoserTeamName = computed(() => {
-    if (settlementWinnerSide.value === 'left') return rightDisplayTeamName.value
-    if (settlementWinnerSide.value === 'right') return leftDisplayTeamName.value
-    return rightDisplayTeamName.value
+    if (settlementWinnerSide.value === 'left') return rightTeamName.value
+    if (settlementWinnerSide.value === 'right') return leftTeamName.value
+    return rightTeamName.value
   })
   // 局分行/逐局小分跟随胜方序；gameScores 与局分均为屏幕显示系（换边时已同步翻转）
   const settlementScoreText = computed(() => (
     settlementWinnerSide.value === 'right'
-      ? `${rightDisplayGameWins.value} : ${leftDisplayGameWins.value}`
-      : `${leftDisplayGameWins.value} : ${rightDisplayGameWins.value}`
+      ? `${rightGameWins.value} : ${leftGameWins.value}`
+      : `${leftGameWins.value} : ${rightGameWins.value}`
   ))
   const settlementScoreSummary = computed(() => {
     const winnerFirst = settlementWinnerSide.value === 'right'
@@ -364,270 +156,14 @@ export function useScoreboard() {
         : `${item.leftScore}:${item.rightScore}`))
       .join(', ')
   })
-  const leftCourtDisplaySlots = computed(() => buildCourtDisplaySlots('left'))
-  const rightCourtDisplaySlots = computed(() => buildCourtDisplaySlots('right'))
   const captainPromptSide = computed(() => captainPromptQueue.value[0] || '')
   const isCaptainPromptActive = computed(() => !!captainPromptSide.value)
   const captainPromptCandidates = computed(() => buildOnCourtMembers(captainPromptSide.value))
   const isFinalGameSideSwitchPromptActive = computed(() => finalGameSideSwitchPending.value)
   const canKeepCurrentDisplaySide = computed(() => isFinalGameSideSwitchPromptActive.value && keepCurrentDisplaySideCountdown.value === 0)
-  const keepCurrentDisplaySideLabel = computed(() => (
-    keepCurrentDisplaySideCountdown.value > 0
-      ? `保持当前位置(${keepCurrentDisplaySideCountdown.value})`
-      : '保持当前位置'
-  ))
   const canResetMatch = computed(() => !isReadOnly.value && isLocked.value && resetMatchCountdown.value === 0 && !resetMatchRunning.value)
-  const resetMatchLabel = computed(() => (
-    resetMatchCountdown.value > 0
-      ? `重新开始(${resetMatchCountdown.value})`
-      : '重新开始'
-  ))
-  const captainPromptTeamName = computed(() => {
-    if (captainPromptSide.value === 'left') return leftDisplayTeamName.value
-    if (captainPromptSide.value === 'right') return rightDisplayTeamName.value
-    return ''
-  })
-  const orientation = computed(() => (windowWidth.value >= windowHeight.value ? 'landscape' : 'portrait'))
-  const isTablet = computed(() => Math.min(windowWidth.value || 0, windowHeight.value || 0) >= 720)
-  const themeDevice = computed(() => (isTablet.value ? THEME_DEVICE_PAD : THEME_DEVICE_PHONE))
-  const sizeBand = computed(() => {
-    if (!isTablet.value) return 'phone'
-    if (orientation.value === 'portrait') {
-      return windowWidth.value <= 820 ? 'pad-portrait-sm' : 'pad-portrait-lg'
-    }
-    if (windowWidth.value <= 1228) return 'pad-landscape-sm'
-    if (windowWidth.value <= 1400) return 'pad-landscape-md'
-    return 'pad-landscape-lg'
-  })
-  const pageClassNames = computed(() => [
-    isTablet.value ? 'is-tablet' : 'is-phone',
-    `is-${orientation.value}`,
-    sizeBand.value,
-    `theme-${themeMode.value}`,
-  ])
-  const themeModeOptions = Object.freeze([
-    { key: THEME_MODE_DARK, label: '深色' },
-    { key: THEME_MODE_LIGHT, label: '浅色' },
-  ])
-  const themeModeLabel = computed(() => (themeMode.value === THEME_MODE_LIGHT ? '背景色b' : '背景色a'))
-  const themeTokenOptions = computed(() => THEME_DEBUG_TOKENS.map((item) => ({
-    ...item,
-    value: themeDraft[item.key],
-  })))
-  const activeThemeTokenMeta = computed(() => THEME_DEBUG_TOKENS.find((item) => item.key === activeThemeToken.value) || THEME_DEBUG_TOKENS[0])
-  const activeThemeRgb = computed(() => hexToRgb(themeDraft[activeThemeToken.value] || DEFAULT_THEME_DRAFT.themeBase))
-  const themeStyleVars = computed(() => buildThemeStyleVars(themeDraft))
-  const sliderTrackBackgroundColor = computed(() => `rgba(${toRgbText(themeDraft.surfaceGlass)}, 0.18)`)
-  const useLandscapePreview = computed(() => isH5PortraitPreview.value && lineupReady.value)
-  const previewPageStyle = computed(() => {
-    if (!useLandscapePreview.value) return {}
-    return {
-      transform: `translate(${previewOffsetX.value}px, ${previewOffsetY.value}px) scale(${previewScale.value})`,
-      transformOrigin: 'top left',
-    }
-  })
-  const rootPageStyle = computed(() => ({
-    ...previewPageStyle.value,
-    ...themeStyleVars.value,
-  }))
 
   const { isMuted: isScoreMuted, toggleMuted: toggleScoreMuted, announceScore, destroyScoreAnnouncer } = useScoreAnnouncer()
-  const displayGameScores = computed(() => gameScores.value.map((item) => ({ ...item })))
-  const finishedGameScores = computed(() => displayGameScores.value.map((item) => `${item.leftScore}:${item.rightScore}`))
-  const scoreSummary = computed(() => finishedGameScores.value.join(', '))
-  const finalGameSideSwitchScoreText = computed(() => `${leftDisplayScore.value}:${rightDisplayScore.value}`)
-
-  function buildThemeStyleVars(draft) {
-    return {
-      '--theme-base': draft.themeBase,
-      '--theme-base-deep': draft.themeBaseDeep,
-      '--theme-accent': draft.themeAccent,
-      '--theme-accent-ink': draft.themeAccentInk,
-      '--theme-base-rgb': toRgbText(draft.themeBase),
-      '--theme-base-deep-rgb': toRgbText(draft.themeBaseDeep),
-      '--theme-accent-rgb': toRgbText(draft.themeAccent),
-      '--captain': draft.captain,
-      '--captain-rgb': toRgbText(draft.captain),
-      '--court-surface': draft.courtSurface,
-      '--right-score-accent-rgb': toRgbText(draft.rightScoreAccent),
-      '--danger-accent-rgb': toRgbText(draft.dangerAccent),
-      '--text-strong': draft.textStrong,
-      '--text-strong-rgb': toRgbText(draft.textStrong),
-      '--surface-glass': draft.surfaceGlass,
-      '--surface-glass-rgb': toRgbText(draft.surfaceGlass),
-      '--shadow-color-rgb': toRgbText(draft.shadowColor),
-      '--overlay-mask-rgb': toRgbText(draft.overlayMask),
-      '--court-slot-accent-rgb': toRgbText(draft.courtSlotAccent),
-      '--rotation-panel-surface-rgb': toRgbText(draft.rotationPanelSurface),
-    }
-  }
-
-  function normalizeThemeDevice(device) {
-    return device === THEME_DEVICE_PAD ? THEME_DEVICE_PAD : THEME_DEVICE_PHONE
-  }
-
-  function applyThemeModeForCurrentContext() {
-    const accountKey = getThemeAccountKey()
-    const storedMode = readThemeModePreference(accountKey, themeDevice.value)
-    themeMode.value = storedMode ? normalizeThemeMode(storedMode) : THEME_MODE_DARK
-    loadHardcodedTheme()
-  }
-
-  function persistThemeModeForCurrentContext(nextMode = themeMode.value) {
-    writeThemeModePreference(getThemeAccountKey(), themeDevice.value, nextMode)
-  }
-
-  // 调试工具：导出当前配色快照（供"复制变量"使用）
-  function themeDraftSnapshot() {
-    return THEME_DEBUG_TOKENS.reduce((state, item) => {
-      state[item.key] = themeDraft[item.key]
-      return state
-    }, {})
-  }
-
-  // 调色板：修改单个色值（仅内存生效，不持久化）
-  function setThemeTokenColor(key, value, options = {}) {
-    const normalized = normalizeHexColor(value)
-    if (!normalized || !Object.prototype.hasOwnProperty.call(themeDraft, key)) {
-      return false
-    }
-    themeDraft[key] = normalized
-    if (options.syncInput !== false) {
-      themeHexInputs[key] = normalized
-    }
-    return true
-  }
-
-  function setActiveThemeToken(key) {
-    if (themeDraft[key]) {
-      activeThemeToken.value = key
-    }
-  }
-
-  function handleThemeHexInput(key, value) {
-    themeHexInputs[key] = String(value || '').toUpperCase()
-    const applied = setThemeTokenColor(key, value, { syncInput: false })
-    if (applied) {
-      themeHexInputs[key] = themeDraft[key]
-    }
-  }
-
-  function normalizeThemeHexInput(key) {
-    themeHexInputs[key] = themeDraft[key]
-  }
-
-  function updateThemeChannel(channelKey, value) {
-    const nextRgb = {
-      ...activeThemeRgb.value,
-      [channelKey]: clampColorChannel(value),
-    }
-    setThemeTokenColor(activeThemeToken.value, rgbToHex(nextRgb), { syncInput: true })
-  }
-
-  function previewActiveThemeChannel(channelKey, value) {
-    updateThemeChannel(channelKey, value)
-  }
-
-  function commitActiveThemeChannel(channelKey, value) {
-    updateThemeChannel(channelKey, value)
-  }
-
-  function toggleThemeDebugger() {
-    themeDebuggerCollapsed.value = !themeDebuggerCollapsed.value
-  }
-
-  function toggleThemeDebuggerUnlock() {
-    const next = !isThemeDebuggerEnabled.value
-    isThemeDebuggerEnabled.value = next
-    try {
-      if (next) uni.setStorageSync(THEME_DEBUG_STORAGE_KEY, '1')
-      else uni.removeStorageSync(THEME_DEBUG_STORAGE_KEY)
-    } catch (_) {
-      // 存储失败不影响本会话开关
-    }
-    if (!next) themeDebuggerCollapsed.value = true
-    uni.showToast({ title: next ? '调色板已开启' : '调色板已关闭', icon: 'none' })
-  }
-
-  function openThemeModePicker() {
-    uni.showActionSheet({
-      itemList: themeModeOptions.map((item) => item.label),
-      success: ({ tapIndex }) => {
-        const selected = themeModeOptions[tapIndex]
-        if (selected) {
-          setThemeMode(selected.key)
-        }
-      },
-    })
-  }
-
-  function closeThemeModePicker() {
-    isThemeModePickerOpen.value = false
-  }
-
-  function setThemeMode(nextMode) {
-    const normalizedMode = normalizeThemeMode(nextMode)
-    if (themeMode.value === normalizedMode) {
-      closeThemeModePicker()
-      return
-    }
-    themeMode.value = normalizedMode
-    persistThemeModeForCurrentContext(normalizedMode)
-    loadHardcodedTheme()
-    closeThemeModePicker()
-  }
-
-  // 重置：重新从硬编码预设加载当前配色
-  function resetThemeDraft() {
-    loadHardcodedTheme()
-    uni.showToast({
-      title: '已重置为默认配色',
-      icon: 'none',
-      duration: 1200,
-    })
-  }
-
-  function buildThemeVarExport() {
-    const vars = buildThemeStyleVars(themeDraftSnapshot())
-    return [
-      '.state-page,',
-      '.scoreboard-page {',
-      `  --theme-base-rgb: ${vars['--theme-base-rgb']};`,
-      `  --theme-base-deep-rgb: ${vars['--theme-base-deep-rgb']};`,
-      `  --theme-base: ${vars['--theme-base']};`,
-      `  --theme-base-deep: ${vars['--theme-base-deep']};`,
-      `  --theme-accent-rgb: ${vars['--theme-accent-rgb']};`,
-      `  --theme-accent: ${vars['--theme-accent']};`,
-      `  --theme-accent-ink: ${vars['--theme-accent-ink']};`,
-      `  --captain-rgb: ${vars['--captain-rgb']};`,
-      `  --captain: ${vars['--captain']};`,
-      `  --court-surface: ${vars['--court-surface']};`,
-      `  --right-score-accent-rgb: ${vars['--right-score-accent-rgb']};`,
-      `  --danger-accent-rgb: ${vars['--danger-accent-rgb']};`,
-      `  --text-strong: ${vars['--text-strong']};`,
-      `  --text-strong-rgb: ${vars['--text-strong-rgb']};`,
-      `  --surface-glass: ${vars['--surface-glass']};`,
-      `  --surface-glass-rgb: ${vars['--surface-glass-rgb']};`,
-      `  --shadow-color-rgb: ${vars['--shadow-color-rgb']};`,
-      `  --overlay-mask-rgb: ${vars['--overlay-mask-rgb']};`,
-      `  --court-slot-accent-rgb: ${vars['--court-slot-accent-rgb']};`,
-      `  --rotation-panel-surface-rgb: ${vars['--rotation-panel-surface-rgb']};`,
-      '}',
-    ].join('\n')
-  }
-
-  function copyThemeVariables() {
-    uni.setClipboardData({
-      data: buildThemeVarExport(),
-      success: () => {
-        uni.showToast({
-          title: '已复制变量',
-          icon: 'success',
-          duration: 1200,
-        })
-      },
-    })
-  }
 
   function toActualSide(side) {
     return side === 'right' ? 'right' : 'left'
@@ -686,93 +222,6 @@ export function useScoreboard() {
       ...normalized,
       screenLeftParticipantSide: 'right',
     })
-  }
-
-  function applyWindowMetrics(size = {}) {
-    const nextWidth = Number(size.windowWidth || size.width || 0)
-    const nextHeight = Number(size.windowHeight || size.height || 0)
-    if (nextWidth > 0) {
-      windowWidth.value = nextWidth
-    }
-    if (nextHeight > 0) {
-      windowHeight.value = nextHeight
-    }
-  }
-
-  function syncWindowMetrics() {
-    try {
-      if (typeof uni.getWindowInfo === 'function') {
-        applyWindowMetrics(uni.getWindowInfo())
-        return
-      }
-      if (typeof uni.getSystemInfoSync === 'function') {
-        const info = uni.getSystemInfoSync()
-        applyWindowMetrics({
-          windowWidth: info.windowWidth,
-          windowHeight: info.windowHeight,
-        })
-      }
-    } catch (_) {
-      // ignore metric errors
-    }
-  }
-
-  function handleWindowResize(res) {
-    applyWindowMetrics(res?.size || res || {})
-    updateH5PortraitPreview()
-  }
-
-  function updateH5PortraitPreview() {
-    // #ifdef H5
-    const viewportWidth = window.innerWidth
-    const viewportHeight = window.innerHeight
-    isH5PortraitPreview.value = viewportHeight > viewportWidth
-    if (!isH5PortraitPreview.value) {
-      previewScale.value = 1
-      previewOffsetX.value = 0
-      previewOffsetY.value = 0
-      return
-    }
-    const designWidth = 1280
-    const designHeight = 720
-    const scale = Math.min(viewportWidth / designWidth, viewportHeight / designHeight)
-    previewScale.value = scale
-    previewOffsetX.value = (viewportWidth - designWidth * scale) / 2
-    previewOffsetY.value = (viewportHeight - designHeight * scale) / 2
-    // #endif
-  }
-
-  // 视口度量与监听：onLoad 与遮罩重试成功后共用（监听只绑一次，避免重复注册）
-  let viewportListenersBound = false
-  function bindViewportListeners() {
-    syncWindowMetrics()
-    updateH5PortraitPreview()
-    if (viewportListenersBound) return
-    viewportListenersBound = true
-    if (typeof uni.onWindowResize === 'function') {
-      uni.onWindowResize(handleWindowResize)
-    }
-    // #ifdef H5
-    window.addEventListener('resize', updateH5PortraitPreview)
-    // #endif
-  }
-
-  function buildCourtDisplaySlots(side) {
-    const actualSide = toActualSide(side)
-    const court = actualSide === 'right' ? rightCourt.value : leftCourt.value
-    const labels = side === 'right'
-      ? ['2号位', '1号位', '3号位', '6号位', '4号位', '5号位']
-      : ['5号位', '4号位', '6号位', '3号位', '1号位', '2号位']
-    const order = side === 'right'
-      ? [2, 5, 1, 4, 0, 3]
-      : [3, 0, 4, 1, 5, 2]
-    return order.map((dataIndex, index) => ({
-      key: `${side}_${dataIndex}`,
-      dataIndex,
-      label: labels[index],
-      memberId: court[dataIndex] || '',
-      isLibero: isActiveLiberoOnSlot(side, dataIndex, court[dataIndex] || ''),
-    }))
   }
 
   const SLOT_OPPOSITE_MAP = {
@@ -1019,7 +468,6 @@ export function useScoreboard() {
     onRetrySuccess: async (result) => {
       // 重抢成功必须按服务端状态全量恢复，不能带着遮罩期间的旧内存状态续写
       beginLockSession(result)
-      bindViewportListeners()
       await loadMatch()
     },
     onBack: () => navigateBackOrHome(),
@@ -1028,8 +476,8 @@ export function useScoreboard() {
     // 「URL 带 lockToken」的页面自证（陈旧 URL 会静默顶替同账号另一设备）
     getLockToken: () => sessionLockToken.value,
     buildScore: () => ({
-      leftName: leftDisplayTeamName.value,
-      rightName: rightDisplayTeamName.value,
+      leftName: leftTeamName.value,
+      rightName: rightTeamName.value,
       leftScore: leftScore.value,
       rightScore: rightScore.value,
     }),
@@ -1788,11 +1236,6 @@ export function useScoreboard() {
     return memberMap(side).get(memberId) || null
   }
 
-  function jerseyText(side, memberId) {
-    const member = memberById(side, memberId)
-    return member ? String(member.jerseyNumber) : '--'
-  }
-
   function isOnCourt(side, memberId) {
     const court = getCourtBySide(side)
     return court.includes(memberId)
@@ -2226,7 +1669,6 @@ export function useScoreboard() {
   // ===== 0:0 首发轮次整体修正 =====
   // 场景：进比赛时副裁核对双方轮次，若小程序填写的首发轮次与实际不符，
   // 在本局 0:0 时允许整体旋转修正；任何一方出现比分后入口按钮自动消失。
-  const isRotationAdjustSheetVisible = ref(false)
   const canAdjustStartingRotation = computed(() => (
     lineupReady.value
     && Number(leftScore.value) === 0
@@ -2257,24 +1699,6 @@ export function useScoreboard() {
     }
     return rotateSlotIndex(slotIndex)
   }
-
-  function openRotationAdjustSheet() {
-    if (!canAdjustStartingRotation.value) return
-    if (isReadOnly.value || isLocked.value || isCaptainPromptActive.value || isFinalGameSideSwitchPromptActive.value) return
-    isRotationAdjustSheetVisible.value = true
-  }
-
-  function closeRotationAdjustSheet() {
-    isRotationAdjustSheetVisible.value = false
-  }
-
-  // 比分一旦出现（或跨局过渡/终场），入口条件失效，弹窗必须自动收起
-  // （sync：加分是离散动作，弹窗应在同一 tick 内立即关闭，而非等下一渲染帧）
-  watch(canAdjustStartingRotation, (next) => {
-    if (!next) {
-      isRotationAdjustSheetVisible.value = false
-    }
-  }, { flush: 'sync' })
 
   function rotateStartingLineup(side, direction) {
     if (!canAdjustStartingRotation.value) return
@@ -2622,67 +2046,76 @@ export function useScoreboard() {
     persistState()
   }
 
-  function openTimeoutSheet() {
-    if (isReadOnly.value || isLocked.value || isCaptainPromptActive.value || isFinalGameSideSwitchPromptActive.value) return
-    const options = []
-    const sides = []
-    if ((toActualSide('left') === 'left' ? leftTimeouts.value : rightTimeouts.value) > 0) {
-      options.push(`${leftDisplayTeamName.value}暂停`)
-      sides.push('left')
-    }
-    if ((toActualSide('right') === 'left' ? leftTimeouts.value : rightTimeouts.value) > 0) {
-      options.push(`${rightDisplayTeamName.value}暂停`)
-      sides.push('right')
-    }
-    if (!options.length) return
-    uni.showActionSheet({
-      itemList: options,
-      success: (res) => {
-        const side = sides[res.tapIndex]
-        if (side) useTimeout(side)
-      },
-    })
+  function canChangeMatchState() {
+    return !(
+      isReadOnly.value
+      || isLocked.value
+      || isCaptainPromptActive.value
+      || isFinalGameSideSwitchPromptActive.value
+    )
   }
 
-  function retire(side) {
-    if (retireThrottle) return
-    if (isReadOnly.value || isLocked.value || isCaptainPromptActive.value || isFinalGameSideSwitchPromptActive.value) return
-    const actualSide = toActualSide(side)
+  /**
+   * 请求暂停。无 side 时进入 `choose-timeout-side` 语义态，由视图选择哪一方；
+   * 传入 side 则直接执行（不是弹窗）。
+   */
+  function requestTimeout(side) {
+    if (!canChangeMatchState()) return false
+    if (side !== 'left' && side !== 'right') {
+      pendingDecision.value = 'choose-timeout-side'
+      return false
+    }
+    pendingDecision.value = ''
+    useTimeout(side)
+    return true
+  }
+
+  /** 请求退赛：进入 `confirm-retire` 语义态，由视图确认后才改写胜负。 */
+  function requestRetire(side) {
+    if (!canChangeMatchState()) return false
+    if (side !== 'left' && side !== 'right') return false
+    if (pendingDecision.value === 'confirm-retire') return false
+    pendingDecision.value = 'confirm-retire'
+    pendingRetireSide.value = side
+    return true
+  }
+
+  /** 撤销当前待裁决状态（退赛确认/暂停选边）。 */
+  function cancelDecision() {
+    if (!pendingDecision.value) return false
+    pendingDecision.value = ''
+    pendingRetireSide.value = ''
+    return true
+  }
+
+  /** 确认退赛（requestRetire 后的裁决）。 */
+  function confirmRetire() {
+    if (pendingDecision.value !== 'confirm-retire') return false
+    const side = pendingRetireSide.value
+    pendingDecision.value = ''
+    pendingRetireSide.value = ''
+    if (side !== 'left' && side !== 'right') return false
+    if (!canChangeMatchState()) return false
+    if (retireThrottle) return false
     retireThrottle = true
     // 退赛是不可逆重操作：连点会重复入栈历史并重复改写胜负，150ms 内只认一次
     setTimeout(() => { retireThrottle = false }, 150)
-    uni.showModal({
-      title: '确认退赛',
-      content: `确认 ${side === 'left' ? leftDisplayTeamName.value : rightDisplayTeamName.value} 退赛？`,
-      success: (res) => {
-        if (!res.confirm) return
-        pushHistory()
-        retiredSide.value = actualSide
-        if (actualSide === 'left') {
-          rightGameWins.value = Number(info.value.gamesToWin || 2)
-          winnerName.value = rightTeam.value.name
-        } else {
-          leftGameWins.value = Number(info.value.gamesToWin || 2)
-          winnerName.value = leftTeam.value.name
-        }
-        matchEnded.value = true
-        persistState()
+    const actualSide = toActualSide(side)
+    pushHistory()
+    retiredSide.value = actualSide
+    if (actualSide === 'left') {
+      rightGameWins.value = Number(info.value.gamesToWin || 2)
+      winnerName.value = rightTeam.value.name
+    } else {
+      leftGameWins.value = Number(info.value.gamesToWin || 2)
+      winnerName.value = leftTeam.value.name
+    }
+    matchEnded.value = true
+    persistState()
 
-        // 退赛即进入待结算：立即冲刷，不等 800ms 事件防抖
-        void flushPendingEventsImmediately()
-      },
-    })
-  }
-
-  function openRetireSheet() {
-    if (isReadOnly.value || isLocked.value || isCaptainPromptActive.value || isFinalGameSideSwitchPromptActive.value) return
-    uni.showActionSheet({
-      itemList: [`${leftDisplayTeamName.value}退赛`, `${rightDisplayTeamName.value}退赛`],
-      success: (res) => {
-        if (res.tapIndex === 0) retire('left')
-        if (res.tapIndex === 1) retire('right')
-      },
-    })
+    // 退赛即进入待结算：立即冲刷，不等 800ms 事件防抖
+    void flushPendingEventsImmediately()
+    return true
   }
 
   async function resetMatch() {
@@ -2867,33 +2300,6 @@ export function useScoreboard() {
     }
   }
 
-  // ========================================
-  // 配色选择：直接从四套硬编码预设中选取
-  // phone-dark / phone-light / pad-dark / pad-light
-  // ========================================
-  function loadHardcodedTheme() {
-    const preset = getDefaultThemeDraftByDevice(themeDevice.value, themeMode.value)
-    for (const item of THEME_DEBUG_TOKENS) {
-      themeDraft[item.key] = preset[item.key]
-    }
-    syncThemeHexInputs()
-  }
-
-  function syncThemeHexInputs() {
-    for (const item of THEME_DEBUG_TOKENS) {
-      themeHexInputs[item.key] = themeDraft[item.key]
-    }
-  }
-
-  // Init theme from local preference of current account + current device.
-  applyThemeModeForCurrentContext()
-
-  // Re-read theme preference when device type changes.
-  watch(themeDevice, (nextDevice, prevDevice) => {
-    if (!prevDevice || nextDevice === prevDevice) return
-    applyThemeModeForCurrentContext()
-  })
-
   watch(
     () => finalGameSideSwitchPending.value,
     (visible) => {
@@ -2918,46 +2324,46 @@ export function useScoreboard() {
     { immediate: true }
   )
 
-onLoad(async (options) => {
-  tournamentId.value = options?.tournamentId || ''
-  matchId.value = options?.matchId || ''
-  pageQuery.value = {
-    tournamentId: options?.tournamentId || '',
-    matchId: options?.matchId || '',
-    leftName: options?.leftName || '',
-    rightName: options?.rightName || '',
-    bestOf: options?.bestOf || '',
-    gamesToWin: options?.gamesToWin || '',
-    pointsToWin: options?.pointsToWin || '',
-    decidingPointsToWin: options?.decidingPointsToWin || '',
-    enableDeuce: options?.enableDeuce || '',
-    capPoint: options?.capPoint || '',
-    lockToken: options?.lockToken || '',
+  /** 解析路由参数（页面壳 onLoad 首步）。 */
+  function applyRouteQuery(options = {}) {
+    tournamentId.value = options?.tournamentId || ''
+    matchId.value = options?.matchId || ''
+    pageQuery.value = {
+      tournamentId: options?.tournamentId || '',
+      matchId: options?.matchId || '',
+      leftName: options?.leftName || '',
+      rightName: options?.rightName || '',
+      bestOf: options?.bestOf || '',
+      gamesToWin: options?.gamesToWin || '',
+      pointsToWin: options?.pointsToWin || '',
+      decidingPointsToWin: options?.decidingPointsToWin || '',
+      enableDeuce: options?.enableDeuce || '',
+      capPoint: options?.capPoint || '',
+      lockToken: options?.lockToken || '',
+    }
   }
-  if (!(await guardProfileBeforeAction('请先完善个人资料，再进入记分'))) {
-    navigateBackOrHome()
-    return
-  }
-  const allowed = await requireMatchOperator(matchId.value)
-  if (!allowed) {
-    setTimeout(() => navigateBackOrHome(), 1500)
-    return
-  }
-  if (!(await setupMatchLock())) return
-  bindViewportListeners()
-  loadMatch()
-})
 
-  onUnmounted(() => {
-    destroyScoreAnnouncer()
+  /** 页面 onLoad：路由参数 → 资料/执裁权限校验 → 抢执裁锁 → 加载比赛。 */
+  async function handlePageLoad(options = {}) {
+    applyRouteQuery(options)
+    if (!(await guardProfileBeforeAction('请先完善个人资料，再进入记分'))) {
+      navigateBackOrHome()
+      return
+    }
+    const allowed = await requireMatchOperator(matchId.value)
+    if (!allowed) {
+      setTimeout(() => navigateBackOrHome(), 1500)
+      return
+    }
+    if (!(await setupMatchLock())) return
+    loadMatch()
+  }
+
+  /** 页面 onUnmounted：释放组合式资源与本地定时器（不触碰远端锁）。 */
+  function handlePageUnmount() {
+    if (typeof destroyScoreAnnouncer === 'function') destroyScoreAnnouncer()
     lockGuard.stop()
     stopMatchLockHeartbeat()
-    if (typeof uni.offWindowResize === 'function') {
-      uni.offWindowResize(handleWindowResize)
-    }
-    // #ifdef H5
-    window.removeEventListener('resize', updateH5PortraitPreview)
-    // #endif
     if (eventFlushTimer) {
       clearTimeout(eventFlushTimer)
       eventFlushTimer = null
@@ -2966,9 +2372,10 @@ onLoad(async (options) => {
     clearNextLineupTimer()
     clearKeepCurrentDisplaySideCountdown()
     clearResetMatchCountdown()
-  })
+  }
 
-  onUnload(() => {
+  /** 页面 onUnload：先冲刷未同步事件，再释放执裁锁（转交锁时跳过）。 */
+  function handlePageUnload() {
     stopMatchLockHeartbeat()
     // 清理挂起的事件冲刷定时器：页面跳转后若放任其触发，persistState 会把
     // 已销毁页面的旧状态写回 storage，覆盖 goToNextLineup 刚保存的过渡状态
@@ -2980,27 +2387,24 @@ onLoad(async (options) => {
     clearEventFlushRetry()
     lockGuard.stop()
     if (!transferringMatchLock) {
-      // B1 先冲刷后释锁：释锁后 PUT /events 必 403，未同步事件必须赶在释锁前上云，
-      // 冲刷与释锁不能并发赛跑（释锁先到则事件全灭）。已出栈的请求不随页面卸载回收，
-      // 发起后即可继续卸载；冲刷失败释锁照发——releaseCurrentMatchLock 本就吞错
-      // best-effort（releaseLockPromise 去重不受链式影响），未同步事件留在缓存由
-      // 下次进入续传，75s 租约兜底。排球退出路径（返回键/遮罩返回）由此首次获得冲刷
+      // 先冲刷后释锁：释锁后 PUT /events 必 403，未同步事件必须赶在释锁前上云。
+      // 冲刷失败释锁照发（releaseCurrentMatchLock 吞错），未同步事件留在缓存由
+      // 下次进入续传，75s 租约兜底。
       void flushPendingEventsImmediately()
         .catch(() => {})
         .finally(() => {
           releaseCurrentMatchLock()
-          // 释锁后 in-flight 冲刷若失败，其 catch 会在上方 onUnload 同步清过
-          // retry 定时器之后才 arm scheduleEventFlushRetry，而释锁后每次重试
-          // 必 403（写守卫），会形成无界后台循环钉住闭包，故冲刷结算后再清一次
-          // 掐断；数据兜底仍是本地缓存 + 下次进入续传
+          // 释锁后 in-flight 冲刷若失败会在上方清理后才 arm retry 定时器，
+          // 而释锁后每次重试必 403，故冲刷结算后再清一次掐断。
           clearEventFlushRetry()
         })
     }
     // transferringMatchLock=true（goToNextLineup → redirectTo 名单页）：转交锁
     // 不冲刷不释锁，同一 token 由名单页续用，释锁会打断转交
-  })
+  }
 
-  onBackPress(() => {
+  /** 页面 onBackPress：换边提示未处理或比赛未结算时拦截返回。 */
+  function handleBackPress() {
     if (isFinalGameSideSwitchPromptActive.value) {
       uni.showToast({
         title: '请先处理换边提示',
@@ -3018,7 +2422,7 @@ onLoad(async (options) => {
       duration: 2000,
     })
     return true
-  })
+  }
 
   return {
     // core state
@@ -3063,6 +2467,8 @@ onLoad(async (options) => {
     matchEnded,
     winnerName,
     selectedBench,
+    pendingDecision,
+    pendingRetireSide,
     lineupReady,
     isTransitioningToNextGame,
     transitionSyncError,
@@ -3078,79 +2484,38 @@ onLoad(async (options) => {
     rightCaptainMemberId,
     captainPromptQueue,
     captainCandidateMemberId,
-    // display computeds
-    leftDisplayTeam,
-    rightDisplayTeam,
-    leftDisplayTeamName,
-    rightDisplayTeamName,
-    leftDisplayScore,
-    rightDisplayScore,
-    leftDisplayGameWins,
-    rightDisplayGameWins,
-    displayServeSide,
-    winnerDisplayName,
+    // semantic computeds
+    leftTeamName,
+    rightTeamName,
     settlementWinnerSide,
     settlementWinnerTeamName,
     settlementLoserTeamName,
     settlementScoreText,
     settlementScoreSummary,
-    leftCourtDisplaySlots,
-    rightCourtDisplaySlots,
     captainPromptSide,
     isCaptainPromptActive,
     captainPromptCandidates,
     isFinalGameSideSwitchPromptActive,
     canKeepCurrentDisplaySide,
-    keepCurrentDisplaySideLabel,
     resetMatchCountdown,
     canResetMatch,
-    resetMatchLabel,
     resetMatchRunning,
-    captainPromptTeamName,
     isLocked,
     isReadOnly,
     isDecidingGame,
     currentTargetPoints,
-    finishedGameScores,
-    scoreSummary,
-    finalGameSideSwitchScoreText,
-    displayGameScores,
-    // screen adaptation
-    windowWidth,
-    windowHeight,
-    orientation,
-    isTablet,
-    sizeBand,
-    pageClassNames,
-    useLandscapePreview,
-    rootPageStyle,
-    // theme debugger
-    isThemeDebuggerEnabled,
-    themeDebuggerCollapsed,
-    themeMode,
-    themeModeLabel,
-    themeModeOptions,
-    isThemeModePickerOpen,
-    activeThemeToken,
-    activeThemeTokenMeta,
-    activeThemeRgb,
-    themeDraft,
-    themeHexInputs,
-    themeTokenOptions,
-    themeStyleVars,
-    rgbChannels,
-    sliderTrackBackgroundColor,
     // score voice
     isScoreMuted,
     toggleScoreMuted,
     // actions
     addScore,
     undo,
-    openTimeoutSheet,
-    openRetireSheet,
+    requestTimeout,
+    requestRetire,
+    confirmRetire,
+    cancelDecision,
     selectBench,
     handleCourtSlot,
-    jerseyText,
     isOnCourt,
     canSelectBenchPlayer,
     canPlayerSubstituteSlot,
@@ -3173,23 +2538,12 @@ onLoad(async (options) => {
     rotateCourt,
     rotateTeamLiberoRuntime,
     canAdjustStartingRotation,
-    isRotationAdjustSheetVisible,
-    openRotationAdjustSheet,
-    closeRotationAdjustSheet,
     rotateStartingLineup,
-    handleWindowResize,
-    // theme debugger actions
-    setActiveThemeToken,
-    handleThemeHexInput,
-    normalizeThemeHexInput,
-    previewActiveThemeChannel,
-    commitActiveThemeChannel,
-    toggleThemeDebugger,
-    toggleThemeDebuggerUnlock,
-    openThemeModePicker,
-    closeThemeModePicker,
-    setThemeMode,
-    resetThemeDraft,
-    copyThemeVariables,
+    // page lifecycle
+    applyRouteQuery,
+    handlePageLoad,
+    handlePageUnmount,
+    handlePageUnload,
+    handleBackPress,
   }
 }

@@ -1,121 +1,55 @@
 {
   "pages": [
     {
-      "path": "pages/index/index",
-      "style": {
-        "navigationStyle": "custom",
-        "enablePullDownRefresh": true,
-        "backgroundTextStyle": "light",
-        "backgroundColor": "#142130"
-      }
+      "path": "pages/index/index"
     },
     {
-      "path": "pages/mine/index",
-      "style": {
-        "navigationStyle": "custom"
-      }
+      "path": "pages/mine/index"
     },
     {
-      "path": "pages/tournament/detail",
-      "style": {
-        "navigationStyle": "custom",
-        "enablePullDownRefresh": true,
-        "backgroundTextStyle": "light",
-        "backgroundColor": "#13202d"
-      }
+      "path": "pages/tournament/detail"
     },
     {
-      "path": "pages/tournament/team-match",
-      "style": {
-        "navigationStyle": "custom"
-      }
+      "path": "pages/tournament/team-match"
     },
     {
-      "path": "pages/tournament/team-record",
-      "style": {
-        "navigationStyle": "custom",
-        "pageOrientation": "portrait"
-      }
+      "path": "pages/tournament/team-record"
     },
     {
-      "path": "pages/tournament/relay-record",
-      "style": {
-        "navigationStyle": "custom",
-        "pageOrientation": "portrait"
-      }
+      "path": "pages/tournament/relay-record"
     },
     {
-      "path": "pages/tournament/individual-record",
-      "style": {
-        "navigationStyle": "custom",
-        "pageOrientation": "portrait"
-      }
+      "path": "pages/tournament/individual-record"
     },
     {
-      "path": "pages/signature/index",
-      "style": {
-        "navigationStyle": "custom",
-        "pageOrientation": "landscape"
-      }
+      "path": "pages/signature/index"
     },
     {
-      "path": "pages/tournament/team-lineup",
-      "style": {
-        "navigationStyle": "custom"
-      }
+      "path": "pages/tournament/team-lineup"
     },
     {
-      "path": "pages/tournament/team-relay",
-      "style": {
-        "navigationStyle": "custom",
-        "pageOrientation": "landscape"
-      }
+      "path": "pages/tournament/team-relay"
     },
     {
-      "path": "pages/scoreboard/index",
-      "style": {
-        "navigationStyle": "custom",
-        "pageOrientation": "landscape"
-      }
+      "path": "pages/scoreboard/index"
     },
     {
-      "path": "pages/volleyball/lineup",
-      "style": {
-        "navigationStyle": "custom",
-        "pageOrientation": "portrait"
-      }
+      "path": "pages/volleyball/lineup"
     },
     {
-      "path": "pages/volleyball/scoreboard",
-      "style": {
-        "navigationStyle": "custom",
-        "pageOrientation": "landscape"
-      }
+      "path": "pages/volleyball/scoreboard"
     },
     {
-      "path": "pages/volleyball/record",
-      "style": {
-        "navigationStyle": "custom",
-        "pageOrientation": "portrait"
-      }
+      "path": "pages/volleyball/record"
     },
     {
-      "path": "pages/tournament/bracket",
-      "style": {
-        "navigationStyle": "custom"
-      }
+      "path": "pages/tournament/bracket"
     },
     {
-      "path": "pages/tournament/groups",
-      "style": {
-        "navigationStyle": "custom"
-      }
+      "path": "pages/tournament/groups"
     },
     {
-      "path": "pages/auth/pc-confirm",
-      "style": {
-        "navigationStyle": "custom"
-      }
+      "path": "pages/auth/pc-confirm"
     }
   ],
   "subPackages": [
@@ -123,28 +57,16 @@
       "root": "pkg-create",
       "pages": [
         {
-          "path": "sport",
-          "style": {
-            "navigationStyle": "custom"
-          }
+          "path": "sport"
         },
         {
-          "path": "index",
-          "style": {
-            "navigationStyle": "custom"
-          }
+          "path": "index"
         },
         {
-          "path": "volleyball",
-          "style": {
-            "navigationStyle": "custom"
-          }
+          "path": "volleyball"
         },
         {
-          "path": "custom-ranking",
-          "style": {
-            "navigationStyle": "custom"
-          }
+          "path": "custom-ranking"
         }
       ]
     },
@@ -152,22 +74,13 @@
       "root": "pkg-manage",
       "pages": [
         {
-          "path": "teams",
-          "style": {
-            "navigationStyle": "custom"
-          }
+          "path": "teams"
         },
         {
-          "path": "team-members",
-          "style": {
-            "navigationStyle": "custom"
-          }
+          "path": "team-members"
         },
         {
-          "path": "team-edit",
-          "style": {
-            "navigationStyle": "custom"
-          }
+          "path": "team-edit"
         }
       ]
     },
@@ -175,16 +88,10 @@
       "root": "pkg-archive",
       "pages": [
         {
-          "path": "mine-list",
-          "style": {
-            "navigationStyle": "custom"
-          }
+          "path": "mine-list"
         },
         {
-          "path": "archived",
-          "style": {
-            "navigationStyle": "custom"
-          }
+          "path": "archived"
         }
       ]
     }
@@ -210,9 +117,9 @@
     }
   },
   "tabBar": {
-    "color": "#7C8A99",
-    "selectedColor": "#FF8C00",
-    "backgroundColor": "#162434",
+    "color": "#7A7E83",
+    "selectedColor": "#007AFF",
+    "backgroundColor": "#F8F8F8",
     "borderStyle": "black",
     "list": [
       {
@@ -225,8 +132,5 @@
       }
     ]
   },
-  "globalStyle": {
-    "navigationStyle": "custom",
-    "backgroundColor": "#13202D"
-  }
+  "globalStyle": {}
 }
