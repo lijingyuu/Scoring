@@ -1,0 +1,582 @@
+# 小程序 UI 重构阶段表（EUNOMIA · SIDELINE）
+
+> 本文是 UI 重构的**实施入口**，用于上下文压缩后快速续接。
+> 规范与边界仍以 [`docs/UI-HANDOFF.md`](../UI-HANDOFF.md) 为准；视觉唯一依据是 `temp/prototype/`。
+>
+> - 基线提交：`4417d95 refactor(ui): 清理小程序旧 UI 并抽离无头业务`
+> - 设计稿：`temp/prototype/`（静态 HTML + CSS，共 8 个页面 + 1 个评审总览）
+> - 目标：26 个路由全部实现新 UI
+> - 最后更新：2026-12-01
+
+---
+
+## 0. 一句话结论
+
+26 个路由切成 10 段：**P0 设计系统底座 → P1 产品壳 → P2/P3 记分 → P4 战报 → P5 建赛 → P6 管理归档 → P7 赛程团体 → P8 接力记分 → P9 登录确认/签名/收尾**。
+本轮**严格只用现有接口**：不改 `frontend/src/features/**`、不改 `backend/**`；设计稿中现有接口给不了的字段一律裁剪，不造数据。
+
+---
+
+## 1. 不可变约束
+
+来自 `docs/UI-HANDOFF.md`，本轮继续有效：
+
+1. 页面壳只做模板 + 调用控制器；业务全部在 `frontend/src/features/**/controller.js`。
+2. 控制器不持有任何视觉状态：弹窗开关、Tab、滚动、手势、CSS、`rpx`、`--theme-*`、颜色值、视口测量都不允许。
+3. 控制器暴露的 `pendingDecision` / `pendingConfirmation` **必须由新 UI 渲染**，否则流程不会推进。
+4. `onShareAppMessage` / `onShareTimeline` 必须在页面 `<script setup>` 中直接注册。
+5. 页面生命周期 `onLoad/onShow/onBackPress/onUnload` 由页面注册并转调控制器。
+6. 不参考 git 历史、`docs/界面设计.md`、旧裁判说明书、`web/product-web` 截图还原旧 UI。
+7. 本轮额外约束（已拍板）：**不改控制器、不改后端**；缺字段按第 4 节裁剪。
+
+---
+
+## 2. 已拍板决策
+
+| 决策 | 结论 |
+|---|---|
+| 强调色 | 保留 VOLT / FLARE / COBALT 三色**可运行时切换** |
+| 明暗模式 | 默认跟随系统，支持手动覆盖，持久化 |
+| 实施范围 | 全部 26 个路由 |
+| 数据缺口 | **严格只用现有接口**；不改控制器/后端；缺字段删除或换真实字段 |
+| 字体 | 子集化内嵌：Barlow Condensed 数字/拉丁，Smiley Sans 固定 UI 文案；动态中文回退系统字 |
+| 验收文档 | 允许更新 `docs/UI-HANDOFF.md` 第 5 节验收命令 |
+
+---
+
+## 3. 设计稿与路由映射
+
+### 3.1 有直接设计稿的 10 个路由
+
+| 设计稿 | 路由 | 控制器 |
+|---|---|---|
+| `hall.html` | `pages/index/index` | `features/lobby` |
+| `detail.html` | `pages/tournament/detail` | `features/tournament-detail` |
+| `me.html` | `pages/mine/index` | `features/profile` |
+| `create.html` | `pkg-create/index` | `features/create-badminton` |
+| `scoreboard.html` | `pages/scoreboard/index` | `features/badminton-scoreboard` |
+| `scoreboard-volleyball.html` | `pages/volleyball/scoreboard` | `features/volleyball-scoreboard` |
+| `report.html` | `pages/tournament/individual-record` | `features/tournament-individual-record` |
+| `report.html` | `pages/tournament/team-record` | `features/tournament-team-record` |
+| `report.html` | `pages/tournament/relay-record` | `features/tournament-relay-record` |
+| `report.html` | `pages/volleyball/record` | `features/volleyball-record` |
+
+`states.html` 不是路由，是**全局状态/弹层组件库**（加载、空、无结果、失败、离线、待同步、只读、无权限、执裁锁定、Toast、确认、密码、危险操作、资料补全），拆成共享组件后在需要的页面使用。
+
+### 3.2 无设计稿、按同一语言外推的 16 个路由
+
+| 路由 | 控制器 | 主要能力 |
+|---|---|---|
+| `pages/tournament/team-match` | `features/tournament-team-match` | 团体对阵、子项开赛、提前结算、续裁 |
+| `pages/tournament/team-lineup` | `features/tournament-team-lineup` | 团体出场顺序、接力槽位、保存 |
+| `pages/tournament/team-relay` | `features/tournament-team-relay` | 接力记分、分段、换边、结算 |
+| `pages/tournament/bracket` | `features/tournament-bracket` | 淘汰赛签表、开赛/战报 |
+| `pages/tournament/groups` | `features/tournament-groups` | 分组、积分榜、出线、排签、排名规则 |
+| `pages/volleyball/lineup` | `features/volleyball-lineup` | 六人轮转阵容、自由人、队长 |
+| `pkg-create/sport` | `features/create-sport` | 选择运动 |
+| `pkg-create/volleyball` | `features/create-volleyball` | 创建排球赛事 |
+| `pkg-create/custom-ranking` | `features/create-ranking` | 自定义排名优先级 |
+| `pkg-manage/teams` | `features/manage-teams` | 队伍列表、选手改名 |
+| `pkg-manage/team-members` | `features/manage-team-members` | 队伍成员 |
+| `pkg-manage/team-edit` | `features/manage-team-edit` | 队伍/成员编辑 |
+| `pkg-archive/mine-list` | `features/archive-list` | 我的收藏/创建 |
+| `pkg-archive/archived` | `features/archive-detail` | 已归档列表、取消归档 |
+| `pages/auth/pc-confirm` | `features/auth-pc-confirm` | PC 扫码登录确认 |
+| `pages/signature/index` | `features/signature` | 签名画布 |
+
+---
+
+## 4. 严格模式数据裁剪表
+
+**原则：设计稿里的虚构数字一律替换为真实字段或删除；不得为了版式造数据。**
+
+| 页面/位置 | 设计稿元素 | 现有接口/控制器 | 落地方式 |
+|---|---|---|---|
+| 大厅首屏 | 默认展示“全部赛事” | `GET /tournaments` 空关键词返回 `[]`；`lobby` 空关键词清空列表 | 改为**搜索优先**：首屏搜索框 + 本地最近搜索 + 运动/状态快捷入口；有关键词才出结果 |
+| 大厅统计 | 12 场进行中 / 08 即将开始 / 24 全部 | 无全量列表 | 仅在搜索结果上计算“进行中 / 即将开始 / 结果数” |
+| 大厅卡片 | “32 人参赛 / 12 支队伍” | `TournamentListVO` 无人数 | 改展示 `divisionCount`、`bestOf/pointsToWin`、`location`、`favoriteCount` |
+| 大厅 LIVE 滚动条 | 实时比分 `11:7` | 列表无比分 | 去掉比分；可滚动“进行中赛事名”，或整块隐藏 |
+| 我的统计 | 收藏 12 / 创建 03 / 归档 08 / 执裁 02 | `/users/me` 只有昵称/头像/完善状态 | 改成真实状态条（登录状态 / 资料完善 / 当前身份）；不显示假数字 |
+| 我的“最近执裁” | 最近一场执裁 | 无数据与入口 | 隐藏该行 |
+| 详情指标 | 今日场次 06 | 详情 VO 无场次统计 | 删除；改为“组别数 / 参赛方合计 / 已生成签表组别数” |
+| 详情组别进度 | 05 / 08 + 进度条 | `DivisionSummaryVO` 无完成场次 | 改为阶段徽标（`status` + `currentStage`）+ 规则 + 人数 |
+| 详情“名单”按钮 | 参赛名单 | 只有 `goTeams`（团体赛队伍） | 仅 `isTeamTournament` 时显示；个人赛隐藏 |
+| 战报指标 | 42 MIN / 18 拍 / 赛点 | `GET /matches/{id}/record` 无这些统计 | 删除；保留逐局比分、胜者、签名、封存、事件数 |
+| 排球记分板 | 换人 4/6 | `useScoreboard` 只有暂停次数，无换人计数 | 只显示暂停点；换人托盘保留，但不显示次数 |
+| 排球记分板 | 已同步 / 网络中断 | 控制器未暴露同步状态 | 隐藏同步徽标与离线横幅 |
+| 羽毛球记分板 | 离线 / 待同步 | 事件管道内部状态未暴露 | 隐藏离线/待同步提示 |
+| 建赛 | 四步向导 | 控制器没有 step 状态 | 步骤状态放页面本地；最终调用控制器校验与提交 |
+| 裁判密码 | 输错 3 次锁定 60 秒 | 控制器/接口无锁定语义 | 只展示输入与错误信息，不写死锁定文案 |
+
+---
+
+## 5. 技术方案
+
+### 5.1 目录
+
+```
+frontend/src/
+  styles/
+    tokens.css        # 颜色/字体/切角/阴影/间距；三强调色 + .is-dark
+    base.css          # page/.app 壳、排版、网格背景、tabbar/dock、toast、安全区
+    components.css    # btn/chip/tag/status/card/search/metrics/segments/avatar/field/modal/stamp
+  components/
+    layout/  AppShell.vue AppTopbar.vue AppTabbar.vue AppDock.vue ScoreShell.vue
+    ui/      UiButton.vue UiChip.vue UiTag.vue UiStatus.vue UiCard.vue UiSearch.vue
+             UiMetrics.vue UiSegments.vue UiAvatar.vue UiField.vue UiInput.vue
+             UiModal.vue UiStamp.vue UiIcon.vue UiToast.vue UiSkeleton.vue
+             UiEmpty.vue UiError.vue UiOffline.vue UiStateBlock.vue
+    report/  ReportHero.vue GameScoreList.vue SignatureList.vue SealBadge.vue
+    theme/   ThemeSheet.vue
+  store/theme.js
+  utils/display.js
+  static/fonts/
+```
+
+### 5.2 样式
+
+- 以 `temp/prototype/assets/css/{tokens,base,components}.css` 为基准移植。
+- `:root` → `.app`；`body/html` → `page/.app`；元素选择器（`h1/h2/p/button/input`）全部改成类选择器。
+- 保留 `clip-path`、`filter: drop-shadow`，但提供退化：无切角仍是直角，无投影仍可读。
+- 尺寸保持 **px + 百分比/`vh` 流体**，页面版心 `max-width: 430px`；**不转 rpx**。
+- 记分板用 `100vw/100vh + clamp()`，设计稿本身就是流体布局，不做 JS 缩放。
+- 触屏用 `:active` / `hover-class` 替代 `:hover`。
+
+### 5.3 主题
+
+`frontend/src/store/theme.js`：
+
+```js
+state = {
+  accent: 'volt' | 'flare' | 'cobalt',   // 默认 volt
+  mode: 'system' | 'light' | 'dark',     // 默认 system
+}
+setAccent / setMode / resolvedMode
+```
+
+- 持久化到本地。
+- `AppShell` 根节点挂 `accent-volt` / `accent-flare` / `accent-cobalt` 与 `is-dark`。
+- 监听 `uni.onThemeChange`；切换时同步 `uni.setBackgroundColor`。
+- `ThemeSheet` 由所有顶栏与记分板复用：三色 swatch + 白天/夜间/跟随系统。
+
+### 5.4 字体
+
+- Barlow Condensed：数字、拉丁字母、常用标点，3 个字重，目标 < 50KB。
+- Smiley Sans：固定 UI 文案用字（页面标题、按钮、标签），目标 < 150KB。
+- 赛事名等动态中文回退系统黑体。
+- MP：`uni.loadFontFace` + base64；H5：`@font-face` 指向 `static/fonts/`。
+- 子集生成脚本放 `frontend/scripts/`，产物与字形清单一起提交。
+
+### 5.5 图标
+
+- 小程序 WXML 不支持内联 `<svg>`。
+- `UiIcon.vue`：SVG path 注册表 → `data:image/svg+xml,...` → `<image>`，颜色内嵌到 data URI。
+- 加号、箭头、圆点、品牌菱形用纯 CSS 伪元素。
+
+### 5.6 页面配置（`frontend/src/pages.json`）
+
+- `globalStyle.navigationStyle: "custom"`。
+- 移除原生 `tabBar`，用共享 `<AppTabbar>`；首页/我的用 `reLaunch` 切换。
+- 记分页 + `team-relay`：`pageOrientation: "landscape"`、`disableScroll: true`。
+- 列表页开启 `enablePullDownRefresh`。
+- `manifest.json` 保持 `transformPx: false`；主题用类切换，不依赖平台 darkmode 配置。
+
+### 5.7 导航
+
+- `utils/back-navigation.js` 不改；`navigateHome` 的 `switchTab → reLaunch` 兜底继续可用。
+- tabbar：赛事 → `reLaunch('/pages/index/index')`；创建 → `navigateTo('/pkg-create/sport')`；我的 → `reLaunch('/pages/mine/index')`。
+
+### 5.8 状态组件
+
+`states.html` 拆成：`UiSkeleton`、`UiEmpty`、`UiError`、`UiOffline`、`UiStateBlock`、`UiModal`、`UiToast`、`UiField`（密码块）。只在控制器真实暴露对应状态时使用。
+
+---
+
+## 6. 阶段总览
+
+| 阶段 | 名称 | 路由数 | 规模 | 依赖 | 核心出口 |
+|---|---|---|---|---|---|
+| **P0** | 设计系统底座 | 0 | 中 | — | token/组件/主题/字体/图标/壳可用，构建绿 |
+| **P1** | 产品壳 | 3 | 中 | P0 | 搜索→详情→收藏/归档/分享全链路可点 |
+| **P2** | 羽毛球记分板 | 1 | 大 | P0 | 横屏记分 + 全部决策弹层 + 执裁锁 |
+| **P3** | 排球记分板 + 阵容 | 2 | 很大 | P0 | 轮转/换人/暂停/结算/阵容保存 |
+| **P4** | 战报 | 4 | 中 | P0 | 一套版式复用到 4 个控制器 |
+| **P5** | 建赛流程 | 4 | 大 | P0 | 四步向导可提交，校验完整 |
+| **P6** | 队伍管理 + 归档 | 5 | 中 | P0、P1 | 增删改查 + 取消归档确认 |
+| **P7** | 赛程与团体 | 4 | 很大 | P0、P2、P3、P4 | 签表/分组/对阵/名单全链路 |
+| **P8** | 接力记分 | 1 | 中 | P0、P2 | 分段记分 + 换边决策 + 结算 |
+| **P9** | 登录确认 + 签名 + 收尾 | 2 | 小 | 全部 | 26 页无空壳，验收命令更新，包体达标 |
+
+合计：3+1+2+4+4+5+4+1+2 = **26 个路由**。
+
+---
+
+## 7. 各阶段明细
+
+### P0 · 设计系统底座
+
+**目标**：所有页面共用的视觉与交互零件一次做完。
+
+**交付物**
+
+- `styles/tokens.css`、`base.css`、`components.css`。
+- `AppShell`、`AppTopbar`、`AppTabbar`、`AppDock`、`ScoreShell`。
+- `UiButton`、`UiChip`、`UiTag`、`UiStatus`、`UiCard`、`UiSearch`、`UiMetrics`、`UiSegments`、`UiAvatar`、`UiField`、`UiInput`、`UiModal`、`UiStamp`、`UiIcon`、`UiToast`、`UiSkeleton`、`UiEmpty`、`UiError`、`UiOffline`、`UiStateBlock`。
+- `store/theme.js` + `ThemeSheet`。
+- 字体子集 + `loadFontFace`。
+- `utils/display.js`：运动、赛制、状态、局分、日期等展示格式化（纯 UI 层，不放控制器）。
+- `pages.json` 基础配置。
+
+**出口验收**
+
+- `npm test`、`npm run build:h5`、`npm run build:mp-weixin` 全绿。
+- 三强调色 × 明暗切换正常。
+- 抽 3 个组件做视觉探针（按钮/状态/弹层）。
+
+**风险**：字体包体、`clip-path`/`drop-shadow` 低端 Android 退化。
+
+---
+
+### P1 · 产品壳（3 个路由）
+
+**路由**：`pages/index/index`、`pages/mine/index`、`pages/tournament/detail`。
+
+#### P1-1 赛事大厅
+
+- 控制器：`features/lobby`。
+- 关键状态：`state.keyword/tournaments/loading/error`、`hasKeyword`。
+- 动作：`setKeyword`、`fetchTournaments`、`refresh`、`openDetail`、`goCreate`、`toggleFavorite`。
+- 生命周期：`onShow`、`onPullDownRefresh`；分享用 `share.appMessage/timeline`。
+- 页面结构：Hero（品牌/外观/标题）+ 搜索框 + 运动/状态 chip + 排序；有结果时统计、赛事卡、空/无结果/错误态；无关键词时最近搜索（本地）+ 引导；tabbar。
+- 数据裁剪：默认不展示全量列表；卡片不显示参赛人数；不显示实时比分滚动。
+
+#### P1-2 我的
+
+- 控制器：`features/profile`。
+- 关键状态：`state.actionLoading/error/supportEmail`、`isLoggedIn/profile/profileCompleted/primaryAction`。
+- 动作：`openFavorites`、`openCreated`、`openArchived`、`runPrimaryAction`。
+- 页面结构：Hero（头像/昵称/身份标签/资料完整状态）+ 赛事入口（收藏/创建/归档）+ 工具（创建/反馈/关于）+ 身份说明卡；tabbar。
+- 数据裁剪：不做四宫格假统计；隐藏“最近执裁”。
+
+#### P1-3 赛事详情
+
+- 控制器：`features/tournament-detail`。
+- 关键状态：`state.detail/loading/error/favoriteSaving/refereeAuthLoading/referees/refereesLoading/removingUserId/passwordSaving/archiveSaving`；派生 `isVolleyball/isMultiDivision/isTeamTournament/isRelayTournament/isArchived/isCreator/canManageRefereeList/canArchive`。
+- 动作：`loadDetail`、`refresh`、`goBack`、`goTeams`、`goSchedule`、`goDivision`、`toggleFavorite`、`startRefereeAuth`、`verifyReferee`、`loadReferees`、`removeReferee`、`validateRefereePasswords`、`updateRefereePasswords`、`archiveTournament`。
+- 页面结构：Hero（运动/状态/角色/名称/地点/赛制/收藏数）+ 指标（组别数/参赛方合计/已生成签表组别数）+ 组别卡（状态/阶段/规则/人数）+ 身份卡（收藏/分享/裁判验证/归档）+ 裁判名单管理 + 只读态 + dock。
+- 数据裁剪：不做“今日场次”；组别进度改阶段徽标；个人赛隐藏“名单”。
+
+**P1 出口**：从大厅搜索进入详情，收藏、裁判验证、归档确认、分享全链路可点；三色 × 明暗正常。
+
+---
+
+### P2 · 羽毛球记分板（1 个路由）
+
+**路由**：`pages/scoreboard/index`，横屏。
+
+- 控制器：`features/badminton-scoreboard`。
+- 关键状态：`lockStatus/lockReason/entryDenied/sameSession/readOnlyReason/canJudge/retryDisabled/retrying/audioMuted`；`leftTeam/rightTeam/leftScore/rightScore/leftGameWins/rightGameWins/currentGameNo/gameScores/serveSide/historyStack/retiredSide/matchEnded/matchDuration/winnerName/sidesSwapped/matchRules/matchEvents`；`isReadOnly/isLocked/rulesLocked/hasPointStarted/canLeaveWithoutResult/isDoublesCourt/courtMode/courtPlaced/leftCourtMembers/rightCourtMembers/leftAnchorIndex/rightAnchorIndex/finalGameSideSwitchThreshold`；`pendingDecision/pendingConfirmation/pendingRetireSide`；`rulesDraft/rulesLockReason`；`courtPlacementDraft/canConfirmCourtPlacement/canSwapCourt`；`settlement/isSyncingSettlement`。
+- 动作：`scorePoint`、`undo`、`switchSides`、`retire`、`requestRetire`、`requestReset`、`cancelPendingConfirmation`、`confirmPendingConfirmation`、规则动作、站位动作、`resolveFinalGameSideSwitch`、`resolveGameEnd`、`retryLock`、`backFromLock`、`syncAndBack`、`leaveToRecord`、`toggleMuted`、`handleBack`。
+- 必须渲染的语义状态：
+  - `pendingDecision`: `game-end` / `final-game-side-switch` / `court-placement` / `next-game-court-placement`
+  - `pendingConfirmation`: `retire` / `reset`
+- 页面结构：赛事/局号/本机执裁；双方局分、发球、大比分；+1；撤销/暂停/更多；规则编辑；结算；执裁锁；横屏提示。
+- 数据裁剪：不显示离线/待同步。
+
+**出口**：所有决策都能走完；退赛/重置/结算闭环。
+
+---
+
+### P3 · 排球记分板 + 阵容（2 个路由）
+
+#### P3-1 排球记分板
+
+- 路由：`pages/volleyball/scoreboard`，横屏。
+- 控制器：`features/volleyball-scoreboard` → `useScoreboard`。
+- 关键状态：`leftTeam/rightTeam/leftScore/rightScore/leftGameWins/rightGameWins/currentGameNo/gameScores/serveSide/leftTimeouts/rightTimeouts/leftCourt/rightCourt/leftLiberoRuntime/rightLiberoRuntime/leftCaptainMemberId/rightCaptainMemberId/captainPromptQueue/selectedBench/pendingDecision/pendingRetireSide/lineupReady/finalGameSideSwitchPending/isFinalGameSideSwitchPromptActive/isTransitioningToNextGame/transitionSyncError/canAdjustStartingRotation/canResetMatch/resetMatchCountdown/matchEnded/retiredSide/winnerName/settlement*`。
+- 动作：`loadMatch`、`addScore`、`undo`、`requestTimeout`、`requestRetire`、`confirmRetire`、`cancelDecision`、`selectBench`、`handleCourtSlot`、`confirmCaptainSelection`、`keepCurrentDisplaySide`、`confirmDisplaySideSwitch`、`rotateStartingLineup`、`rotateCourt`、`resetMatch`、`syncAndBack`、`retryNextLineup`、`toggleScoreMuted`。
+- `pendingDecision`：`choose-timeout-side` / `confirm-retire`。
+- 页面结构：左右队/局分/暂停点/发球、六人轮转网格、换人托盘、菜单（规则/声音/结算/退赛）、队长提示、决胜局换边、执裁锁、横屏提示。
+- 数据裁剪：不显示换人次数；不显示同步状态。
+
+#### P3-2 排球阵容
+
+- 路由：`pages/volleyball/lineup`，竖屏。
+- 控制器：`features/volleyball-lineup`。
+- 关键状态：`loading/isError/errorText/info/leftTeam/rightTeam/currentGameNo/draftLeftCourt/draftRightCourt/draftLeftLiberoSetup/draftRightLiberoSetup/draftServeSide/setupPage/editorMode/pendingMiddlePairIndexes/activeLiberoKey/pendingDecision/isReadOnly/lockDenied/lockDeniedMessage/lockGuard/confirmLineupLocked/currentEditorCourt/currentEditorLiberoSetup/currentEditorBenchMembers/canEditCurrentLineup/canPickRosterMember/canRotateCurrentLineup/canSwapStartingSides/shouldCollectReportMeta/canEditReportMeta/currentEditorRosterMembers/currentEditorMiddleBlockers`。
+- 动作：`loadMatch`、`setDraftServeSide`、`openLineupEditor`、`backToSetupHome`、`rotateCurrentEditorCourt`、`selectDraftSlot`、`assignRosterMember`、`isMiddlePairSlot`、`activateLiberoSlot`、`startLiberoSetup`、`confirmMiddlePair`、`resetCurrentEditorLiberoSetup`、`swapStartingSides`、`confirmLineup`、`verifyRefereePassword`、`confirmContinueDecision`、`cancelDecision`、`goToScoreboard`、`handlePageBack`。
+- `pendingDecision`：`continue-progress`。
+- 页面结构：两队六宫格、替补席、自由人、队长、轮转调整、保存、执裁锁、恢复提示。
+
+**P3 出口**：阵容保存 → 记分板加分自动轮转 → 换人/暂停/结算闭环。
+
+---
+
+### P4 · 战报（4 个路由）
+
+**路由**：`pages/tournament/individual-record`、`team-record`、`relay-record`、`pages/volleyball/record`。
+
+**共享组件**：`ReportHero`、`GameScoreList`、`SignatureList`、`SealBadge`。
+
+- 个人战报：`state.record/gameScores/leftGameWins/rightGameWins/winnerSide/isDoublesRecord/rule/reportState/reportSignatures/reportComplete/reportEditAllowed/isReportSealed/pendingDecision/notice`；动作 `loadRecord`、`openRefereeAuth`、`doRefereeAuth`、`openSignature`、`saveSignatureDataUrl`、`promptSealReport`、`confirmSealReport`、`sealReport`、`goBack`。
+- 团体战报：`header/roster/renderGames/signatures` 等由控制器提供；动作同上。
+- 接力战报：额外 `segmentScore/segmentTarget/segmentWinnerSide/segmentDelta`。
+- 排球战报：`header/roster/renderGames/signatures/coinTossBlocks/fixedScores`；四类签名（左右队长/主裁/副裁）。
+- 页面结构：Hero（赛事/组别/轮次/时间、双方与总比分、胜者横幅）+ 逐局/分段比分 + 签名区 + 封存/修改权限 + 分享 + 返回赛程。
+- 数据裁剪：删除用时/最长回合/赛点等不存在的指标。
+
+**出口**：4 个入口都能打开对应战报，签名/封存状态真实。
+
+---
+
+### P5 · 建赛流程（4 个路由）
+
+| 路由 | 控制器 | 结构 |
+|---|---|---|
+| `pkg-create/sport` | `features/create-sport` | 两张运动大卡 + 建赛说明；`onLoad` 已做资料门槛 |
+| `pkg-create/index` | `features/create-badminton` | 四步向导：基础 → 赛制 → 名单 → 裁判 |
+| `pkg-create/volleyball` | `features/create-volleyball` | 四步向导：基础 → 赛制 → 球队/队员 → 裁判与汇总 |
+| `pkg-create/custom-ranking` | `features/create-ranking` | 优先级勾选、草稿恢复、保存 |
+
+- 羽毛球关键状态：`state.form`（name/location/players/entryType/participantType/teamMatchTemplate/relayMemberCount/tournamentType/knockoutSlots/qualifiersPerGroup/roundRobinRounds/ranking*/thirdPlaceEnabled/refereePassword/adminRefereePassword/teams/rule/groupRule/knockoutRule）、`divisionsEnabled/divisionDrafts/activeDivisionId/customItemCount/customItemTypes/teamDraft/submitting/formError/pendingDecision`。
+- 排球关键状态：`state.form`（name/location/tournamentType/knockoutSlots/qualifiersPerGroup/roundRobinRounds/ranking*/thirdPlaceEnabled/refereePassword/adminRefereePassword/teams/rule/groupRule/knockoutRule）、`teamDraft`、`submitting/formError`。
+- 动作：各自的 `set*`、`addDivision`、`requestRemoveDivision`、`confirmPendingDecision`、`beginCreateTeam`、`beginEditTeam`、`addDraftMember`、`applyQuickPaste`、`setCaptain`、`saveTeam`、`removeTeam`、`openCustomRanking`、`createTournament`。
+- 步骤状态放页面本地；最终调用控制器校验与提交。
+- 数据裁剪：不写死“输错 3 次锁定”等接口没有的规则。
+
+**出口**：个人赛/团体赛/排球/多组别各创建成功一次；错误校验可读。
+
+---
+
+### P6 · 队伍管理 + 归档（5 个路由）
+
+| 路由 | 控制器 | 结构 |
+|---|---|---|
+| `pkg-manage/teams` | `features/manage-teams` | 队伍卡（人数/队长/种子）+ 新增/编辑；选手改名 |
+| `pkg-manage/team-members` | `features/manage-team-members` | 成员列表（号码/队长/自由人） |
+| `pkg-manage/team-edit` | `features/manage-team-edit` | 队名、成员增删改、队长、删除确认 |
+| `pkg-archive/mine-list` | `features/archive-list` | 收藏/创建双列表 + 收藏切换 + 空/游客态 |
+| `pkg-archive/archived` | `features/archive-detail` | 归档列表 + 取消归档二次确认 + 游客态 |
+
+- 归档 `pendingDecision`：`unarchive`。
+- 队伍编辑 `pendingDecision`：`remove-member`。
+
+**出口**：队伍改名、成员增删、队长切换、取消归档全部闭环。
+
+---
+
+### P7 · 赛程与团体（4 个路由）
+
+| 路由 | 控制器 | 结构 |
+|---|---|---|
+| `pages/tournament/bracket` | `features/tournament-bracket` | 轮次列 + 对阵卡 + 横向滚动 + 开赛/战报 + 冠军区 + 分享 |
+| `pages/tournament/groups` | `features/tournament-groups` | 组别切换 + 积分榜 + 赛程 + 出线/排签/排名规则 + 分享 |
+| `pages/tournament/team-match` | `features/tournament-team-match` | 双方 + 子项列表 + 每项状态/比分 + 开赛/记分/战报/提前结算/名单 |
+| `pages/tournament/team-lineup` | `features/tournament-team-lineup` | 出场顺序槽位 + 队员选择 + 重复校验 + 保存 + 续裁 |
+
+- `team-match` 的 `pendingDecision`：`confirm-resume` / `confirm-early-settlement`。
+- `team-lineup` 的 `pendingDecision`：`confirm-resume`。
+- `groups` 是最复杂的无稿页面：优先做“组别切换 + 积分榜 + 赛程”，再补出线/排签/排名规则弹层。
+
+**出口**：详情 → 赛程 → 开赛 → 记分 → 战报整条链走通。
+
+---
+
+### P8 · 接力记分（1 个路由）
+
+**路由**：`pages/tournament/team-relay`，横屏，沿用羽毛球记分板骨架。
+
+- 控制器：`features/tournament-team-relay`。
+- 关键动作：`fetchDetail`、`addScore`、`advanceSegment`、`undo`、`syncResult`、`acknowledgeResume`、`confirmInitialSideSwap`、`editLineup`、`openRelayRecord`、`toggleMuted`、`goBack`、`retryLock`、`backFromLock`。
+- 页面结构：大比分、分段轨、+1、撤销、换段/换边决策、结算、执裁锁。
+- 数据裁剪：不显示未暴露的同步状态。
+
+**出口**：分段切换、换边、结算不卡流程。
+
+---
+
+### P9 · 登录确认 + 签名 + 收尾（2 个路由）
+
+| 路由 | 控制器 | 结构 |
+|---|---|---|
+| `pages/auth/pc-confirm` | `features/auth-pc-confirm` | 票据加载/有效/过期/已用/确认成功；`state.phase/confirming/error/ticketDead`；动作 `init/confirmLogin/goHome` |
+| `pages/signature/index` | `features/signature` | 签名画布、清除/确认、DataURL 回传；动作 `beginStroke/addPoint/endStroke/clear/cancel/confirm` |
+
+**收尾**
+
+- 26 个页面无空壳。
+- 更新 `docs/UI-HANDOFF.md` 第 5 节验收命令。
+- 主包体积、字体、低端 Android、安全区、横屏回归。
+
+**出口**：三条验收命令全绿，rg 新口径通过。
+
+---
+
+## 8. 每阶段固定动作
+
+1. 读该页控制器，列出 `state` / `actions` / `pendingDecision` / `pendingConfirmation`。
+2. 模板只用共享组件 + 页面专属布局。
+3. 三套强调色 × 明暗各过一遍。
+4. 补齐空/加载/错误/只读/无权限/执裁锁状态。
+5. `onShareAppMessage` / `onShareTimeline` 留在页面脚本。
+6. 不改 `features/*`、不改 `backend/**`；缺字段按第 4 节裁剪。
+7. 段末跑三条验收命令 + 微信开发者工具真机预览。
+8. 更新本文第 10 节进度表。
+
+---
+
+## 9. 验收命令
+
+```bash
+cd frontend
+npm test
+npm run build:h5
+npm run build:mp-weixin
+```
+
+**新的 rg 口径**（P9 更新到 `docs/UI-HANDOFF.md`）：
+
+```bash
+rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
+```
+
+- 命中项应仅为领域数据或必要注释。
+- `<style>`、`rpx` 不再作为违规项（UI 实现必然使用样式；若使用 rpx 需说明理由）。
+
+**人工检查**
+
+- 微信开发者工具：3 强调色 × 明暗、iPhone 安全区、Android 低端机切角/投影退化。
+- 两个横屏记分页旋转正常，竖屏出现提示。
+- tabbar 切换不叠栈。
+- 分享卡片标题/路径正确。
+- 主包 < 2MB。
+
+---
+
+## 10. 进度记录
+
+> 每完成一个阶段更新此表；提交信息建议 `feat(ui): Pn ...`。
+
+| 阶段 | 状态 | 提交 | 完成日期 | 备注 |
+|---|---|---|---|---|
+| P0 设计系统底座 | 待开始 | | | |
+| P1 产品壳 | 待开始 | | | |
+| P2 羽毛球记分板 | 待开始 | | | |
+| P3 排球记分板 + 阵容 | 待开始 | | | |
+| P4 战报 | 待开始 | | | |
+| P5 建赛流程 | 待开始 | | | |
+| P6 队伍管理 + 归档 | 待开始 | | | |
+| P7 赛程与团体 | 待开始 | | | |
+| P8 接力记分 | 待开始 | | | |
+| P9 登录确认 + 签名 + 收尾 | 待开始 | | | |
+
+状态取值：`待开始` / `进行中` / `待验收` / `已完成` / `阻塞`。
+
+---
+
+## 11. 续接说明（给未来会话）
+
+新会话按以下顺序读：
+
+1. 本文（阶段、决策、裁剪、进度）。
+2. `docs/UI-HANDOFF.md`（架构边界与路由映射）。
+3. 目标页面的 `frontend/src/features/<feature>/controller.js`。
+4. `temp/prototype/` 对应 HTML + `assets/css/{tokens,base,components,pages,volleyball,create,me,states}.css`。
+
+续接规则：
+
+- 先看第 10 节，找到第一个非“已完成”的阶段。
+- 只做当前阶段，不要顺手改控制器或后端。
+- 设计稿数字与接口冲突时，以第 4 节裁剪表为准。
+- 若必须改控制器/后端，先停手并记录到本文“阻塞”备注，等确认。
+- 不要重新引入旧 UI 文档或旧截图。
+
+---
+
+## 附录 A · 设计 token 速查
+
+```css
+--page: #f2f2ec;      --page-2: #e9e8df;    --card: #ffffff;
+--text: #0b0b0c;      --block: #0b0b0c;     --block-2: #242621;  --block-3: #3a3c35;
+--on-block: #f7f7ef;  --on-block-muted: #a9aba1;
+--muted: #70736a;     --muted-2: #96998e;
+--fill: #e6e4d8;      --fill-2: #d7d5c6;
+--alert: #ff4a1c;
+
+--accent(volt): #d6ff3f;   --accent-deep(volt): #b9e42c;   --accent-tint(volt): #edffc0;
+--accent(flare): #ff4a1c;  --accent-deep(flare): #e33a0e;  --accent-tint(flare): #ffd7ca;
+--accent(cobalt): #2f4bff; --accent-deep(cobalt): #1c33d6; --accent-tint(cobalt): #d9e0ff;
+
+--cut: 14px; --cut-lg: 22px; --cut-sm: 8px;
+--shadow-card: 7px 7px 0 rgba(11,11,12,.14);
+--gutter: 20px; --topbar-h: 44px;
+```
+
+字体：
+
+- `--font-display`: Smiley Sans → 系统黑体回退
+- `--font-num`: Barlow Condensed → Bahnschrift/DIN/Impact 回退
+- `--font-body`: HarmonyOS Sans SC / PingFang SC / Microsoft YaHei
+
+暗色：`--page:#0b0c0a`、`--card:#161710`、`--text:#f4f4ec`、`--block:#141510`、`--fill:#25261f`、`--line:rgba(244,244,236,.08)`。
+
+---
+
+## 附录 B · 原型文件清单
+
+| 文件 | 用途 |
+|---|---|
+| `temp/prototype/index.html` | 设计评审总览（不是页面） |
+| `temp/prototype/hall.html` | 赛事大厅 |
+| `temp/prototype/detail.html` | 赛事详情 |
+| `temp/prototype/me.html` | 我的 |
+| `temp/prototype/create.html` | 创建赛事 |
+| `temp/prototype/report.html` | 赛后战报（4 个记录页共用） |
+| `temp/prototype/scoreboard.html` | 羽毛球横屏记分板 |
+| `temp/prototype/scoreboard-volleyball.html` | 排球横屏记分板 |
+| `temp/prototype/states.html` | 全局状态/弹层组件库 |
+| `temp/prototype/assets/css/tokens.css` | 设计 token |
+| `temp/prototype/assets/css/base.css` | 页面壳/排版/tabbar/toast |
+| `temp/prototype/assets/css/components.css` | 通用组件 |
+| `temp/prototype/assets/css/pages.css` | 大厅/详情/战报/羽毛球记分板 |
+| `temp/prototype/assets/css/volleyball.css` | 排球记分板 |
+| `temp/prototype/assets/css/create.css` | 创建赛事 |
+| `temp/prototype/assets/css/me.css` | 我的 |
+| `temp/prototype/assets/css/states.css` | 全局状态 |
+| `temp/prototype/assets/fonts/` | Smiley Sans + Barlow Condensed（需子集化） |
+
+---
+
+## 附录 C · 路由全量清单
+
+主包（17）：
+
+1. `pages/index/index` — P1
+2. `pages/mine/index` — P1
+3. `pages/tournament/detail` — P1
+4. `pages/tournament/team-match` — P7
+5. `pages/tournament/team-record` — P4
+6. `pages/tournament/relay-record` — P4
+7. `pages/tournament/individual-record` — P4
+8. `pages/signature/index` — P9
+9. `pages/tournament/team-lineup` — P7
+10. `pages/tournament/team-relay` — P8
+11. `pages/scoreboard/index` — P2
+12. `pages/volleyball/lineup` — P3
+13. `pages/volleyball/scoreboard` — P3
+14. `pages/volleyball/record` — P4
+15. `pages/tournament/bracket` — P7
+16. `pages/tournament/groups` — P7
+17. `pages/auth/pc-confirm` — P9
+
+分包（9）：
+
+18. `pkg-create/sport` — P5
+19. `pkg-create/index` — P5
+20. `pkg-create/volleyball` — P5
+21. `pkg-create/custom-ranking` — P5
+22. `pkg-manage/teams` — P6
+23. `pkg-manage/team-members` — P6
+24. `pkg-manage/team-edit` — P6
+25. `pkg-archive/mine-list` — P6
+26. `pkg-archive/archived` — P6
