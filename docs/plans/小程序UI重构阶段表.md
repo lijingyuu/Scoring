@@ -185,6 +185,7 @@ setAccent / setMode / resolvedMode
 - `globalStyle.navigationStyle: "custom"`。
 - 移除原生 `tabBar`，用共享 `<AppTabbar>`；首页/我的在同一宿主页用 `v-show` 切换（见 P1 三次返修）。
 - 记分页 + `team-relay`：`pageOrientation: "landscape"`、`disableScroll: true`。
+- `manifest.json` 的 `mp-weixin.darkmode: true`：只有开启后 `getSystemInfoSync().theme` 才会返回真实系统主题、`onThemeChange` 才会触发，“跟随系统”在真机才生效。
 - 列表页开启 `enablePullDownRefresh`。
 - `manifest.json` 保持 `transformPx: false`；主题用类切换，不依赖平台 darkmode 配置。
 - **P1 起**：`pages/index/index` 是首屏；`pages/dev/ui-kit` 移到 pages 末尾作为组件回归入口，P9 前删除。
@@ -393,7 +394,7 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 - 站位弹层复用 `pages/scoreboard/court-position.js` 的 `deriveCourtView`，与状态机同源；先发球方、锚点交换、交换场地、确认全部走控制器动作。
 - 结算：`settlement` 摘要展示胜方/比分/用时；`syncAndBack` 由按钮触发，自动结算仍由控制器 10s 定时器托管，页面不重复实现。
 - 返回：页面先处理本地弹层，再走 `controller.onBackPress()`；`onUnload` 与 `onUnmounted` 分别接控制器的冲刷释锁与定时器清理。
-- 样张通道：demo 构建（`VITE_USE_MOCK=true`）下页面使用 `pages/dev/mock-scoreboard.js` 的本地控制器，复刻同一套 `state`/`actions` 语义（站位、局末、决胜局换边、退赛、重置、规则、结算），不连后端、不抢锁；普通构建 `MOCK_ENABLED=false`，走真实控制器。页面默认双打开局，便于验收站位弹层。
+- 样张通道：demo 构建（`VITE_USE_MOCK=true`）下页面使用 `pages/dev/mock-scoreboard.js` 的本地控制器，复刻同一套 `state`/`actions` 语义（站位、局末、决胜局换边、退赛、重置、规则、结算），不连后端、不抢锁；普通构建 `MOCK_ENABLED=false`，走真实控制器。页面默认双打开局，便于验收站位弹层。样张控制器也接同一个 `useScoreAnnouncer`：`+1` 会播报“比分 / 换发球 / 局点 / 赛点”，静音偏好沿用同一存储键。
 - 验收入口：demo 构建里，样张赛事详情的组别卡右侧显示“进入记分 →”，点击直接进记分板（单打组走单打流程，双打组走双打站位流程），不需要真实比赛；普通构建不显示该入口。
 
 **P2 微信开发者工具验收**

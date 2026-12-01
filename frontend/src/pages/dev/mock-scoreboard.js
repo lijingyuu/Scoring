@@ -1,5 +1,6 @@
 import { computed, reactive, ref } from 'vue'
 import { showUiToast } from '@/composables/useUiToast'
+import { useScoreAnnouncer } from '@/composables/useScoreAnnouncer'
 
 /**
  * 羽毛球记分板本地样张控制器（仅 demo 构建使用）。
@@ -48,7 +49,13 @@ export function useDemoScoreboardController() {
   const retryDisabled = ref(false)
   const retrying = ref(false)
   const isReadOnly = ref(false)
-  const audioMuted = ref(false)
+
+  const {
+    isMuted: audioMuted,
+    toggleMuted,
+    announceScore,
+    destroyScoreAnnouncer,
+  } = useScoreAnnouncer()
 
   const isDoublesCourt = ref(true)
   const courtMode = ref('doubles')
@@ -192,23 +199,48 @@ export function useDemoScoreboardController() {
     finalSwitchPending.value = false
   }
 
-  function isGameWon() {
+  function checkWinCondition(myScore, opponentScore) {
     const points = Number(matchRules.pointsToWin || 21)
-    const cap = matchRules.enableDeuce ? Number(matchRules.capPoint || 30) : points
-    const left = leftScore.value
-    const right = rightScore.value
-    if (left >= cap || right >= cap) return true
-    if (left >= points && left - right >= 2) return true
-    if (right >= points && right - left >= 2) return true
+    if (myScore >= Number(matchRules.capPoint || 30)) return true
+    if (myScore >= points) {
+      if (!matchRules.enableDeuce) return true
+      return myScore - opponentScore >= 2
+    }
     return false
+  }
+
+  function isGamePointScore(myScore, opponentScore) {
+    return !checkWinCondition(myScore, opponentScore) && checkWinCondition(myScore + 1, opponentScore)
+  }
+
+  function isMatchPointScore(side, myScore, opponentScore) {
+    if (!isGamePointScore(myScore, opponentScore)) return false
+    const wins = side === 'left' ? leftGameWins.value : rightGameWins.value
+    return wins + 1 >= Number(matchRules.gamesToWin || 2)
+  }
+
+  function isGameWon() {
+    return checkWinCondition(leftScore.value, rightScore.value)
+      || checkWinCondition(rightScore.value, leftScore.value)
   }
 
   function scorePoint(side) {
     if (!canJudge.value) return false
     historyStack.value.push(snapshot())
+    const isServiceOver = serveSide.value !== side
     if (side === 'left') leftScore.value += 1
     else rightScore.value += 1
     serveSide.value = side
+
+    const myScore = side === 'left' ? leftScore.value : rightScore.value
+    const opponentScore = side === 'left' ? rightScore.value : leftScore.value
+    const isMatchPoint = isMatchPointScore(side, myScore, opponentScore)
+    const isGamePoint = !isMatchPoint && isGamePointScore(myScore, opponentScore)
+    void announceScore(side, myScore, opponentScore, {
+      isServiceOver,
+      isGamePoint,
+      isMatchPoint,
+    })
 
     const reached = Math.max(leftScore.value, rightScore.value)
     if (
@@ -442,10 +474,6 @@ export function useDemoScoreboardController() {
     return true
   }
 
-  function toggleMuted() {
-    audioMuted.value = !audioMuted.value
-  }
-
   function syncAndBack() {
     if (isSyncingSettlement.value) return
     isSyncingSettlement.value = true
@@ -514,9 +542,13 @@ export function useDemoScoreboardController() {
     return true
   }
 
-  function onUnload() {}
+  function onUnload() {
+    destroyScoreAnnouncer()
+  }
 
-  function onUnmounted() {}
+  function onUnmounted() {
+    destroyScoreAnnouncer()
+  }
 
   return {
     state: {
