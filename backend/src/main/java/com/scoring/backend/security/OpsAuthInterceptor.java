@@ -27,14 +27,20 @@ public class OpsAuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        String token = bearerToken(request);
-        if (StrUtil.isBlank(token)) {
-            throw new UnauthorizedException(OpsAuthService.MSG_NOT_LOGGED_IN);
+        try {
+            String token = bearerToken(request);
+            if (StrUtil.isBlank(token)) {
+                throw new UnauthorizedException(OpsAuthService.MSG_NOT_LOGGED_IN);
+            }
+            OpsContext.Principal principal = authService.verifyToken(token);
+            authService.requireActive(principal);
+            OpsContext.set(principal);
+            return true;
+        } catch (RuntimeException e) {
+            // preHandle 抛异常时 Spring 不会调用自己的 afterCompletion，未授权试探要在这里留痕
+            auditService.recordRejected(request.getMethod(), request.getRequestURI(), e);
+            throw e;
         }
-        OpsContext.Principal principal = authService.verifyToken(token);
-        authService.requireActive(principal);
-        OpsContext.set(principal);
-        return true;
     }
 
     @Override

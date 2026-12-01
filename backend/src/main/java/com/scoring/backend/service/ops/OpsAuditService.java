@@ -87,6 +87,16 @@ public class OpsAuditService {
                 OpsAuditLog.RESULT_FAILED, null);
     }
 
+    /** 鉴权拒绝（401）：没有管理员上下文，按匿名留痕，action 固定 auth.rejected */
+    public void recordRejected(String method, String path, RuntimeException cause) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("method", method);
+        summary.put("path", path);
+        summary.put("status", 401);
+        summary.put("reason", cause == null ? "unknown" : cause.getClass().getSimpleName());
+        recordAs("-", "auth.rejected", null, path, summary, OpsAuditLog.RESULT_FAILED, null);
+    }
+
     private String toJson(Object summary) {
         if (summary == null) {
             return null;

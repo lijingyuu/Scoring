@@ -45,6 +45,7 @@ public class ProductionStartupChecker implements ApplicationRunner {
         String opsSecret = opsProperties.getJwtSecret();
         if (StrUtil.isBlank(opsSecret)
                 || "change-me-ops-jwt-secret".equals(opsSecret)
+                || EXAMPLE_JWT_SECRET.equals(opsSecret)
                 || opsSecret.length() < MIN_JWT_SECRET_LENGTH) {
             throw new IllegalStateException("OPS_JWT_SECRET must be configured in prod with at least 32 characters");
         }

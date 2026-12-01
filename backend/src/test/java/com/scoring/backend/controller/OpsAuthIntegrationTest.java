@@ -158,4 +158,23 @@ class OpsAuthIntegrationTest {
         assertTrue(auditLogMapper.selectList(null).stream()
                 .anyMatch(l -> "http.POST".equals(l.getAction()) && "FAILED".equals(l.getResult())));
     }
+
+    /** preHandle 阶段的 401 不会触发 afterCompletion，必须单独留痕（未授权试探可追溯） */
+    @Test
+    void unauthorizedMutationIsAuditedAsRejected() throws Exception {
+        mockMvc.perform(post("/api/v1/ops/matches/x/reset")
+                        .header("Authorization", "Bearer not-a-ops-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/ops/tournaments/x/delete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"confirmName\":\"x\"}"))
+                .andExpect(status().isUnauthorized());
+
+        List<OpsAuditLog> rejected = auditLogMapper.selectList(null).stream()
+                .filter(l -> "auth.rejected".equals(l.getAction())).toList();
+        assertEquals(2, rejected.size(), "无 token 与坏 token 的变更请求各留一条");
+        assertTrue(rejected.stream().allMatch(l -> "FAILED".equals(l.getResult()) && "-".equals(l.getAdminUsername())));
+    }
 }

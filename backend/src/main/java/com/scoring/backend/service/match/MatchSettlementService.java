@@ -3,8 +3,11 @@ package com.scoring.backend.service.match;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
+import cn.hutool.json.JSONObject;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.scoring.backend.common.ConflictException;
+import com.scoring.backend.common.JsonUtils;
 import com.scoring.backend.domain.dto.FinishMatchReq;
 import com.scoring.backend.domain.entity.MatchEvent;
 import com.scoring.backend.domain.entity.MatchLineupConfig;
@@ -488,14 +491,144 @@ public class MatchSettlementService {
             throw new IllegalArgumentException("轮空场次不支持重开");
         }
         reportAssembler.ensureReportNotSealed(matchId);
+        executeRestartCascade(match);
+    }
+
+    /**
+     * restart 守卫通过后的级联清理（restartMatch 与 restartMatchByOps 共用，口径必须一致）：
+     * 清名次覆盖 → 团体子项/子场 → 下游晋级槽位 → 本场工件 → 本场结果 → 状态置进行中。
+     */
+    private void executeRestartCascade(MatchRecord match) {
         clearQualificationOverridesIfRankingMatch(match);
 
         // P1-6：团体父场重开 = 全部重来，先清空子项与子场结果，否则旧结果会被后续 settle 复用出旧冠军
-        resetTeamParentItemsForRestart(matchId);
+        resetTeamParentItemsForRestart(match.getId());
         clearDownstreamAfterRestart(match);
-        clearMatchArtifacts(matchId);
-        resetMatchResult(matchId);
+        clearMatchArtifacts(match.getId());
+        resetMatchResult(match.getId());
         markTournamentRunning(match);
+    }
+
+    /**
+     * 运维后台重开（/api/v1/ops/matches/{id}/reset）：与 restartMatch 共用同一套级联清理，
+     * 但不走 requireMatchRestartOperator（运维是系统所有者，无执裁身份）。
+     * 契约口径：战报已封存 → 409「战报已封存，不可重置」；下游持锁且未 force → 409；
+     * force=true 先清本场及下游传播链上的锁再重开；轮空 / 小组已生成淘汰赛同为状态冲突，
+     * 也按 409 上抛（用户侧 restartMatch 仍保持 400 文案不变）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void restartMatchByOps(String matchId, boolean force) {
+        MatchRecord match = requireMatchForUpdate(matchId);
+        if (force) {
+            // 先清锁再守卫：锁清掉后守卫里的持锁分支自然放行；守卫若拒绝，事务回滚锁也会还原
+            clearLocksForOpsRestart(match);
+        }
+        String blockReason = opsResetBlockReason(match);
+        if (blockReason != null) {
+            // 运维侧全部状态冲突按 409 语义上抛（契约：封存 409 / 下游持锁 409；轮空与已生成淘汰赛同类）
+            throw new ConflictException(blockReason);
+        }
+        executeRestartCascade(match);
+    }
+
+    /**
+     * 只读守卫（列表 canReset/resetBlockReason 与 ops 重开前置共用，避免两处口径漂移）：
+     * 返回 null 表示可重置，否则为不可重置原因（契约文案）。不做任何写入、不加行锁。
+     */
+    public String opsResetBlockReason(MatchRecord match) {
+        String businessBlock = opsResetBusinessBlockReason(match);
+        if (businessBlock != null) {
+            return businessBlock;
+        }
+        return opsResetLockBlockReason(match);
+    }
+
+    /** 业务类拒绝：战报已封存 / 轮空场 / 小组赛且该组别已生成淘汰赛 */
+    private String opsResetBusinessBlockReason(MatchRecord match) {
+        if (isReportSealed(match.getId())) {
+            return "战报已封存，不可重置";
+        }
+        // 轮空自动判胜场（单侧参赛者缺失的已完结场）不可重开：重置后单侧为空永远无法再次完赛，
+        // 且级联清理会把晋级者从下游槽位清空，整棵淘汰赛树将缺人卡死（与 restartMatch 同判定）
+        if ((Integer.valueOf(2).equals(match.getStatus()) || Integer.valueOf(3).equals(match.getStatus()))
+                && (StrUtil.isBlank(match.getLeftPlayerId()) || StrUtil.isBlank(match.getRightPlayerId()))) {
+            return "轮空场不可重置";
+        }
+        // 淘汰赛已生成后，小组名次已是签表的组成部分：重置小组赛会让 standings 与已生成签表脱钩
+        if (Integer.valueOf(STAGE_GROUP).equals(match.getStageType())) {
+            TournamentDivision division = tournamentDivisionMapper.selectById(match.getDivisionId());
+            if (division != null && Boolean.TRUE.equals(division.getKnockoutGenerated())) {
+                return "已生成淘汰赛，小组赛不可重置";
+            }
+        }
+        return null;
+    }
+
+    /** 锁类冲突：本场持锁 / 下游（沿 next + loserNext 传播链）持锁，文案带「请先清锁或勾选强制」 */
+    private String opsResetLockBlockReason(MatchRecord match) {
+        if (matchLockService.isLockActive(match)) {
+            return "比赛正在执裁，请先清锁或勾选强制";
+        }
+        return downstreamLockBlockReason(match.getNextMatchId(), match.getLoserNextMatchId());
+    }
+
+    /** 只读遍历下游传播链（触达范围与 clearDownstreamAfterRestart 一致：仅沿仍有胜者的链继续深入） */
+    private String downstreamLockBlockReason(String nextMatchId, String loserNextMatchId) {
+        String nextReason = slotLockBlockReason(nextMatchId);
+        if (nextReason != null) {
+            return nextReason;
+        }
+        return slotLockBlockReason(loserNextMatchId);
+    }
+
+    private String slotLockBlockReason(String downstreamId) {
+        if (StrUtil.isBlank(downstreamId)) {
+            return null;
+        }
+        MatchRecord downstream = matchRecordMapper.selectById(downstreamId);
+        if (downstream == null) {
+            // 下游行丢失属脏数据，交给级联清理时抛 IllegalStateException（此处不误报锁冲突）
+            return null;
+        }
+        if (matchLockService.isLockActive(downstream)) {
+            return "下游比赛正在执裁，请先清锁或勾选强制";
+        }
+        if (StrUtil.isNotBlank(downstream.getWinnerId())) {
+            return downstreamLockBlockReason(downstream.getNextMatchId(), downstream.getLoserNextMatchId());
+        }
+        return null;
+    }
+
+    /** force 重开前清执裁锁：本场 + 下游传播链（遍历范围与级联清理触达范围一致） */
+    private void clearLocksForOpsRestart(MatchRecord match) {
+        matchLockService.clearMatchLock(match.getId());
+        clearDownstreamLocksForOps(match.getNextMatchId(), match.getLoserNextMatchId());
+    }
+
+    private void clearDownstreamLocksForOps(String nextMatchId, String loserNextMatchId) {
+        clearSlotLockForOps(nextMatchId);
+        clearSlotLockForOps(loserNextMatchId);
+    }
+
+    private void clearSlotLockForOps(String downstreamId) {
+        if (StrUtil.isBlank(downstreamId)) {
+            return;
+        }
+        MatchRecord downstream = matchRecordMapper.selectById(downstreamId);
+        if (downstream == null) {
+            return;
+        }
+        matchLockService.clearMatchLock(downstream.getId());
+        if (StrUtil.isNotBlank(downstream.getWinnerId())) {
+            clearDownstreamLocksForOps(downstream.getNextMatchId(), downstream.getLoserNextMatchId());
+        }
+    }
+
+    /** 战报是否已封存（判定方式与 MatchReportAssembler.ensureReportNotSealed 同源，只读不抛） */
+    private boolean isReportSealed(String matchId) {
+        MatchReportMeta meta = reportAssembler.findMatchReportMeta(matchId);
+        JSONObject root = JsonUtils.parseObject(meta == null ? null : meta.getMetaJson());
+        return "sealed".equals(reportAssembler.reportStateObject(root).getStr("status"));
     }
 
     private void clearDownstreamAfterRestart(MatchRecord source) {

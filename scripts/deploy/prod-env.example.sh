@@ -29,3 +29,14 @@ export UPLOAD_PUBLIC_BASE_URL='https://api.eunomia.cc'
  # PC 扫码轮询 GET /auth/pc/status 限流（前端 1.5s 轮询 = 40 次/分）
  export PC_STATUS_TICKET_LIMIT_PER_MINUTE='60'
  export PC_STATUS_IP_LIMIT_PER_MINUTE='240'
+
+# ---- AI 建赛导入文件目录（P0）：不设则落在 current release 目录内，切 release 后历史文件漂移 ----
+export IMPORT_STORAGE_DIR='/opt/scoring/data/import'
+
+# ---- 运维后台 /ops（V36）：独立密钥 ≥32 位且不得与 JWT_SECRET 相同；prod 缺失或不合格拒绝启动 ----
+export OPS_JWT_SECRET='change-this-to-another-long-random-secret'
+# 首个管理员引导：仅当 ops_admin 表为空时创建；登录并改密后把下面两行删掉
+export OPS_INIT_USERNAME='owner'
+export OPS_INIT_PASSWORD='change-this-initial-password'
+# 删除赛事快照目录（回收站）
+export OPS_SNAPSHOT_DIR='/opt/scoring/backups/ops-snapshots'

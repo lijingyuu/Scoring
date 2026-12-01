@@ -1908,6 +1908,24 @@ GET /api/v1/matches/{id}/lock-status  🔒
 | 56 | `GET` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 草稿详情（见 10.7） |
 | 57 | `PUT` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 增量保存复核草稿（见 10.7） |
 | 58 | `POST` | `/api/v1/tournament-import/drafts/{id}/submit` | 🔒 | 提交建赛（见 10.7） |
+| 59 | `POST` | `/api/v1/ops/auth/login` | 🔓 | 运维后台登录（独立 ops_admin 表 / 独立 JWT 密钥；见 10.9） |
+| 60 | `GET` | `/api/v1/ops/auth/me` | 🛡 | 当前运维管理员 |
+| 61 | `POST` | `/api/v1/ops/auth/password` | 🛡 | 运维改密（旧 token 立即失效） |
+| 62 | `POST` | `/api/v1/ops/auth/logout` | 🛡 | 运维登出（吊销 token） |
+| 63 | `GET` | `/api/v1/ops/stats/overview` | 🛡 | 运维总览计数 |
+| 64 | `GET` | `/api/v1/ops/users` | 🛡 | 全量用户列表（keyword / aiImport 过滤，分页） |
+| 65 | `GET` | `/api/v1/ops/users/{id}` | 🛡 | 用户详情（计数 / 资格 / 最近赛事） |
+| 66 | `PUT` | `/api/v1/ops/users/{id}/ai-import` | 🛡 | AI 一键建赛资格开关（enabled / expiresAt / note） |
+| 67 | `POST` | `/api/v1/ops/users/ai-import/batch` | 🛡 | 批量资格开关 |
+| 68 | `GET` | `/api/v1/ops/ai/jobs` · `/ai/drafts` · `/ai/config` | 🛡 | AI 任务 / 草稿全量只读、配额配置（不含密钥） |
+| 69 | `GET` | `/api/v1/ops/tournaments` · `/{id}` | 🛡 | 全量赛事列表（含归档）与运维详情 |
+| 70 | `PUT` | `/api/v1/ops/tournaments/{id}/archive` | 🛡 | 归档 / 取消归档（不受完赛限制） |
+| 71 | `GET` | `/api/v1/ops/tournaments/{id}/delete-preview` | 🛡 | 删除预览（逐表行数） |
+| 72 | `POST` | `/api/v1/ops/tournaments/{id}/delete` | 🛡 | 删除赛事：快照 → 事务硬删 → 审计（confirmName / force） |
+| 73 | `GET` | `/api/v1/ops/trash` · `POST /trash/{snapshotId}/restore` | 🛡 | 回收站：快照列表与恢复 |
+| 74 | `GET` | `/api/v1/ops/tournaments/{id}/matches` | 🛡 | 某赛事全部比赛 |
+| 75 | `POST` | `/api/v1/ops/matches/{id}/reset` · `/release-lock` | 🛡 | 重置比赛（复用重开级联）/ 清执裁锁 |
+| 76 | `GET` | `/api/v1/ops/audit-logs` | 🛡 | 运维操作审计 |
 
 ---
 
@@ -2145,3 +2163,28 @@ AI 秩序册解析要调用外部 LLM，按**账号**控制使用资格（类会
 ```
 
 其他错误：`400` 未勾选同意书 / 文件为空 / 类型不支持 / 超过 3 个；`429` 当日解析次数用尽（`llm.quota.daily-parse-per-user`，默认 5）。
+
+---
+
+### 10.9 运维后台（/api/v1/ops，仅项目拥有者使用）
+
+鉴权与用户体系**完全解耦**（方案 B）：独立 `ops_admin` 表、独立 JWT 密钥 `OPS_JWT_SECRET`、独立拦截器 `OpsAuthInterceptor`（挂 `/api/v1/ops/**`，仅 `POST /ops/auth/login` 放行）。用户侧 `AuthInterceptor` 对 `/api/v1/ops/**` 不生效，用户 token 访问任何 ops 端点一律 **401**「运维登录已失效，请重新登录」。🛡 = 需运维 token（`Authorization: Bearer <ops token>`）。
+
+- token claims：`aid`(管理员 id) / `sub`(用户名) / `scope=ops` / `tv`(token_version) / `exp`；默认 12 小时，`rememberMe=true` 为 7 天。拦截器每次回查 `ops_admin`：停用或 `tv` 不一致即 401，因此改密 / 登出 / 停用**即时生效**。
+- 登录：IP 限流 `OPS_LOGIN_LIMIT_PER_MINUTE`（默认 5/分）；`username@ip` 5 次失败锁 15 分钟（429）；凭据错 400「用户名或密码错误」。首个管理员由 `OPS_INIT_USERNAME/OPS_INIT_PASSWORD` 在表为空时自动创建，之后可删除这两个变量。
+- 审计：所有变更类请求以 ≥400 结束时自动写 `ops_audit_log(result=FAILED)`；成功变更由业务在事务内显式记录。`GET /audit-logs?action=&targetType=&targetId=&page=&size=` 查询。
+- 通用分页：`page`(从 1) / `size`(默认 20)，信封 `{ total, page, size, items }`；时间字段为 `yyyy-MM-dd HH:mm:ss` 字符串。
+
+**认证**：`POST /auth/login {username,password,rememberMe?}` → `{token, expiresAt(ISO), username}`；`GET /auth/me`；`POST /auth/logout`；`POST /auth/password {oldPassword,newPassword(8-72)}`（成功后旧 token 失效，前端回登录页）。
+
+**用户**：`GET /users?keyword=&aiImport=all|enabled|disabled&page=&size=`，`keyword` 模糊匹配 id/username/nickname/openid，`aiImport=enabled` = `ai_import_enabled=1` 且未到期；列表项含 `openidMasked`、`tournamentCount`、`aiImportEnabled/aiImportExpiresAt`。`GET /users/{id}` 另含完整 `openid`、`favoriteCount/refereeGrantCount/aiJobCount/aiDraftCount`、`recentTournaments`(最近 10 场)。`PUT /users/{id}/ai-import {enabled, expiresAt?, note?}`：到期早于当前时间 400；`enabled=true` 写 `ai_import_granted_at=now`；审计 `user.ai_import.set`。`POST /users/ai-import/batch {userIds(≤500), enabled}` → `{updated}`。
+
+**AI 导入（只读）**：`GET /ai/jobs?status=&userId=`、`GET /ai/drafts?status=&userId=`（含 `userNickname`、草稿 `displayName`）；`GET /ai/config` → 每日次数 / 文件上限 / 页数上限 / 存储目录 / 清理开关 / 主模型是否配置，**不含任何密钥**。
+
+**赛事**：`GET /tournaments?keyword=&status=&archived=&creatorId=`（含归档，附组别/选手/比赛/收藏数与创建者昵称）；`GET /tournaments/{id}` 另含 `lockedMatchCount`、`divisions[]`。`PUT /tournaments/{id}/archive {archived}` 直接置位，不受「须已完赛」限制。
+
+**删除赛事（高危）**：`GET /tournaments/{id}/delete-preview` 返回逐表将删行数；`POST /tournaments/{id}/delete {confirmName, force?}` 流程 = 校验名称（不一致 400）→ 有比赛持锁且未 `force` 则 409 → 置 `archived=1` 冻结 → 全部受影响行写入 gzip JSON 快照（`OPS_SNAPSHOT_DIR`）→ 单事务按「match 工件 → 配置/授权 → 收藏 → 比赛/参赛者 → 组别 → 赛事」顺序硬删并逐表核对行数 → 同事务写 `ops_delete_snapshot` 与审计 `tournament.delete`。`GET /trash` 列出快照；`POST /trash/{snapshotId}/restore` 按原 ID 回插（恢复后 `archived` 仍为 1，需手动取消归档）。设计上**不做软删列**：小程序已冻结，不会过滤软删行。
+
+**比赛**：`GET /tournaments/{id}/matches` 含 `canReset/resetBlockReason`；`POST /matches/{id}/reset {force?}` 复用既有重开级联（战报已封存 409）；`POST /matches/{id}/release-lock` 清执裁锁。**不提供单场硬删**（会断签表晋级链）。
+
+**总览**：`GET /stats/overview` → 用户 / 赛事（按状态）/ 已归档 / 比赛 / AI 任务（今日、累计）/ 有资格用户 / 最近 10 条审计。

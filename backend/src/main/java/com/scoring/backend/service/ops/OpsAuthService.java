@@ -104,8 +104,17 @@ public class OpsAuthService implements ApplicationRunner {
         if (count != null && count > 0) {
             return;
         }
+        // 引导凭据也要过强度与格式校验，否则拒绝创建并留下明确日志（不能创建一个永远登不上的管理员）
+        final String username;
+        try {
+            username = normalize(properties.getInitUsername());
+            validateNewPassword(properties.getInitPassword());
+        } catch (IllegalArgumentException e) {
+            log.error("ops admin bootstrap skipped, invalid OPS_INIT_*: {}", e.getMessage());
+            return;
+        }
         OpsAdmin admin = new OpsAdmin();
-        admin.setUsername(properties.getInitUsername().trim().toLowerCase(Locale.ROOT));
+        admin.setUsername(username);
         admin.setPasswordHash(BCrypt.hashpw(properties.getInitPassword(), BCrypt.gensalt(10)));
         admin.setTokenVersion(0);
         admin.setEnabled(true);
