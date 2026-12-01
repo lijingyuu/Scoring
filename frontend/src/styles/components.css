@@ -378,6 +378,48 @@
   }
 }
 
+/* ---------- hard shadow ---------- */
+
+/*
+ * 硬偏移投影（替代 filter: drop-shadow）。
+ * filter 会把整棵子树先栅格化成一张离屏纹理，微信 WebView 在滚动、输入框聚焦、
+ * 键盘顶起页面时会重新采样这张纹理，导致整层文字一起发糊。
+ * 这里把投影拆成独立的纯色伪元素：它只有色块、没有文字，
+ * 合成多少次都不会影响文字的清晰度。
+ */
+.lift {
+  position: relative;
+}
+
+.lift::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--lift-color, rgba(11, 11, 12, 0.15));
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--lift-cut, 16px)) 0,
+    100% var(--lift-cut, 16px),
+    100% 100%,
+    0 100%
+  );
+  transform: translate(var(--lift-x, 6px), var(--lift-y, 6px));
+  pointer-events: none;
+}
+
+.lift > * {
+  position: relative;
+  z-index: 1;
+}
+
+.lift--none::before {
+  display: none;
+}
+
 /* ---------- cards ---------- */
 
 .card {
@@ -402,15 +444,17 @@
 }
 
 .card--shadow {
-  filter: drop-shadow(6px 6px 0 rgba(11, 11, 12, 0.15));
+  --lift-x: 6px;
+  --lift-y: 6px;
+  --lift-cut: var(--cut);
 }
 
 .card--shadow-ink {
-  filter: drop-shadow(6px 6px 0 rgba(11, 11, 12, 0.24));
+  --lift-color: rgba(11, 11, 12, 0.24);
 }
 
 .card--shadow-accent {
-  filter: drop-shadow(6px 6px 0 var(--accent));
+  --lift-color: var(--accent);
 }
 
 /* ---------- search ---------- */
@@ -813,17 +857,24 @@
   background: rgba(11, 11, 12, 0.66);
 }
 
-.modal {
+.modal-lift {
   width: 100%;
   max-width: 342px;
+  --lift-x: 10px;
+  --lift-y: 10px;
+  --lift-cut: 18px;
+  --lift-color: rgba(0, 0, 0, 0.28);
+}
+
+.modal-lift--wide {
+  max-width: 400px;
+}
+
+.modal {
+  width: 100%;
   background: var(--page);
   color: var(--text);
   clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
-  filter: drop-shadow(10px 10px 0 rgba(0, 0, 0, 0.28));
-}
-
-.modal--wide {
-  max-width: 400px;
 }
 
 .modal-head {
@@ -880,13 +931,20 @@
   background: rgba(11, 11, 12, 0.72);
 }
 
-.theme-sheet {
+.theme-sheet-lift {
   width: 100%;
   max-width: 420px;
+  --lift-x: 10px;
+  --lift-y: 10px;
+  --lift-cut: 18px;
+  --lift-color: rgba(0, 0, 0, 0.32);
+}
+
+.theme-sheet {
+  width: 100%;
   background: var(--page);
   color: var(--text);
   clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
-  filter: drop-shadow(10px 10px 0 rgba(0, 0, 0, 0.32));
 }
 
 .theme-sheet__head {

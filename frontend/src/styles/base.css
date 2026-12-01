@@ -305,6 +305,13 @@ button {
   background: none;
 }
 
+.tabbar-lift {
+  --lift-x: 6px;
+  --lift-y: 6px;
+  --lift-cut: 14px;
+  --lift-color: rgba(11, 11, 12, 0.18);
+}
+
 .tabbar-inner {
   display: flex;
   align-items: stretch;
@@ -313,7 +320,6 @@ button {
   background: var(--block);
   color: var(--on-block);
   clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
-  filter: drop-shadow(6px 6px 0 rgba(11, 11, 12, 0.18));
   pointer-events: auto;
 }
 
@@ -406,8 +412,29 @@ button {
   left: 50%;
   bottom: 112px;
   max-width: min(340px, calc(100vw - 40px));
-  padding: 13px 18px;
   transform: translate(-50%, 14px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+}
+
+.toast::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(11, 11, 12, 0.2);
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+  transform: translate(5px, 5px);
+}
+
+.toast-face {
+  position: relative;
+  z-index: 1;
+  padding: 13px 18px;
   background: var(--block);
   color: var(--on-block);
   font-size: 13px;
@@ -415,13 +442,9 @@ button {
   line-height: 1.4;
   letter-spacing: 0.01em;
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
-  filter: drop-shadow(5px 5px 0 rgba(11, 11, 12, 0.2));
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
 }
 
-.toast::before {
+.toast-face::before {
   content: "";
   display: inline-block;
   width: 7px;

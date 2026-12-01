@@ -1,6 +1,8 @@
 <template>
   <view class="toast" :class="{ 'is-show': state.visible }">
-    <text>{{ state.text }}</text>
+    <view class="toast-face">
+      <text>{{ state.text }}</text>
+    </view>
   </view>
 </template>
 

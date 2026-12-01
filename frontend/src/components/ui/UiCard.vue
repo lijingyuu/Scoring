@@ -1,5 +1,10 @@
 <template>
-  <view class="card" :class="classes">
+  <view v-if="shadow" class="lift" :class="shadowClass">
+    <view class="card" :class="toneClass">
+      <slot />
+    </view>
+  </view>
+  <view v-else class="card" :class="toneClass">
     <slot />
   </view>
 </template>
@@ -12,8 +17,12 @@ const props = defineProps({
   shadow: { type: String, default: '' },
 })
 
-const classes = computed(() => [
-  props.tone !== 'paper' ? `card--${props.tone}` : '',
-  props.shadow ? `card--shadow${props.shadow === 'ink' ? '-ink' : props.shadow === 'accent' ? '-accent' : ''}` : '',
-])
+const toneClass = computed(() => (props.tone !== 'paper' ? `card--${props.tone}` : ''))
+
+const shadowClass = computed(() => {
+  if (!props.shadow) return ''
+  if (props.shadow === 'ink') return 'card--shadow card--shadow-ink'
+  if (props.shadow === 'accent') return 'card--shadow card--shadow-accent'
+  return 'card--shadow'
+})
 </script>

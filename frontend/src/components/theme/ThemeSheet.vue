@@ -1,6 +1,7 @@
 <template>
   <view v-if="state.sheetOpen" class="theme-veil" @tap="closeThemeSheet">
-    <view class="theme-sheet" @tap.stop>
+    <view class="theme-sheet-lift lift" @tap.stop>
+      <view class="theme-sheet">
       <view class="theme-sheet__head">
         <view>
           <text class="theme-sheet__eyebrow">APPEARANCE / 外观</text>
@@ -46,6 +47,7 @@
       </view>
     </view>
   </view>
+</view>
 </template>
 
 <script setup>

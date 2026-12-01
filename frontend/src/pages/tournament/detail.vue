@@ -110,30 +110,31 @@
           <view
             v-for="(division, index) in divisions"
             :key="division.divisionId || index"
-            class="group-card"
-            :class="groupClass(division)"
+            class="group-card-lift lift"
           >
-            <view class="group-code">
-              <text class="group-code__main num">{{ divisionCode(division, index) }}</text>
-              <text class="group-code__sub">{{ divisionShortName(division.name) }}</text>
-            </view>
-            <view class="group-main">
-              <view class="group-head">
-                <view class="group-head__body">
-                  <text class="group-title display-dynamic">{{ division.name }}</text>
-                  <text class="group-rule">{{ divisionRuleText(division) }}</text>
-                </view>
-                <UiStatus
-                  :tone="statusTone(division.status)"
-                  :label="statusLabel(division.status)"
-                  :pulse="false"
-                />
+            <view class="group-card" :class="groupClass(division)">
+              <view class="group-code">
+                <text class="group-code__main num">{{ divisionCode(division, index) }}</text>
+                <text class="group-code__sub">{{ divisionShortName(division.name) }}</text>
               </view>
-              <view class="group-foot">
-                <text class="group-count">
-                  <text class="group-count__num num">{{ division.playerCount || 0 }}</text> 位参赛
-                </text>
-                <text class="group-state">{{ groupStateText(division) }}</text>
+              <view class="group-main">
+                <view class="group-head">
+                  <view class="group-head__body">
+                    <text class="group-title display-dynamic">{{ division.name }}</text>
+                    <text class="group-rule">{{ divisionRuleText(division) }}</text>
+                  </view>
+                  <UiStatus
+                    :tone="statusTone(division.status)"
+                    :label="statusLabel(division.status)"
+                    :pulse="false"
+                  />
+                </view>
+                <view class="group-foot">
+                  <text class="group-count">
+                    <text class="group-count__num num">{{ division.playerCount || 0 }}</text> 位参赛
+                  </text>
+                  <text class="group-state">{{ groupStateText(division) }}</text>
+                </view>
               </view>
             </view>
           </view>
@@ -277,7 +278,7 @@ import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import UiStatus from '@/components/ui/UiStatus.vue'
 import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
-import { startNavigation, stopNavigation } from '@/composables/useNavigationFeedback'
+import { finishRouteProgress } from '@/composables/useRouteProgress'
 import { useTournamentDetailController } from '@/features/tournament-detail/controller'
 import { mockDetail, mockReferees } from '@/pages/dev/mock-data'
 import { resolveDetailDemoMode } from '@/utils/demo'
@@ -450,7 +451,7 @@ onLoad((options = {}) => {
 })
 
 onShow(() => {
-  stopNavigation()
+  finishRouteProgress()
   if (!mockMode.value) controller.onShow()
 })
 
@@ -486,7 +487,6 @@ onShareTimeline(() => {
 })
 
 function goBack() {
-  startNavigation('返回中')
   controller.actions.goBack()
 }
 
@@ -831,11 +831,17 @@ async function savePasswords() {
   gap: 11px;
 }
 
+.group-card-lift {
+  --lift-x: 5px;
+  --lift-y: 5px;
+  --lift-cut: 16px;
+  --lift-color: rgba(11, 11, 12, 0.11);
+}
+
 .group-card {
   display: flex;
   background: var(--card);
   clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
-  filter: drop-shadow(5px 5px 0 rgba(11, 11, 12, 0.11));
 }
 
 .group-card--pressed {

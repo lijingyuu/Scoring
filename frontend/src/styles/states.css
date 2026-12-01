@@ -316,7 +316,6 @@
   width: 90%;
   background: var(--page);
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
-  filter: drop-shadow(5px 5px 0 rgba(0, 0, 0, 0.22));
 }
 
 .state-modal__head {

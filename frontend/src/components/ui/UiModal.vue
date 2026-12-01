@@ -1,20 +1,22 @@
 <template>
   <view v-if="visible" class="veil" @tap="onVeil">
-    <view class="modal" :class="{ 'modal--wide': wide }" @tap.stop>
-      <view class="modal-head">
-        <view>
-          <text v-if="eyebrow" class="eyebrow">{{ eyebrow }}</text>
-          <text class="modal-head__title">{{ title }}</text>
+    <view class="modal-lift lift" :class="{ 'modal-lift--wide': wide }" @tap.stop>
+      <view class="modal">
+        <view class="modal-head">
+          <view>
+            <text v-if="eyebrow" class="eyebrow">{{ eyebrow }}</text>
+            <text class="modal-head__title">{{ title }}</text>
+          </view>
+          <view class="icon-btn icon-btn--ink" hover-class="icon-btn--pressed" @tap="close">
+            <UiIcon name="close" :size="16" tone="onBlock" />
+          </view>
         </view>
-        <view class="icon-btn icon-btn--ink" hover-class="icon-btn--pressed" @tap="close">
-          <UiIcon name="close" :size="16" tone="onBlock" />
+        <view class="modal-body">
+          <slot />
         </view>
-      </view>
-      <view class="modal-body">
-        <slot />
-      </view>
-      <view v-if="hasFoot" class="modal-actions">
-        <slot name="foot" />
+        <view v-if="hasFoot" class="modal-actions">
+          <slot name="foot" />
+        </view>
       </view>
     </view>
   </view>

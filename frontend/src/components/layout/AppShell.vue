@@ -5,8 +5,8 @@
       <slot />
     </view>
     <slot name="dock" />
-    <AppTabbar v-if="tabbar" :active="tabbar" />
-    <NavigationVeil />
+    <AppTabbar v-if="tabbar" :active="tabbar" @change="$emit('change-tab', $event)" />
+    <NavigationProgress />
     <ThemeSheet />
     <ProfileEditor />
     <UiToast />
@@ -16,7 +16,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import AppTabbar from './AppTabbar.vue'
-import NavigationVeil from './NavigationVeil.vue'
+import NavigationProgress from './NavigationProgress.vue'
 import ThemeSheet from '@/components/theme/ThemeSheet.vue'
 import ProfileEditor from '@/components/profile/ProfileEditor.vue'
 import UiToast from '@/components/ui/UiToast.vue'
@@ -27,6 +27,8 @@ const props = defineProps({
   padded: { type: Boolean, default: false },
   grid: { type: Boolean, default: true },
 })
+
+defineEmits(['change-tab'])
 
 const { state, isDark } = useTheme()
 
