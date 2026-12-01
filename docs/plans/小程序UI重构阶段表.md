@@ -28,6 +28,7 @@
 5. 页面生命周期 `onLoad/onShow/onBackPress/onUnload` 由页面注册并转调控制器。
 6. 不参考 git 历史、`docs/界面设计.md`、旧裁判说明书、`web/product-web` 截图还原旧 UI。
 7. 本轮额外约束（已拍板）：**不改控制器、不改后端**；缺字段按第 4 节裁剪。
+8. **强调色隔离**：每种强调色下，页面内容只允许出现当前强调色的色值；唯一例外是警告红（`--alert`）与主题选择器 `.theme-veil`（三色 swatch 是切换入口）。
 
 ---
 
@@ -158,6 +159,8 @@ setAccent / setMode / resolvedMode
 - `AppShell` 根节点挂 `accent-volt` / `accent-flare` / `accent-cobalt` 与 `is-dark`。
 - 监听 `uni.onThemeChange`；切换时同步 `uni.setBackgroundColor`。
 - `ThemeSheet` 由所有顶栏与记分板复用：三色 swatch + 白天/夜间/跟随系统。
+- `accentLabel` 暴露当前强调色名称，页面不得再写死 `VOLT / FLARE / COBALT`。
+- **强调色隔离**：页面内容只用 `var(--accent*)`；不要在页面/组件里写死其他强调色。警告红 `--alert` 与主题选择器是唯一例外。
 
 ### 5.4 字体
 
@@ -251,6 +254,15 @@ setAccent / setMode / resolvedMode
 - H5 构建在 430px 视口下截图检查：浅色 VOLT、深色 FLARE、浅色 COBALT 三组均正常。
 - `document.fonts.check` 确认 Smiley Sans 与 Barlow Condensed 均加载。
 - 图标（base64 SVG + `background-image`）在浅色/深色下颜色正确。
+- **强调色隔离复验**：三色 × 明暗逐元素扫描计算样式，除 `.theme-veil` 与警告红外零串色。
+
+**强调色隔离检查**
+
+```bash
+rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/src --glob '!styles/tokens.css' --glob '!store/theme.js'
+```
+
+命中应为空；警告红 `#ff4a1c` / `#ff5a2a` 与主题选择器不在此检查内。
 
 **风险**：字体包体、`clip-path`/`drop-shadow` 低端 Android 退化、WXSS 对 base64 `@font-face` 的支持差异（若不生效会自动回退系统字）。
 
@@ -478,7 +490,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 
 | 阶段 | 状态 | 提交 | 完成日期 | 备注 |
 |---|---|---|---|---|
-| P0 设计系统底座 | 待验收 | f24e8ee / 5abb0d6 | 2026-12-01 | 验收页 `pages/dev/ui-kit`；`build:h5` / `build:mp-weixin` 通过；`npm test` 578/579（排球 fuzzer 超时，非 UI 改动） |
+| P0 设计系统底座 | 待验收 | f24e8ee / 5abb0d6 / dbf6549 | 2026-12-01 | 验收页 `pages/dev/ui-kit`；`build:h5` / `build:mp-weixin` 通过；`npm test` 578/579（排球 fuzzer 超时，非 UI 改动）；已修复三色条/硬编码 VOLT，三色扫描零串色 |
 | P1 产品壳 | 待开始 | | | |
 | P2 羽毛球记分板 | 待开始 | | | |
 | P3 排球记分板 + 阵容 | 待开始 | | | |
