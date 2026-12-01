@@ -177,7 +177,8 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: var(--topbar-h);
+  min-height: var(--topbar-h, 44px);
+  padding-right: var(--capsule-safe-right, 0px);
 }
 
 .topbar__left,
@@ -530,6 +531,10 @@ button {
 
 .on-block {
   color: var(--on-block);
+}
+
+.capsule-safe-right {
+  padding-right: var(--capsule-safe-right, 0px);
 }
 
 .muted {

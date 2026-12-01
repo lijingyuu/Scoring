@@ -496,7 +496,7 @@ function confirmModal() {
 .dev-hero {
   position: relative;
   overflow: hidden;
-  padding: calc(var(--status-bar-height) + 14px) 20px 0;
+  padding: var(--status-bar-height) 20px 0;
   background: var(--block);
   color: var(--on-block);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 28px), 0 100%);

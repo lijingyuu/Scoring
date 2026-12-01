@@ -34,6 +34,7 @@ const props = defineProps({
   active: { type: String, default: 'events' },
   preview: { type: Boolean, default: false },
   isStatic: { type: Boolean, default: false },
+  createReady: { type: Boolean, default: false },
 })
 
 function onTab(id) {
@@ -42,6 +43,10 @@ function onTab(id) {
     return
   }
   if (id === 'create') {
+    if (!props.createReady) {
+      showUiToast('创建赛事将在 P5 开放')
+      return
+    }
     uni.navigateTo({ url: '/pkg-create/sport' })
     return
   }
