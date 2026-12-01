@@ -839,6 +839,8 @@ async function savePasswords() {
 }
 
 .group-card {
+  position: relative;
+  z-index: 1;
   display: flex;
   background: var(--card);
   clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);

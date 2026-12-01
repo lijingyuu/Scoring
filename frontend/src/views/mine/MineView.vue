@@ -403,6 +403,8 @@ function aboutProduct() {
 }
 
 .me-row {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 9px;

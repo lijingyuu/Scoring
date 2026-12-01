@@ -632,6 +632,8 @@ async function toggleFavorite(item) {
 }
 
 .hall-search {
+  position: relative;
+  z-index: 1;
   padding: 12px;
   background: var(--card);
   clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
@@ -883,6 +885,7 @@ async function toggleFavorite(item) {
 
 .event-card {
   position: relative;
+  z-index: 1;
   background: var(--card);
   clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
 }

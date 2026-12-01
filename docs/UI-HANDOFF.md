@@ -135,3 +135,6 @@ rg "<style|rpx|--theme-|show[A-Z]|Visible|activeTab" frontend/src
 2. **一级导航不换页。**
    `pages/index/index` 与 `pages/mine/index` 都是宿主页，`HallView` / `MineView` 用 `v-show` 常驻，切 Tab 不销毁页面、不重新请求。
    新增页面级一级导航时沿用 `useTabHostPage`，不要再用 `redirectTo` / `reLaunch` 切 Tab。
+3. **WXSS 不支持通配选择器 `*`，组件内也不支持标签选择器。**
+   不要写 `.lift > *`；影子层在下、内容在上由每张卡片自己的 `position: relative; z-index: 1` 保证。
+   改完 WXSS 后用开发者工具自带的 `wcsc -lc` 过一遍（`resources/app.asar.unpacked/node_modules/wcc-exec/wcsc.exe`），`*` 会直接报 `error at token '*'`。
