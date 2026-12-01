@@ -386,6 +386,7 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 
 - 路由与方向：`pages/scoreboard/index`，`pages.json` 配 `pageOrientation: "landscape"`、`disableScroll: true`、深色底——微信小程序进入页面会自动转横屏；“请横屏使用记分板”只在无法强制旋转的环境（H5/浏览器）出现，并延迟 0.5s 显示，避免自动旋转瞬间闪一下。
 - 页面壳：`ScoreShell` 深色横屏，顶部返回 / 赛事标识 / 第 N 局 / 执裁状态 / 外观 / 静音；`ScoreShell` 现在也会跟随强调色，并自带 `ThemeSheet` 与 `UiToast`。
+- 横屏安全区：顶栏右侧预留 `120px + env(safe-area-inset-right)`，微信胶囊不再压住外观/静音按钮。
 - 比分区：左右队名（双打显示搭档名单）、本局大比分、局分条、发球标记、当前局与赛制标签、已结束局比分条。
 - 操作区：左右 `+1`、撤销（`canJudge && historyStack.length`）、换边、更多菜单（临场规则 / 双方退赛 / 交换站位 / 重置比赛）。
 - 决策弹层：局末（`game-end`）、决胜局技术换边（`final-game-side-switch`）、双打开局站位（`court-placement`）、局间站位（`next-game-court-placement`）、退赛/重置确认、结算、执裁锁、只读条。
@@ -403,7 +404,7 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 4. 加分、撤销、换边；连续加到 21 分看局末弹层，确认后看局间站位。
 5. 更多 → 临场规则（1/3/5 局、每局分数、追分、封顶）→ 保存后顶部赛制文案变化。
 6. 更多 → 退赛 → 确认 → 结算；更多 → 重置 → 确认 → 回到开局站位。
-7. 顶部外观、静音可用；真机进入页面应自动横屏。
+7. 顶部外观、静音可用；真机进入页面应自动横屏，右上角胶囊与按钮之间应有明显间距。
 - 验证：`build:mp-weixin:demo` 通过；`wcsc -lc` 编译全部 wxss 0 失败；`wcc` 编译全部 wxml 0 失败；H5 844×390 走通“开局站位 → 加分 → 撤销 → 21 分触发局末 → 局间站位 → 退赛确认 → 结算”“规则改成 1 局 5 分 → 保存生效”“重置 → 回到开局站位”三条链路。
 
 ---
