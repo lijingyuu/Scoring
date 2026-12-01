@@ -1874,6 +1874,14 @@ onUnmounted(() => {
     background: var(--block);
     color: var(--on-block);
     text-align: center;
+    opacity: 0;
+    animation: sb-hint-in 0.01s linear 0.5s forwards;
+  }
+
+  @keyframes sb-hint-in {
+    to {
+      opacity: 1;
+    }
   }
 
   .sb-rotate__mark {

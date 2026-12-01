@@ -384,7 +384,7 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 
 **P2 已实现（2026-12-01）**
 
-- 路由与方向：`pages/scoreboard/index`，`pages.json` 配 `pageOrientation: "landscape"`、`disableScroll: true`、深色底；竖屏窄屏时用 CSS 媒体查询显示“请横屏使用记分板”，不伪造业务状态。
+- 路由与方向：`pages/scoreboard/index`，`pages.json` 配 `pageOrientation: "landscape"`、`disableScroll: true`、深色底——微信小程序进入页面会自动转横屏；“请横屏使用记分板”只在无法强制旋转的环境（H5/浏览器）出现，并延迟 0.5s 显示，避免自动旋转瞬间闪一下。
 - 页面壳：`ScoreShell` 深色横屏，顶部返回 / 赛事标识 / 第 N 局 / 执裁状态 / 外观 / 静音；`ScoreShell` 现在也会跟随强调色，并自带 `ThemeSheet` 与 `UiToast`。
 - 比分区：左右队名（双打显示搭档名单）、本局大比分、局分条、发球标记、当前局与赛制标签、已结束局比分条。
 - 操作区：左右 `+1`、撤销（`canJudge && historyStack.length`）、换边、更多菜单（临场规则 / 双方退赛 / 交换站位 / 重置比赛）。
