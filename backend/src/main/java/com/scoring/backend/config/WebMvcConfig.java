@@ -1,6 +1,7 @@
 package com.scoring.backend.config;
 
 import com.scoring.backend.security.AuthInterceptor;
+import com.scoring.backend.security.OpsAuthInterceptor;
 import com.scoring.backend.security.RequestRateLimitInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,21 +22,25 @@ import java.util.List;
         WechatProperties.class,
         RateLimitProperties.class,
         CorsProperties.class,
-        UploadProperties.class
+        UploadProperties.class,
+        OpsProperties.class
 })
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
     private final RequestRateLimitInterceptor requestRateLimitInterceptor;
+    private final OpsAuthInterceptor opsAuthInterceptor;
     private final CorsProperties corsProperties;
     private final UploadProperties uploadProperties;
 
     public WebMvcConfig(AuthInterceptor authInterceptor,
                         RequestRateLimitInterceptor requestRateLimitInterceptor,
+                        OpsAuthInterceptor opsAuthInterceptor,
                         CorsProperties corsProperties,
                         UploadProperties uploadProperties) {
         this.authInterceptor = authInterceptor;
         this.requestRateLimitInterceptor = requestRateLimitInterceptor;
+        this.opsAuthInterceptor = opsAuthInterceptor;
         this.corsProperties = corsProperties;
         this.uploadProperties = uploadProperties;
     }
@@ -43,7 +48,13 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(requestRateLimitInterceptor).addPathPatterns("/api/**");
-        registry.addInterceptor(authInterceptor).addPathPatterns("/api/**");
+        // 运维命名空间不走用户侧验签：用户 AuthInterceptor 对任何 Bearer 都会验签并在失败时 401，
+        // 运维 token 用独立密钥，不排除会在到达 OpsAuthInterceptor 之前就被拒掉
+        registry.addInterceptor(authInterceptor).addPathPatterns("/api/**").excludePathPatterns("/api/v1/ops/**");
+        // 运维后台硬门禁：排在用户侧尽力解析之后；登录接口放行，由 OpsAuthService 自行校验凭据与限流
+        registry.addInterceptor(opsAuthInterceptor)
+                .addPathPatterns("/api/v1/ops/**")
+                .excludePathPatterns("/api/v1/ops/auth/login");
         // 用户上传的头像等静态资源：禁止浏览器按内容嗅探类型（配合上传侧魔数校验）
         registry.addInterceptor(new NoSniffHeaderInterceptor()).addPathPatterns("/uploads/**");
     }

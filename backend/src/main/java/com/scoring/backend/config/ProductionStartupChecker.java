@@ -20,13 +20,16 @@ public class ProductionStartupChecker implements ApplicationRunner {
     private final AuthProperties authProperties;
     private final WechatProperties wechatProperties;
     private final CorsProperties corsProperties;
+    private final OpsProperties opsProperties;
 
     public ProductionStartupChecker(AuthProperties authProperties,
                                     WechatProperties wechatProperties,
-                                    CorsProperties corsProperties) {
+                                    CorsProperties corsProperties,
+                                    OpsProperties opsProperties) {
         this.authProperties = authProperties;
         this.wechatProperties = wechatProperties;
         this.corsProperties = corsProperties;
+        this.opsProperties = opsProperties;
     }
 
     @Override
@@ -37,6 +40,16 @@ public class ProductionStartupChecker implements ApplicationRunner {
                 || EXAMPLE_JWT_SECRET.equals(jwtSecret)
                 || jwtSecret.length() < MIN_JWT_SECRET_LENGTH) {
             throw new IllegalStateException("JWT_SECRET must be configured in prod with at least 32 characters");
+        }
+        // 运维后台独立密钥：不得为空、不得是开发默认值、不得与用户 JWT_SECRET 相同（爆炸半径要分开）
+        String opsSecret = opsProperties.getJwtSecret();
+        if (StrUtil.isBlank(opsSecret)
+                || "change-me-ops-jwt-secret".equals(opsSecret)
+                || opsSecret.length() < MIN_JWT_SECRET_LENGTH) {
+            throw new IllegalStateException("OPS_JWT_SECRET must be configured in prod with at least 32 characters");
+        }
+        if (opsSecret.equals(jwtSecret)) {
+            throw new IllegalStateException("OPS_JWT_SECRET must differ from JWT_SECRET");
         }
         if (StrUtil.isBlank(wechatProperties.getAppId()) || StrUtil.isBlank(wechatProperties.getAppSecret())) {
             throw new IllegalStateException("WECHAT_APP_ID and WECHAT_APP_SECRET must be configured in prod");

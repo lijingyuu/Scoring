@@ -2,6 +2,7 @@ package com.scoring.backend.common;
 
 import com.scoring.backend.config.AuthProperties;
 import com.scoring.backend.config.CorsProperties;
+import com.scoring.backend.config.OpsProperties;
 import com.scoring.backend.config.ProductionStartupChecker;
 import com.scoring.backend.config.WechatProperties;
 import org.junit.jupiter.api.Test;
@@ -35,13 +36,36 @@ class ProductionStartupCheckerTest {
         assertDoesNotThrow(() -> buildChecker("0123456789abcdef0123456789abcdef").run(args()));
     }
 
+    @Test
+    void run_opsSecretMissingOrSameAsUserSecret_shouldThrow() {
+        // 运维后台独立密钥：空 / 默认值 / 与用户密钥相同 都拒绝启动
+        assertThrows(IllegalStateException.class, () -> buildChecker("0123456789abcdef0123456789abcdef", "https://scoreboard.example.org", null).run(args()));
+        assertThrows(IllegalStateException.class,
+                () -> buildChecker("0123456789abcdef0123456789abcdef", "https://scoreboard.example.org", "change-me-ops-jwt-secret").run(args()));
+        assertThrows(IllegalStateException.class,
+                () -> buildChecker("0123456789abcdef0123456789abcdef", "https://scoreboard.example.org", "0123456789abcdef0123456789abcdef").run(args()));
+    }
+
+    @Test
+    void run_opsSecretDistinctAndLong_shouldPass() {
+        assertDoesNotThrow(() -> buildChecker("0123456789abcdef0123456789abcdef", "https://scoreboard.example.org",
+                "ops-fedcba9876543210fedcba987654").run(args()));
+    }
+
     private ProductionStartupChecker buildChecker(String jwtSecret) {
         return buildChecker(jwtSecret, "https://scoreboard.example.org");
     }
 
     private ProductionStartupChecker buildChecker(String jwtSecret, String allowedOrigin) {
+        return buildChecker(jwtSecret, allowedOrigin, "ops-0123456789abcdef0123456789abcd");
+    }
+
+    private ProductionStartupChecker buildChecker(String jwtSecret, String allowedOrigin, String opsSecret) {
         AuthProperties authProperties = new AuthProperties();
         authProperties.setJwtSecret(jwtSecret);
+
+        OpsProperties opsProperties = new OpsProperties();
+        opsProperties.setJwtSecret(opsSecret);
 
         WechatProperties wechatProperties = new WechatProperties();
         wechatProperties.setAppId("wx-app-id");
@@ -50,7 +74,7 @@ class ProductionStartupCheckerTest {
         CorsProperties corsProperties = new CorsProperties();
         corsProperties.setAllowedOrigins(java.util.List.of(allowedOrigin));
 
-        return new ProductionStartupChecker(authProperties, wechatProperties, corsProperties);
+        return new ProductionStartupChecker(authProperties, wechatProperties, corsProperties, opsProperties);
     }
 
     private ApplicationArguments args() {

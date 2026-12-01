@@ -6,6 +6,8 @@ import com.scoring.backend.mapper.UserMapper;
 import com.scoring.backend.security.ForbiddenException;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+
 /**
  * AI 一键建赛使用资格判定（账号维度，类会员制）。
  * <p>
@@ -27,13 +29,16 @@ public class AiImportAccessService {
         this.userMapper = userMapper;
     }
 
-    /** 是否有资格：用户不存在、未登录、列为空或为 0 一律视为无资格（默认关闭） */
+    /** 是否有资格：用户不存在、未登录、列为空或为 0 一律视为无资格（默认关闭）；V36 起到期时间已过也视为无资格 */
     public boolean isEnabled(String userId) {
         if (StrUtil.isBlank(userId)) {
             return false;
         }
         User user = userMapper.selectById(userId);
-        return user != null && Boolean.TRUE.equals(user.getAiImportEnabled());
+        if (user == null || !Boolean.TRUE.equals(user.getAiImportEnabled())) {
+            return false;
+        }
+        return user.getAiImportExpiresAt() == null || user.getAiImportExpiresAt().isAfter(LocalDateTime.now());
     }
 
     /**

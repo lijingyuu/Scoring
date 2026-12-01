@@ -68,6 +68,9 @@ CREATE TABLE app_user (
   avatar_url VARCHAR(512),
   profile_completed BOOLEAN NOT NULL DEFAULT FALSE,
   ai_import_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  ai_import_granted_at TIMESTAMP,
+  ai_import_expires_at TIMESTAMP,
+  ai_import_note VARCHAR(255),
   create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -427,3 +430,68 @@ CREATE TABLE tournament_import_mapping_failure (
   PRIMARY KEY (id)
 );
 CREATE INDEX idx_draft ON tournament_import_mapping_failure (draft_id);
+
+-- match_runtime_state：V21 建表但 Java 侧无实体（PROJECT-DIAGNOSIS P1-2），此前 H2 schema 缺失；
+-- 运维删除赛事时按 match_id 顺带清理，需有表可删。
+CREATE TABLE match_runtime_state (
+  id VARCHAR(32) NOT NULL,
+  match_id VARCHAR(32) NOT NULL,
+  schema_version INT NOT NULL DEFAULT 1,
+  last_event_seq INT NOT NULL DEFAULT 0,
+  current_game_no INT NOT NULL DEFAULT 1,
+  left_score INT NOT NULL DEFAULT 0,
+  right_score INT NOT NULL DEFAULT 0,
+  serve_side VARCHAR(10) NOT NULL DEFAULT 'left',
+  state_json CLOB NOT NULL,
+  updated_by VARCHAR(32) NOT NULL DEFAULT '',
+  create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_match_runtime_state_match UNIQUE (match_id)
+);
+
+-- V36 运维后台：管理员 / 审计 / 删除快照
+CREATE TABLE ops_admin (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  username VARCHAR(32) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  token_version INT NOT NULL DEFAULT 0,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  last_login_time TIMESTAMP,
+  create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_ops_admin_username UNIQUE (username)
+);
+
+CREATE TABLE ops_audit_log (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  admin_username VARCHAR(32) NOT NULL,
+  action VARCHAR(64) NOT NULL,
+  target_type VARCHAR(32),
+  target_id VARCHAR(64),
+  summary_json CLOB,
+  snapshot_path VARCHAR(255),
+  result VARCHAR(16) NOT NULL DEFAULT 'OK',
+  client_ip VARCHAR(64),
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id)
+);
+CREATE INDEX idx_audit_created ON ops_audit_log (created_at);
+CREATE INDEX idx_audit_target ON ops_audit_log (target_type, target_id);
+
+CREATE TABLE ops_delete_snapshot (
+  id BIGINT NOT NULL AUTO_INCREMENT,
+  target_type VARCHAR(32) NOT NULL,
+  target_id VARCHAR(32) NOT NULL,
+  display_name VARCHAR(128),
+  row_count INT NOT NULL,
+  file_path VARCHAR(255) NOT NULL,
+  file_sha256 VARCHAR(64),
+  status VARCHAR(16) NOT NULL DEFAULT 'DELETED',
+  created_by VARCHAR(32) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  restored_at TIMESTAMP,
+  PRIMARY KEY (id)
+);
+CREATE INDEX idx_snapshot_target ON ops_delete_snapshot (target_type, target_id);

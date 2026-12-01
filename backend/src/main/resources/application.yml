@@ -31,6 +31,15 @@ app:
     jwt-secret: ${JWT_SECRET:change-me-jwt-secret}
     jwt-expire-seconds: ${JWT_EXPIRE_SECONDS:2592000}
     registration-enabled: ${REGISTRATION_ENABLED:true}
+  ops:
+    # 运维后台（/ops）：独立密钥/引导凭据只走环境变量；prod 由 ProductionStartupChecker 校验
+    jwt-secret: ${OPS_JWT_SECRET:}
+    jwt-expire-seconds: ${OPS_JWT_EXPIRE_SECONDS:43200}
+    remember-expire-seconds: ${OPS_REMEMBER_EXPIRE_SECONDS:604800}
+    init-username: ${OPS_INIT_USERNAME:}
+    init-password: ${OPS_INIT_PASSWORD:}
+    snapshot-directory: ${OPS_SNAPSHOT_DIR:./data/ops-snapshots}
+    login-limit-per-minute: ${OPS_LOGIN_LIMIT_PER_MINUTE:5}
   wechat:
     app-id: ${WECHAT_APP_ID:}
     app-secret: ${WECHAT_APP_SECRET:}

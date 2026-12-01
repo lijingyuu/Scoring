@@ -33,6 +33,16 @@ public class User {
     @TableField("ai_import_enabled")
     private Boolean aiImportEnabled;
 
+    /** V36：资格元数据；到期判定在 AiImportAccessService，NULL = 长期 */
+    @TableField("ai_import_granted_at")
+    private LocalDateTime aiImportGrantedAt;
+
+    @TableField("ai_import_expires_at")
+    private LocalDateTime aiImportExpiresAt;
+
+    @TableField("ai_import_note")
+    private String aiImportNote;
+
     @TableField(value = "create_time", fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 
@@ -55,6 +65,12 @@ public class User {
     public void setProfileCompleted(Boolean profileCompleted) { this.profileCompleted = profileCompleted; }
     public Boolean getAiImportEnabled() { return aiImportEnabled; }
     public void setAiImportEnabled(Boolean aiImportEnabled) { this.aiImportEnabled = aiImportEnabled; }
+    public LocalDateTime getAiImportGrantedAt() { return aiImportGrantedAt; }
+    public void setAiImportGrantedAt(LocalDateTime aiImportGrantedAt) { this.aiImportGrantedAt = aiImportGrantedAt; }
+    public LocalDateTime getAiImportExpiresAt() { return aiImportExpiresAt; }
+    public void setAiImportExpiresAt(LocalDateTime aiImportExpiresAt) { this.aiImportExpiresAt = aiImportExpiresAt; }
+    public String getAiImportNote() { return aiImportNote; }
+    public void setAiImportNote(String aiImportNote) { this.aiImportNote = aiImportNote; }
     public LocalDateTime getCreateTime() { return createTime; }
     public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
     public LocalDateTime getUpdateTime() { return updateTime; }
