@@ -494,6 +494,14 @@ button {
   background: none;
 }
 
+.dock--solid {
+  background: var(--page);
+}
+
+.app.is-dark .dock--solid {
+  background: var(--page);
+}
+
 .dock-inner {
   display: flex;
   gap: 8px;

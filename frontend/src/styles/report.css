@@ -1,0 +1,666 @@
+/* =========================================================
+   EUNOMIA · 战报（个人 / 团体 / 接力 / 排球）
+   ========================================================= */
+
+.rp {
+  min-height: 100vh;
+}
+
+/* ---------- hero ---------- */
+
+.rp-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 0 var(--gutter);
+  background: var(--block);
+  color: var(--on-block);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 26px), 0 100%);
+}
+
+.rp-hero__grid {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background-image:
+    linear-gradient(to right, var(--on-block-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--on-block-line) 1px, transparent 1px);
+  background-size: 76px 76px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.rp-hero__ghost {
+  position: absolute;
+  right: -10px;
+  bottom: -34px;
+  font-size: 118px;
+  line-height: 0.8;
+  letter-spacing: -0.02em;
+  color: rgba(247, 247, 239, 0.06);
+  pointer-events: none;
+}
+
+.rp-hero__inner {
+  position: relative;
+  z-index: 1;
+  padding-bottom: 24px;
+}
+
+.rp-hero__kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.rp-hero__title {
+  display: block;
+  margin-top: 10px;
+  font-size: 31px;
+  line-height: 1.02;
+  color: var(--on-block);
+}
+
+.rp-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin-top: 9px;
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--on-block-muted);
+}
+
+.rp-hero__meta-item {
+  display: inline-block;
+}
+
+/* ---------- result ---------- */
+
+.rp-result {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.rp-result__team {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.rp-result__team.is-right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.rp-result__name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 20px;
+  line-height: 1.1;
+  color: var(--on-block);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-result__team.is-win .rp-result__name {
+  color: var(--accent-on-block);
+}
+
+.rp-result__sub {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--on-block-muted);
+}
+
+.rp-result__score {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 4px;
+}
+
+.rp-result__nums {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.rp-result__num {
+  font-size: 50px;
+  line-height: 0.8;
+  color: var(--on-block);
+}
+
+.rp-result__num.is-win {
+  color: var(--accent-on-block);
+}
+
+.rp-result__sep {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 19px;
+  color: var(--on-block-muted);
+}
+
+.rp-result__note {
+  margin-top: 5px;
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  color: var(--on-block-muted);
+}
+
+/* ---------- winner banner ---------- */
+
+.rp-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px var(--gutter) 0;
+  padding: 12px 14px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+}
+
+.rp-banner__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rp-banner__eyebrow {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-weight: 700;
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  opacity: 0.66;
+}
+
+.rp-banner__name {
+  display: block;
+  overflow: hidden;
+  font-size: 22px;
+  line-height: 1.05;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-banner__icon {
+  display: flex;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  background: rgba(11, 11, 12, 0.12);
+  clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
+}
+
+/* ---------- sections ---------- */
+
+.rp-body {
+  padding: 0 var(--gutter);
+}
+
+.rp-section {
+  margin-top: 26px;
+}
+
+.rp-section__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.rp-section__title {
+  display: block;
+  margin-top: 4px;
+  font-size: 24px;
+  line-height: 1.05;
+  color: var(--text);
+}
+
+.rp-section__count {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  text-align: right;
+}
+
+.rp-foot {
+  margin-top: 26px;
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ---------- empty ---------- */
+
+.rp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 26px 18px;
+  background: var(--card);
+  color: var(--text);
+  text-align: center;
+}
+
+.rp-empty__num {
+  font-size: 44px;
+  line-height: 0.8;
+  color: var(--fill-2);
+}
+
+.rp-empty__title {
+  font-size: 18px;
+}
+
+.rp-empty__desc {
+  font-size: 10px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* ---------- game cards ---------- */
+
+.rp-games {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rp-game {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--card);
+  color: var(--text);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+
+.rp-game.is-win {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.rp-game.is-pending {
+  opacity: 0.72;
+}
+
+.rp-game__no {
+  display: flex;
+  width: 54px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rp-game__no-num {
+  font-size: 25px;
+  line-height: 0.9;
+  color: var(--text);
+}
+
+.rp-game__no-label {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.rp-game__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rp-game__score {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+}
+
+.rp-game__num {
+  font-size: 31px;
+  line-height: 0.9;
+  color: var(--text);
+}
+
+.rp-game__num.is-win {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 4px;
+  text-underline-offset: 4px;
+}
+
+.rp-game__sep {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+.rp-game__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+}
+
+.rp-game__foot-item {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.rp-game__side {
+  display: flex;
+  max-width: 104px;
+  flex: 0 0 auto;
+  align-items: center;
+  overflow: hidden;
+}
+
+.rp-game__pending {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+/* ---------- team items ---------- */
+
+.rp-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rp-item {
+  padding: 12px;
+  background: var(--card);
+  color: var(--text);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+
+.rp-item.is-win {
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.rp-item.is-pending {
+  opacity: 0.78;
+}
+
+.rp-item__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rp-item__no {
+  display: flex;
+  width: 38px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rp-item__no-num {
+  font-size: 20px;
+  line-height: 0.9;
+  color: var(--text);
+}
+
+.rp-item__no-label {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 7px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.rp-item__name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-item__body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+
+.rp-item__side {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rp-item__side.is-right {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.rp-item__side-name {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-item__members {
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1.4;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-item__score {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.rp-item__num {
+  font-size: 24px;
+  line-height: 0.9;
+  color: var(--text);
+}
+
+.rp-item__num.is-win {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 3px;
+}
+
+.rp-item__sep {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rp-item__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.rp-item__note {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.rp-item__pending {
+  font-size: 9px;
+  color: var(--muted);
+}
+
+/* ---------- signatures ---------- */
+
+.rp-signs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rp-sign {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  background: var(--card);
+  color: var(--text);
+}
+
+.rp-sign.is-signed {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.rp-sign--pressed {
+  opacity: 0.72;
+}
+
+.rp-sign__role {
+  display: flex;
+  width: 58px;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.rp-sign__role-cn {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.rp-sign__role-en {
+  font-family: var(--font-num);
+  font-style: italic;
+  font-size: 7px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.rp-sign__main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rp-sign__name {
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.15;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-sign__hint {
+  overflow: hidden;
+  font-size: 9px;
+  line-height: 1.4;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-sign__img {
+  width: 86px;
+  height: 34px;
+  flex: 0 0 auto;
+  background: var(--page);
+  border: 1px solid var(--line-strong);
+}
+
+.rp-sign__action {
+  flex: 0 0 auto;
+}
+
+/* ---------- overlays ---------- */
+
+.rp-modal__desc {
+  display: block;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.rp-modal__input {
+  margin-top: 12px;
+}
+
+/* ---------- narrow screens ---------- */
+
+@media (max-width: 340px) {
+  .rp-result__num {
+    font-size: 42px;
+  }
+
+  .rp-result__name {
+    font-size: 17px;
+  }
+
+  .rp-game__num {
+    font-size: 26px;
+  }
+
+  .rp-sign__role {
+    width: 50px;
+  }
+}

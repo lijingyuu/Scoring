@@ -34,6 +34,8 @@ page,
   --accent-deep: #b9e42c;
   --accent-ink: #0b0b0c;
   --accent-tint: #edffc0;
+  /* 深色底上的强调文字：cobalt 等深色强调色需要提亮，避免深色叠深色 */
+  --accent-on-block: #d6ff3f;
 
   --cut: 14px;
   --cut-lg: 22px;
@@ -56,6 +58,7 @@ page.accent-volt {
   --accent-deep: #b9e42c;
   --accent-ink: #0b0b0c;
   --accent-tint: #edffc0;
+  --accent-on-block: #d6ff3f;
 }
 
 .app.accent-flare,
@@ -65,6 +68,7 @@ page.accent-flare {
   --accent-deep: #e33a0e;
   --accent-ink: #0b0b0c;
   --accent-tint: #ffd7ca;
+  --accent-on-block: #ff6b3d;
 }
 
 .app.accent-cobalt,
@@ -74,6 +78,7 @@ page.accent-cobalt {
   --accent-deep: #1c33d6;
   --accent-ink: #ffffff;
   --accent-tint: #d9e0ff;
+  --accent-on-block: #8ea0ff;
 }
 
 /* dark mode */

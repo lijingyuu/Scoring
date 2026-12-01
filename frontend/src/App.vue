@@ -34,5 +34,6 @@ onShow(() => {
 @import './styles/tokens.css';
 @import './styles/base.css';
 @import './styles/components.css';
+@import './styles/report.css';
 @import './styles/states.css';
 </style>
