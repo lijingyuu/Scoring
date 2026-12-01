@@ -280,11 +280,12 @@ button {
 .tabbar {
   position: fixed;
   z-index: 60;
-  left: 50%;
+  right: 0;
   bottom: 0;
+  left: 0;
   width: 100%;
   max-width: 430px;
-  transform: translateX(-50%);
+  margin: 0 auto;
   padding: 16px 12px calc(12px + env(safe-area-inset-bottom));
   background: linear-gradient(to top, var(--page) 58%, rgba(242, 242, 236, 0));
   pointer-events: none;
@@ -296,9 +297,10 @@ button {
 
 .tabbar--static {
   position: relative;
+  right: auto;
   left: auto;
   bottom: auto;
-  transform: none;
+  margin: 0;
   max-width: none;
   width: 100%;
   padding: 0;
@@ -466,11 +468,12 @@ button {
 .dock {
   position: fixed;
   z-index: 60;
-  left: 50%;
+  right: 0;
   bottom: 0;
+  left: 0;
   width: 100%;
   max-width: 430px;
-  transform: translateX(-50%);
+  margin: 0 auto;
   padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
   background: linear-gradient(to top, var(--page) 72%, rgba(242, 242, 236, 0));
 }
@@ -481,9 +484,10 @@ button {
 
 .dock--static {
   position: relative;
+  right: auto;
   left: auto;
   bottom: auto;
-  transform: none;
+  margin: 0;
   max-width: none;
   width: 100%;
   padding: 0;
