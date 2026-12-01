@@ -246,6 +246,12 @@ setAccent / setMode / resolvedMode
 5. 点“打开确认弹窗”“显示 Toast”“打开外观面板”，确认弹层与反馈可用。
 6. 重点检查：切角、硬投影、球场网格、Barlow 数字、Smiley 标题、图标是否显示。
 
+**P0 已做的本地视觉验证**
+
+- H5 构建在 430px 视口下截图检查：浅色 VOLT、深色 FLARE、浅色 COBALT 三组均正常。
+- `document.fonts.check` 确认 Smiley Sans 与 Barlow Condensed 均加载。
+- 图标（base64 SVG + `background-image`）在浅色/深色下颜色正确。
+
 **风险**：字体包体、`clip-path`/`drop-shadow` 低端 Android 退化、WXSS 对 base64 `@font-face` 的支持差异（若不生效会自动回退系统字）。
 
 ---
@@ -472,7 +478,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 
 | 阶段 | 状态 | 提交 | 完成日期 | 备注 |
 |---|---|---|---|---|
-| P0 设计系统底座 | 待验收 | f24e8ee | 2026-12-01 | 验收页 `pages/dev/ui-kit`；`build:h5` / `build:mp-weixin` 通过；`npm test` 578/579（排球 fuzzer 超时，非 UI 改动） |
+| P0 设计系统底座 | 待验收 | f24e8ee / 5abb0d6 | 2026-12-01 | 验收页 `pages/dev/ui-kit`；`build:h5` / `build:mp-weixin` 通过；`npm test` 578/579（排球 fuzzer 超时，非 UI 改动） |
 | P1 产品壳 | 待开始 | | | |
 | P2 羽毛球记分板 | 待开始 | | | |
 | P3 排球记分板 + 阵容 | 待开始 | | | |
