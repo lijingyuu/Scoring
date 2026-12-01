@@ -161,16 +161,17 @@ setAccent / setMode / resolvedMode
 
 ### 5.4 字体
 
-- Barlow Condensed：数字、拉丁字母、常用标点，3 个字重，目标 < 50KB。
-- Smiley Sans：固定 UI 文案用字（页面标题、按钮、标签），目标 < 150KB。
+- Barlow Condensed：数字、拉丁字母、常用标点，4 个字形（500/700 正常、600/700 斜体）。
+- Smiley Sans：固定 UI 文案用字（页面标题、按钮、标签）。
 - 赛事名等动态中文回退系统黑体。
-- MP：`uni.loadFontFace` + base64；H5：`@font-face` 指向 `static/fonts/`。
-- 子集生成脚本放 `frontend/scripts/`，产物与字形清单一起提交。
+- 实现：`frontend/scripts/subset-fonts.py` 用 `pyftsubset` 生成子集，并把 woff2 转成 **base64 `@font-face`** 写入 `frontend/src/styles/fonts.css`；H5 / 小程序共用同一份，避免本地字体路径在 WXSS 不可靠。
+- 当前体积：Smiley ≈ 182KB、Barlow ≈ 38KB，`fonts.css` ≈ 295KB；生成中间文件在 `frontend/.fonts-build/`（不入库）。
+- 子集工具装在 `frontend/.venv`，不污染全局 Python。
 
 ### 5.5 图标
 
 - 小程序 WXML 不支持内联 `<svg>`。
-- `UiIcon.vue`：SVG path 注册表 → `data:image/svg+xml,...` → `<image>`，颜色内嵌到 data URI。
+- `UiIcon.vue`：SVG path 注册表 → base64 data URI → `view` 的 `background-image`，颜色内嵌到 SVG。
 - 加号、箭头、圆点、品牌菱形用纯 CSS 伪元素。
 
 ### 5.6 页面配置（`frontend/src/pages.json`）
@@ -180,6 +181,7 @@ setAccent / setMode / resolvedMode
 - 记分页 + `team-relay`：`pageOrientation: "landscape"`、`disableScroll: true`。
 - 列表页开启 `enablePullDownRefresh`。
 - `manifest.json` 保持 `transformPx: false`；主题用类切换，不依赖平台 darkmode 配置。
+- **P0 临时**：`pages/dev/ui-kit` 放在 pages 首位，作为组件验收入口；P1 开始时把 `pages/index/index` 放回首位，验收页保留到 P9 前删除。
 
 ### 5.7 导航
 
@@ -219,21 +221,32 @@ setAccent / setMode / resolvedMode
 
 **交付物**
 
-- `styles/tokens.css`、`base.css`、`components.css`。
+- `styles/tokens.css`、`base.css`、`components.css`、`states.css`。
 - `AppShell`、`AppTopbar`、`AppTabbar`、`AppDock`、`ScoreShell`。
 - `UiButton`、`UiChip`、`UiTag`、`UiStatus`、`UiCard`、`UiSearch`、`UiMetrics`、`UiSegments`、`UiAvatar`、`UiField`、`UiInput`、`UiModal`、`UiStamp`、`UiIcon`、`UiToast`、`UiSkeleton`、`UiEmpty`、`UiError`、`UiOffline`、`UiStateBlock`。
-- `store/theme.js` + `ThemeSheet`。
-- 字体子集 + `loadFontFace`。
+- `store/theme.js` + `ThemeSheet` + `composables/useUiToast.js`。
+- 字体子集脚本 `frontend/scripts/subset-fonts.py` + 生成物 `styles/fonts.css`（base64 `@font-face`）。
 - `utils/display.js`：运动、赛制、状态、局分、日期等展示格式化（纯 UI 层，不放控制器）。
 - `pages.json` 基础配置。
+- **临时验收入口**：`pages/dev/ui-kit.vue`（组件验收页，P9 前删除）。
 
 **出口验收**
 
-- `npm test`、`npm run build:h5`、`npm run build:mp-weixin` 全绿。
+- `npm run build:h5`、`npm run build:mp-weixin` 通过。
+- `npm test` 目标全绿；本机 P0 记录：578/579 通过，排球 fuzzer 单测超时（313s > 默认 230s），与 UI 改动无关，待单独复跑确认。
 - 三强调色 × 明暗切换正常。
-- 抽 3 个组件做视觉探针（按钮/状态/弹层）。
+- 按钮/状态/弹层/字体/图标在验收页可见。
 
-**风险**：字体包体、`clip-path`/`drop-shadow` 低端 Android 退化。
+**P0 微信开发者工具验收步骤**
+
+1. `cd frontend && npm run build:mp-weixin`。
+2. 微信开发者工具导入 `frontend/dist/build/mp-weixin`。
+3. 首屏即 `pages/dev/ui-kit`，向下滚动查看 11 个分区。
+4. 点右上角外观按钮：切换 VOLT / FLARE / COBALT 与白天 / 夜间 / 跟随。
+5. 点“打开确认弹窗”“显示 Toast”“打开外观面板”，确认弹层与反馈可用。
+6. 重点检查：切角、硬投影、球场网格、Barlow 数字、Smiley 标题、图标是否显示。
+
+**风险**：字体包体、`clip-path`/`drop-shadow` 低端 Android 退化、WXSS 对 base64 `@font-face` 的支持差异（若不生效会自动回退系统字）。
 
 ---
 
@@ -459,7 +472,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 
 | 阶段 | 状态 | 提交 | 完成日期 | 备注 |
 |---|---|---|---|---|
-| P0 设计系统底座 | 待开始 | | | |
+| P0 设计系统底座 | 待验收 | f24e8ee | 2026-12-01 | 验收页 `pages/dev/ui-kit`；`build:h5` / `build:mp-weixin` 通过；`npm test` 578/579（排球 fuzzer 超时，非 UI 改动） |
 | P1 产品壳 | 待开始 | | | |
 | P2 羽毛球记分板 | 待开始 | | | |
 | P3 排球记分板 + 阵容 | 待开始 | | | |

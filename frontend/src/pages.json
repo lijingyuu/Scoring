@@ -1,6 +1,9 @@
 {
   "pages": [
     {
+      "path": "pages/dev/ui-kit"
+    },
+    {
       "path": "pages/index/index"
     },
     {
@@ -116,21 +119,11 @@
       ]
     }
   },
-  "tabBar": {
-    "color": "#7A7E83",
-    "selectedColor": "#007AFF",
-    "backgroundColor": "#F8F8F8",
-    "borderStyle": "black",
-    "list": [
-      {
-        "pagePath": "pages/index/index",
-        "text": "赛事大厅"
-      },
-      {
-        "pagePath": "pages/mine/index",
-        "text": "我的"
-      }
-    ]
-  },
-  "globalStyle": {}
+  "globalStyle": {
+    "navigationStyle": "custom",
+    "backgroundColor": "#f2f2ec",
+    "backgroundColorTop": "#f2f2ec",
+    "backgroundColorBottom": "#f2f2ec",
+    "backgroundTextStyle": "dark"
+  }
 }

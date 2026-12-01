@@ -29,6 +29,7 @@ Scoring-dev/
 
 # Local tooling & agent config (本机工具链与 Agent 协作文件，不入库)
 .venv/
+.fonts-build/
 .tools/
 .agents/
 .claude/

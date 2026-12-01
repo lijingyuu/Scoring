@@ -5,6 +5,7 @@
 <script setup>
 import { onLaunch, onShow } from '@dcloudio/uni-app'
 import { bootstrapAuth } from '@/store/auth'
+import { initTheme } from '@/store/theme'
 
 // 微信小程序初始启动时 onShow 紧跟在 onLaunch 之后触发，
 // 若两次都调用 bootstrapAuth 会在页面栈就绪前产生竞态，
@@ -12,6 +13,7 @@ import { bootstrapAuth } from '@/store/auth'
 let initialLaunch = true
 
 onLaunch(() => {
+  initTheme()
   bootstrapAuth()
 })
 
@@ -24,3 +26,11 @@ onShow(() => {
   bootstrapAuth()
 })
 </script>
+
+<style>
+@import './styles/fonts.css';
+@import './styles/tokens.css';
+@import './styles/base.css';
+@import './styles/components.css';
+@import './styles/states.css';
+</style>
