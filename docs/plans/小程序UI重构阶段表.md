@@ -12,7 +12,7 @@
 
 ## 0. 一句话结论
 
-26 个路由切成 10 段：**P0 设计系统底座 → P1 产品壳 → P2/P3 记分 → P4 战报 → P5 建赛 → P6 管理归档 → P7 赛程团体 → P8 接力记分 → P9 登录确认/签名/收尾**。
+26 个路由切成 10 段：**P0 设计系统底座 → P1 产品壳 → P2/P3 记分 → P4 战报与签名 → P5 建赛 → P6 管理归档 → P7 赛程团体 → P8 接力记分 → P9 登录确认/收尾**。
 本轮**严格只用现有接口**：不改 `frontend/src/features/**`、不改 `backend/**`；设计稿中现有接口给不了的字段一律裁剪，不造数据。
 
 ---
@@ -44,6 +44,9 @@
 | 字体 | 子集化内嵌：Barlow Condensed 数字/拉丁，Smiley Sans 固定 UI 文案；动态中文统一系统黑体 |
 | 一级导航 | 单页双视图常驻：赛事/我的在同一页面 `v-show` 切换，底栏与背景不重建 |
 | 硬投影 | 不使用 `filter`：用 `.lift` 纯色伪元素层 + `clip-path` 复刻切角硬阴影 |
+| 战报签名页 | 从 P9 提前到 P4：战报内直接完成手写签名采集与回传，P9 只剩登录确认与收尾 |
+| 团体/接力样张 | 验收时开发者工具直开路由（`?auth=1` / `?signed=1` / `?sealed=1`），不加界面演示入口 |
+| 深色底强调字 | 新增 `--accent-on-block`：VOLT/FLARE 保持原色，COBALT 提亮为浅蓝，避免深色叠深色 |
 | 验收文档 | 允许更新 `docs/UI-HANDOFF.md` 第 5 节验收命令 |
 
 ---
@@ -209,14 +212,14 @@ setAccent / setMode / resolvedMode
 | **P1** | 产品壳 | 3 | 中 | P0 | 搜索→详情→收藏/归档/分享全链路可点 |
 | **P2** | 羽毛球记分板 | 1 | 大 | P0 | 横屏记分 + 全部决策弹层 + 执裁锁 |
 | **P3** | 排球记分板 + 阵容 | 2 | 很大 | P0 | 轮转/换人/暂停/结算/阵容保存 |
-| **P4** | 战报 | 4 | 中 | P0 | 一套版式复用到 4 个控制器 |
+| **P4** | 战报 + 签名 | 5 | 中 | P0 | 一套版式复用到 4 个控制器，签名链路闭环 |
 | **P5** | 建赛流程 | 4 | 大 | P0 | 四步向导可提交，校验完整 |
 | **P6** | 队伍管理 + 归档 | 5 | 中 | P0、P1 | 增删改查 + 取消归档确认 |
 | **P7** | 赛程与团体 | 4 | 很大 | P0、P2、P3、P4 | 签表/分组/对阵/名单全链路 |
 | **P8** | 接力记分 | 1 | 中 | P0、P2 | 分段记分 + 换边决策 + 结算 |
-| **P9** | 登录确认 + 签名 + 收尾 | 2 | 小 | 全部 | 26 页无空壳，验收命令更新，包体达标 |
+| **P9** | 登录确认 + 收尾 | 1 | 小 | 全部 | 26 页无空壳，验收命令更新，包体达标 |
 
-合计：3+1+2+4+4+5+4+1+2 = **26 个路由**。
+合计：3+1+2+5+4+5+4+1+1 = **26 个路由**。
 
 ---
 
@@ -453,20 +456,24 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 
 ---
 
-### P4 · 战报（4 个路由）
+### P4 · 战报 + 签名（5 个路由）
 
-**路由**：`pages/tournament/individual-record`、`team-record`、`relay-record`、`pages/volleyball/record`。
+**路由**：`pages/tournament/individual-record`、`team-record`、`relay-record`、`pages/volleyball/record`、`pages/signature/index`。
 
-**共享组件**：`ReportHero`、`GameScoreList`、`SignatureList`、`SealBadge`。
+**共享组件**（`frontend/src/components/report/`）：`ReportHero`、`GameScoreList`、`TeamItemList`、`SignatureList`、`ReportOverlays`。全局样式在 `frontend/src/styles/report.css`。
 
 - 个人战报：`state.record/gameScores/leftGameWins/rightGameWins/winnerSide/isDoublesRecord/rule/reportState/reportSignatures/reportComplete/reportEditAllowed/isReportSealed/pendingDecision/notice`；动作 `loadRecord`、`openRefereeAuth`、`doRefereeAuth`、`openSignature`、`saveSignatureDataUrl`、`promptSealReport`、`confirmSealReport`、`sealReport`、`goBack`。
-- 团体战报：`header/roster/renderGames/signatures` 等由控制器提供；动作同上。
-- 接力战报：额外 `segmentScore/segmentTarget/segmentWinnerSide/segmentDelta`。
-- 排球战报：`header/roster/renderGames/signatures/coinTossBlocks/fixedScores`；四类签名（左右队长/主裁/副裁）。
-- 页面结构：Hero（赛事/组别/轮次/时间、双方与总比分、胜者横幅）+ 逐局/分段比分 + 签名区 + 封存/修改权限 + 分享 + 返回赛程。
+- 团体战报：按 `record.items` 渲染项目卡；总比分为子项胜场；签名 `leftCaptain/rightCaptain/referee`；控制器没有 `header/roster/renderGames`，不要套个人赛结构。
+- 接力战报：额外 `segmentScore/segmentTarget/segmentWinnerSide/segmentDelta`；`relayScoresBySegment` 为空时整段显示“待填写”，不逐段伪造。
+- 排球战报：`header/roster/renderGames/signatures/coinTossBlocks/fixedScores`；四类签名（左右队长/主裁/副裁），无签名日期；控制器已自注册生命周期与分享，页面不要重复注册。
+- 页面结构：Hero（赛事/组别/阶段/时间、双方与总比分、胜者横幅）+ 逐局/分段/局分 + 局内轮转与暂停 + 签名区 + 封存/修改权限 + 分享 + 返回赛程。
+- 签名页：canvas 采点 → `controller.confirm(exportSignature)` → 按笔画包围盒裁剪导出 DataURL → `uni.$emit` 回传；`onUnload` 兜底取消。
+- 底部状态条使用 `AppDock solid`：深色/浅色下都不与签名行叠字。
 - 数据裁剪：删除用时/最长回合/赛点等不存在的指标。
 
-**出口**：4 个入口都能打开对应战报，签名/封存状态真实。
+**样张**：`pages/dev/mock-record.js` 提供四页本地控制器，字段与真实控制器同名；支持 `?auth=1`（未获权限）、`?signed=1`（签齐触发封存提示）、`?sealed=1`（只读）。团体/接力不加界面入口，验收时直开路由。
+
+**出口**：4 个入口都能打开对应战报；签名、日期、封存、裁判验证、只读状态真实；签名页可独立完成采集与回传。
 
 ---
 
@@ -536,12 +543,13 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 
 ---
 
-### P9 · 登录确认 + 签名 + 收尾（2 个路由）
+### P9 · 登录确认 + 收尾（1 个路由）
 
 | 路由 | 控制器 | 结构 |
 |---|---|---|
 | `pages/auth/pc-confirm` | `features/auth-pc-confirm` | 票据加载/有效/过期/已用/确认成功；`state.phase/confirming/error/ticketDead`；动作 `init/confirmLogin/goHome` |
-| `pages/signature/index` | `features/signature` | 签名画布、清除/确认、DataURL 回传；动作 `beginStroke/addPoint/endStroke/clear/cancel/confirm` |
+
+> 签名页已在 P4 实现（`pages/signature/index`），P9 不再重复。
 
 **收尾**
 
@@ -601,15 +609,15 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 | 阶段 | 状态 | 提交 | 完成日期 | 备注 |
 |---|---|---|---|---|
 | P0 设计系统底座 | 已完成 | f24e8ee / 5abb0d6 / dbf6549 / 1d32416 | 2026-12-01 | 验收通过；三色条/硬编码 VOLT 已修复，三色扫描零串色 |
-| P1 产品壳 | 待验收 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e / 315508c / de37d15 / a7aa0b2 / 95f790c / 2a62307 / a3daa8a | 2026-12-01 | 大厅/我的/详情；env 驱动样张；去开发化；无 filter 硬投影（修整层发糊）；切页改单页双视图常驻；575 tests；三色隔离通过 |
-| P2 羽毛球记分板 | 待验收 | a64fb56 / 52be94a / cb9fb64 | 2026-12-01 | 横屏记分板；全部决策弹层；站位沙盘复用 court-position；结算/执裁锁/只读；demo 构建走本地样张控制器，无需后端；wxss+wxml 编译校验通过 |
-| P3 排球记分板 + 阵容 | 待验收 | 20c9e24 | 2026-12-02 | 横屏三栏记分板；六人轮转/换人/暂停倒计时/决胜局换边/结算/执裁锁；竖屏阵容主页面+编辑页+自由人；样张入口与本地控制器 |
-| P4 战报 | 待开始 | | | |
+| P1 产品壳 | 已完成 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e / 315508c / de37d15 / a7aa0b2 / 95f790c / 2a62307 / a3daa8a | 2026-12-01 | 大厅/我的/详情；env 驱动样张；去开发化；无 filter 硬投影（修整层发糊）；切页改单页双视图常驻；575 tests；三色隔离通过 |
+| P2 羽毛球记分板 | 已完成 | a64fb56 / 52be94a / cb9fb64 | 2026-12-01 | 横屏记分板；全部决策弹层；站位沙盘复用 court-position；结算/执裁锁/只读；demo 构建走本地样张控制器，无需后端；wxss+wxml 编译校验通过 |
+| P3 排球记分板 + 阵容 | 已完成 | 20c9e24 | 2026-12-02 | 横屏三栏记分板；六人轮转/换人/暂停倒计时/决胜局换边/结算/执裁锁；竖屏阵容主页面+编辑页+自由人；样张入口与本地控制器 |
+| P4 战报 + 签名 | 待验收 | 8c9593a | 2026-12-02 | 四张战报共用 ReportHero/GameScoreList/TeamItemList/SignatureList/ReportOverlays；个人/团体/接力/排球字段映射；签名画布按笔画包围盒裁剪导出并回传；封存/裁判验证/只读/登录引导；`--accent-on-block` 修复 COBALT 深底对比度；`AppDock solid` 防叠字；588 tests；H5 明暗×三色与小程序样张截图通过 |
 | P5 建赛流程 | 待开始 | | | |
 | P6 队伍管理 + 归档 | 待开始 | | | |
 | P7 赛程与团体 | 待开始 | | | |
 | P8 接力记分 | 待开始 | | | |
-| P9 登录确认 + 签名 + 收尾 | 待开始 | | | |
+| P9 登录确认 + 收尾 | 待开始 | | | 签名页已在 P4 完成 |
 
 状态取值：`待开始` / `进行中` / `待验收` / `已完成` / `阻塞`。
 
@@ -699,7 +707,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 5. `pages/tournament/team-record` — P4
 6. `pages/tournament/relay-record` — P4
 7. `pages/tournament/individual-record` — P4
-8. `pages/signature/index` — P9
+8. `pages/signature/index` — P4
 9. `pages/tournament/team-lineup` — P7
 10. `pages/tournament/team-relay` — P8
 11. `pages/scoreboard/index` — P2
