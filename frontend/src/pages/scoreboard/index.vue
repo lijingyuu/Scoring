@@ -624,6 +624,10 @@ const canConfirmPlacement = computed(() => (
   isNextPlacement.value || state.courtPlacementDraft.serveSide !== ''
 ))
 
+const placementRolesVisible = computed(() => (
+  isNextPlacement.value || state.courtPlacementDraft.serveSide !== ''
+))
+
 const confirmTitle = computed(() => (
   state.pendingConfirmation === 'retire'
     ? `${state.pendingRetireSide === 'right' ? rightName.value : leftName.value} 退赛？`
@@ -669,6 +673,7 @@ function placementSlots(side) {
 }
 
 function slotClass(slot) {
+  if (!placementRolesVisible.value) return {}
   return {
     'is-server': slot.role === 'server',
     'is-receiver': slot.role === 'receiver',
@@ -676,6 +681,7 @@ function slotClass(slot) {
 }
 
 function roleText(slot) {
+  if (!placementRolesVisible.value) return ''
   if (slot.role === 'server') return '发球'
   if (slot.role === 'receiver') return '接发'
   if (slot.role === 'partner') return '同伴'
