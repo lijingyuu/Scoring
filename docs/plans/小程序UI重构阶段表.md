@@ -354,6 +354,7 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 - 数据刷新：大厅从详情返回不再重新拉列表；首次进入拉一次，之后靠下拉刷新和主动搜索。我的页同理，只在挂载时加载一次。
 - 详情跳转：删除全屏 `NavigationVeil` 与 `useNavigationFeedback`；`navigateTo` 原生滑入本身即时可见，只有超过 120ms 才显示顶部 2px 强调色进度条（`NavigationProgress` + `useRouteProgress`）。
 - 验证：三页 × 三色，计算样式 `filter !== 'none'` 的元素数为 0；切换 Tab 主线程开销约 1ms，页面标记与滚动位置均保留；详情页组别卡、搜索框、卡片、底栏、弹层全部走影子层。
+- 黑夜模式：`manifest.json` 开启 `mp-weixin.darkmode`，真机“跟随系统”才生效；已结束赛事标题由 `--block-2` 改为 `--muted`，修复深色卡片上黑字不可读；用对比度扫描复核大厅/详情/我的/主题弹层/裁判弹窗/记分板，无低于 3.2 的文本。
 
 **P1 已做的本地验证**
 

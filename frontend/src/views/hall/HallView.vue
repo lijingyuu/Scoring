@@ -969,7 +969,7 @@ async function toggleFavorite(item) {
 }
 
 .event-card--ended .event-title {
-  color: var(--block-2);
+  color: var(--muted);
 }
 
 .event-meta {
