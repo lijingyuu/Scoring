@@ -480,9 +480,8 @@ export function useDemoScoreboardController() {
     showUiToast('结算已同步')
     setTimeout(() => {
       isSyncingSettlement.value = false
-      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
-      if (pages.length > 1) uni.navigateBack()
-      else uni.reLaunch({ url: '/pages/index/index' })
+      // 样张与真实控制器一致：结算后直接进入战报
+      uni.redirectTo({ url: '/pages/tournament/individual-record?mock=1' })
     }, 700)
   }
 

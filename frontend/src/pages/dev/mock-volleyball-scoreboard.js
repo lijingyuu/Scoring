@@ -489,9 +489,8 @@ export function useDemoVolleyballScoreboardController() {
   function syncAndBack() {
     showUiToast('结算已同步')
     setTimeout(() => {
-      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
-      if (pages.length > 1) uni.navigateBack()
-      else uni.reLaunch({ url: '/pages/index/index' })
+      // 样张与真实控制器一致：结算后直接进入战报
+      uni.redirectTo({ url: '/pages/volleyball/record?mock=1' })
     }, 600)
   }
 
