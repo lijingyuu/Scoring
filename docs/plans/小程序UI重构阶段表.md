@@ -42,6 +42,8 @@
 | 数据缺口 | **严格只用现有接口**；不改控制器/后端；缺字段删除或换真实字段 |
 | 演示数据 | `VITE_USE_MOCK` 环境变量驱动；`build:mp-weixin:demo` 读 `.env.demo`，普通 build 走真实接口 |
 | 字体 | 子集化内嵌：Barlow Condensed 数字/拉丁，Smiley Sans 固定 UI 文案；动态中文统一系统黑体 |
+| 一级导航 | 单页双视图常驻：赛事/我的在同一页面 `v-show` 切换，底栏与背景不重建 |
+| 硬投影 | 不使用 `filter`：用 `.lift` 纯色伪元素层 + `clip-path` 复刻切角硬阴影 |
 | 验收文档 | 允许更新 `docs/UI-HANDOFF.md` 第 5 节验收命令 |
 
 ---
@@ -319,7 +321,7 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 5. 我的：完整态 + 账号信息 + 身份卡；加 `?mock=0` 看访客态，确认“访客”两个字字体一致。
 6. 详情：从大厅卡片进入，或直接打开 `pages/tournament/detail`；检查无 dock、无空按钮、无底部大空白，组别卡字体清晰。
 7. 错误态：加 `?mock=0` 且后端未启动时，搜索只显示“赛事数据没有拿到 / 网络连接失败”，不出现 URL、HTTP 状态码、`request:fail`。
-8. 点击赛事卡/切换 tabbar：立即出现页面底色的导航过渡，新页面出现后消失；不应出现“点了没反应”的静默期。
+8. 切换底栏：底栏保持不动，内容 1 帧内互换；切回大厅时搜索词、筛选、滚动位置仍在，不重新加载。点击赛事卡：原生滑入详情，只有超过 120ms 才在顶部出现 2px 强调色进度条。
 9. 三色 × 明暗各看一次；强调色隔离仍成立。
 
 **正式交付**
@@ -340,14 +342,24 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 - 去开发化：删除“样张/演示/P5/P6/P7/组件验收”等所有可见文案；删除 `pages/dev/ui-kit`；未实现的创建/我的赛事/赛程/队伍入口先不渲染，不再用 P5/P6/P7 Toast 占位。
 - 导航反馈：新增 `NavigationVeil` + `useNavigationFeedback`；点击赛事卡、切换 tabbar、详情返回时立即显示页面底色 + 强调色加载标记，最短展示 160ms，新页面 `onShow` 关闭；同时补卡片/tab 按压态。
 - 详情空行：顶栏补“详情”标题；hero 让位从 58px 收紧到 44px、指标面板上移；移除详情 dock 和 104px 底部让位；组别卡删除“查看对阵”后用真实“签表已生成/赛程未生成/小组赛进行中”填充；我的页补“账号信息”区块减少尾部空白。
-- 字体发糊：live 状态点的脉冲动画在 `filter: drop-shadow` 卡内反复重绘，导致“男子单打/男子双打”发糊；详情/大厅状态点改为静态，`.status__dot` 加 `will-change` + `translateZ(0)`；`display-dynamic` 从 800 降到 700，并固定 CJK 系统字体栈。
+- 字体发糊（当日判断不完整，真正根因见三次返修）：先按“live 状态点脉冲动画 + filter 卡内重绘”处理，详情/大厅状态点改静态，`display-dynamic` 从 800 降到 700，并固定 CJK 系统字体栈。
 - 验证：575 个非 fuzzer 用例通过；`build:mp-weixin:demo` 的 `demo.js` 为 true，普通 build 为 false；H5 截图确认无“样张”、详情无 dock/空行、三张组别卡字体一致；导航过渡层在点击后 40ms 可见。
+
+**P1 三次返修（验收反馈 2026-12-01）**
+
+- 发糊根因：不是字体，也不是状态点动画，而是 `filter: drop-shadow`。带 filter 的元素会把整棵子树先栅格化成离屏纹理，微信 WebView 在滚动、输入框聚焦、键盘顶起页面时重新采样这张纹理，导致整层文字一起发糊——所以搜索框聚焦时，框内的“搜索”“羽毛球”“当前显示 0 场赛事”会同时糊；深底浅字的“进行中”卡片最明显；`filter: none` 的已结束卡片正常。
+- 修复：删除全部 `filter`，改用 `.lift`（伪元素纯色层 + 同形状 `clip-path` + `transform` 偏移）重做硬投影。覆盖 `.hall-search`、`.event-card`、`.me-row`、`.group-card`、`.tabbar-inner`、`.toast`、`.modal`、`.theme-sheet`、`.card--shadow*`；`UiCard` 增加影子层包裹。
+- 切页架构：`pages/index/index` 与 `pages/mine/index` 改为同一宿主页的两种入口，`HallView` / `MineView` 常驻在同一页面里，切 Tab 只切 `v-show`。底栏、页面背景、主题、字体、全局弹层只有一份实例，切换不再销毁页面、不再重新请求；两个 Tab 分别记住滚动位置。
+- 数据刷新：大厅从详情返回不再重新拉列表；首次进入拉一次，之后靠下拉刷新和主动搜索。我的页同理，只在挂载时加载一次。
+- 详情跳转：删除全屏 `NavigationVeil` 与 `useNavigationFeedback`；`navigateTo` 原生滑入本身即时可见，只有超过 120ms 才显示顶部 2px 强调色进度条（`NavigationProgress` + `useRouteProgress`）。
+- 验证：三页 × 三色，计算样式 `filter !== 'none'` 的元素数为 0；切换 Tab 主线程开销约 1ms，页面标记与滚动位置均保留；详情页组别卡、搜索框、卡片、底栏、弹层全部走影子层。
 
 **P1 已做的本地验证**
 
-- H5 430px 截图检查：大厅默认结果（无样张标记）、我的完整态/账号信息、详情（无 dock/空行）、三张组别卡字体。
+- H5 430px / DPR 2 截图检查：大厅默认结果（无样张标记）、我的完整态/账号信息、详情（无 dock/空行）、主题弹层、Toast。
+- 计算样式扫描：大厅、我的、详情、Toast、主题弹层，`filter !== 'none'` 元素数均为 0。
+- 切页：点底栏后 60ms 检测到 `.mine-view` 显示、`.hall-view` 隐藏，`window` 标记仍在、无全屏遮罩；切回大厅滚动位置 600 → 0 → 600 保留；切换主线程开销约 1.1ms。
 - 胶囊模拟：`--capsule-safe-right: 96px` 下主题/收藏/分享按钮均在胶囊左侧。
-- 导航反馈：点击赛事卡后 40ms 检测到 `.nav-veil`，文本“加载中”，随后进入详情。
 - 强调色隔离：大厅、我的、详情 × 三色共 12 次 DOM 扫描，除 `.theme-veil` 与警告红外零串色。
 - `npx vitest run --exclude "**/scoreboard-fuzzer.test.js"`：36 个测试文件、575 个用例全部通过。
 - `build:mp-weixin:demo` 的 `demo.js` 为 `true`；普通 `build:mp-weixin` 为 `false`；两种构建均通过。
@@ -545,7 +557,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 | 阶段 | 状态 | 提交 | 完成日期 | 备注 |
 |---|---|---|---|---|
 | P0 设计系统底座 | 已完成 | f24e8ee / 5abb0d6 / dbf6549 / 1d32416 | 2026-12-01 | 验收通过；三色条/硬编码 VOLT 已修复，三色扫描零串色 |
-| P1 产品壳 | 待验收 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e / 315508c / de37d15 / a7aa0b2 / 95f790c | 2026-12-01 | 大厅/我的/详情；env 驱动样张；去开发化；导航过渡；详情空行/字体修正；575 tests；三色隔离通过 |
+| P1 产品壳 | 待验收 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e / 315508c / de37d15 / a7aa0b2 / 95f790c / 2a62307 / a3daa8a | 2026-12-01 | 大厅/我的/详情；env 驱动样张；去开发化；无 filter 硬投影（修整层发糊）；切页改单页双视图常驻；575 tests；三色隔离通过 |
 | P2 羽毛球记分板 | 待开始 | | | |
 | P3 排球记分板 + 阵容 | 待开始 | | | |
 | P4 战报 | 待开始 | | | |

@@ -125,3 +125,13 @@ rg "<style|rpx|--theme-|show[A-Z]|Visible|activeTab" frontend/src
 ```
 
 命中项应仅为领域数据或必要注释，不应再出现旧视觉/旧交互实现。
+
+### 5.1 两条硬约束
+
+1. **不要使用 `filter`（包括 `drop-shadow` / `blur`）。**
+   带 filter 的元素会把整棵子树栅格化成离屏纹理，微信 WebView 在滚动、输入框聚焦时会重新采样，导致整层文字发糊。
+   硬偏移阴影统一用 `.lift`：外层普通 `view` + `::before` 纯色伪元素（同形状 `clip-path` + `translate` 偏移），文字永远在无 filter 的层里。
+   自检：源文件里 `filter:` 只允许出现 `filter: none`。
+2. **一级导航不换页。**
+   `pages/index/index` 与 `pages/mine/index` 都是宿主页，`HallView` / `MineView` 用 `v-show` 常驻，切 Tab 不销毁页面、不重新请求。
+   新增页面级一级导航时沿用 `useTabHostPage`，不要再用 `redirectTo` / `reLaunch` 切 Tab。
