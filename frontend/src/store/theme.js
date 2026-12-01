@@ -80,6 +80,10 @@ const accentColor = computed(() => (
   (ACCENTS.find((item) => item.id === state.accent) || ACCENTS[0]).color
 ))
 
+const accentLabel = computed(() => (
+  (ACCENTS.find((item) => item.id === state.accent) || ACCENTS[0]).label
+))
+
 function applyPageBackground() {
   if (typeof uni === 'undefined' || typeof uni.setBackgroundColor !== 'function') return
   const backgroundColor = isDark.value ? '#0b0c0a' : '#f2f2ec'
@@ -161,6 +165,7 @@ export function useTheme() {
     resolvedMode,
     isDark,
     accentColor,
+    accentLabel,
     accents: ACCENTS,
     modes: MODES,
     setAccent,

@@ -35,7 +35,7 @@
       </view>
 
       <view class="dev-hero__accent">
-        <view v-for="item in accents" :key="item.id" class="dev-hero__accent-bar" :style="{ background: item.color }" />
+        <view class="dev-hero__accent-bar" />
       </view>
     </view>
 
@@ -146,7 +146,7 @@
           <UiCard tone="accent" shadow="accent">
             <view class="dev-card dev-card--accent">
               <view class="dev-card__head">
-                <UiTag tone="ink">VOLT</UiTag>
+                <UiTag tone="ink">{{ accentLabel }}</UiTag>
                 <UiStamp tone="ink" :rotate="false">主卡</UiStamp>
               </view>
               <text class="dev-card__title display">强调色卡片</text>
@@ -436,7 +436,7 @@ import UiStateBlock from '@/components/ui/UiStateBlock.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useTheme } from '@/store/theme'
 
-const { accents, openThemeSheet } = useTheme()
+const { accents, accentLabel, openThemeSheet } = useTheme()
 
 const keyword = ref('')
 const form = reactive({ name: '', code: '', bad: '' })
@@ -605,6 +605,7 @@ function confirmModal() {
 
 .dev-hero__accent-bar {
   flex: 1;
+  background: var(--accent);
 }
 
 .dev-body {
