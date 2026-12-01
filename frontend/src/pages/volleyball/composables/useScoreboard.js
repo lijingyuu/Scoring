@@ -2403,7 +2403,7 @@ export function useScoreboard() {
     // 不冲刷不释锁，同一 token 由名单页续用，释锁会打断转交
   }
 
-  /** 页面 onBackPress：换边提示未处理或比赛未结算时拦截返回。 */
+  /** 页面 onBackPress：换边提示未处理时拦截；其余情况允许退出，离页会冲刷事件并释锁。 */
   function handleBackPress() {
     if (isFinalGameSideSwitchPromptActive.value) {
       uni.showToast({
@@ -2417,11 +2417,11 @@ export function useScoreboard() {
       return false
     }
     uni.showToast({
-      title: '比赛进行中，请先完成结算',
+      title: '比分已保存，可稍后继续执裁',
       icon: 'none',
-      duration: 2000,
+      duration: 1500,
     })
-    return true
+    return false
   }
 
   return {

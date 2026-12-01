@@ -530,8 +530,9 @@ function deferSeal() {
 }
 
 .rp-vb__slot {
+  position: relative;
   display: flex;
-  min-height: 30px;
+  min-height: 38px;
   align-items: center;
   justify-content: center;
   gap: 2px;
@@ -541,12 +542,28 @@ function deferSeal() {
 
 .rp-vb__slot.is-slashed {
   background-image: linear-gradient(
-    to top right,
+    to bottom right,
     transparent calc(50% - 1px),
     var(--line-strong) calc(50% - 1px),
     var(--line-strong) calc(50% + 1px),
     transparent calc(50% + 1px)
   );
+}
+
+.rp-vb__slot.is-slashed .rp-vb__num {
+  position: absolute;
+  top: 3px;
+  left: 6px;
+  font-size: 14px;
+}
+
+.rp-vb__slot.is-slashed .rp-vb__sub {
+  position: absolute;
+  right: 6px;
+  bottom: 3px;
+  font-size: 11px;
+  color: var(--text);
+  opacity: 0.7;
 }
 
 .rp-vb__num {
@@ -556,7 +573,7 @@ function deferSeal() {
 }
 
 .rp-vb__sub {
-  font-size: 8px;
+  font-size: 11px;
   color: var(--muted);
 }
 

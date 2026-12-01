@@ -494,6 +494,12 @@ export function useBadmintonScoreboardController(options = {}) {
       resetMatchState()
       return true
     }
+    if (pendingConfirmation.value === 'leave') {
+      pendingConfirmation.value = ''
+      pendingRetireSide.value = ''
+      navigateBackOrHome()
+      return true
+    }
     return false
   }
 
@@ -850,7 +856,9 @@ export function useBadmintonScoreboardController(options = {}) {
       // 放行离页后必经 onUnload 的「先冲刷后释锁」链，下次进入自动续传
       return false
     }
-    notifyLong('比赛已开始，请先撤销到0:0再返回')
+    // 比赛进行中允许退出：先确认，离页时仍会冲刷事件并释锁，下次进入自动续传
+    pendingConfirmation.value = 'leave'
+    pendingRetireSide.value = ''
     return true
   }
 

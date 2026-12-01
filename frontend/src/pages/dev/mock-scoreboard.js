@@ -161,6 +161,13 @@ export function useDemoScoreboardController() {
     leftGameWins.value = rightGameWins.value
     rightGameWins.value = wins
 
+    gameScores.value = gameScores.value.map((game) => ({
+      ...game,
+      leftScore: game.rightScore,
+      rightScore: game.leftScore,
+      winnerSide: game.winnerSide === 'left' ? 'right' : 'left',
+    }))
+
     const members = leftCourtMembers.value
     leftCourtMembers.value = rightCourtMembers.value
     rightCourtMembers.value = members
@@ -307,6 +314,8 @@ export function useDemoScoreboardController() {
     leftScore.value = 0
     rightScore.value = 0
     finalSwitchHandled.value = false
+    // 与真实控制器一致：自第 2 局起每局结束交换场地
+    if (currentGameNo.value >= 2) swapDisplaySides()
     if (isDoublesCourt.value) {
       courtPlacementDraft.serveSide = serveSide.value
       courtPlacementDraft.leftAnchor = leftAnchorIndex.value
@@ -373,6 +382,13 @@ export function useDemoScoreboardController() {
       updateDuration()
     } else if (pendingConfirmation.value === 'reset') {
       resetAll()
+    } else if (pendingConfirmation.value === 'leave') {
+      pendingConfirmation.value = ''
+      pendingRetireSide.value = ''
+      const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+      if (pages.length > 1) uni.navigateBack()
+      else uni.reLaunch({ url: '/pages/index/index' })
+      return true
     }
     pendingConfirmation.value = ''
     pendingRetireSide.value = ''
@@ -537,7 +553,8 @@ export function useDemoScoreboardController() {
       return true
     }
     if (isReadOnly.value || canLeaveWithoutResult.value) return false
-    showUiToast('比赛已开始，请先撤销到 0:0 再返回')
+    pendingConfirmation.value = 'leave'
+    pendingRetireSide.value = ''
     return true
   }
 

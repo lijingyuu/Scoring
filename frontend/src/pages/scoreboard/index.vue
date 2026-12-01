@@ -634,17 +634,23 @@ const placementRolesVisible = computed(() => (
   isNextPlacement.value || state.courtPlacementDraft.serveSide !== ''
 ))
 
-const confirmTitle = computed(() => (
-  state.pendingConfirmation === 'retire'
-    ? `${state.pendingRetireSide === 'right' ? rightName.value : leftName.value} 退赛？`
-    : '重置当前比赛？'
-))
+const confirmTitle = computed(() => {
+  if (state.pendingConfirmation === 'retire') {
+    return `${state.pendingRetireSide === 'right' ? rightName.value : leftName.value} 退赛？`
+  }
+  if (state.pendingConfirmation === 'leave') return '退出记分板？'
+  return '重置当前比赛？'
+})
 
-const confirmDesc = computed(() => (
-  state.pendingConfirmation === 'retire'
-    ? '退赛后本场立即结束，胜方判给对手，并进入结算。'
-    : '将清空比分、局分与历史记录，且不可恢复。'
-))
+const confirmDesc = computed(() => {
+  if (state.pendingConfirmation === 'retire') {
+    return '退赛后本场立即结束，胜方判给对手，并进入结算。'
+  }
+  if (state.pendingConfirmation === 'leave') {
+    return '比分与事件会先保存，下次进入可继续执裁。'
+  }
+  return '将清空比分、局分与历史记录，且不可恢复。'
+})
 
 const settlementTitle = computed(() => {
   if (state.retiredSide) {

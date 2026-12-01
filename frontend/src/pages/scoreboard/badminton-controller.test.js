@@ -141,6 +141,18 @@ describe('badminton scoreboard controller', () => {
     expect(controller.state.matchEnded.value).toBe(false)
   })
 
+  it('比赛进行中返回先确认退出，不再要求撤销到 0:0', () => {
+    const { controller } = createHarness()
+    controller.state.matchId.value = 'm-leave'
+    controller.state.leftScore.value = 1
+
+    expect(controller.onBackPress()).toBe(true)
+    expect(controller.state.pendingConfirmation.value).toBe('leave')
+
+    expect(controller.actions.confirmPendingConfirmation()).toBe(true)
+    expect(controller.state.pendingConfirmation.value).toBe('')
+  })
+
   it('决胜局达到换边门槛暴露 pendingDecision，裁决后清除', () => {
     const { controller } = createHarness()
     controller.state.matchId.value = 'm-deciding'

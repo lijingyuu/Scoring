@@ -265,6 +265,8 @@ export function useDemoVolleyballScoreboardController() {
     rightScore.value = 0
     leftTimeouts.value = 2
     rightTimeouts.value = 2
+    // 与真实控制器一致：每局结束交换场地（第 2 局起）
+    swapDisplaySides()
   }
 
   function addScore(side) {
@@ -433,6 +435,12 @@ export function useDemoVolleyballScoreboardController() {
     const wins = leftGameWins.value
     leftGameWins.value = rightGameWins.value
     rightGameWins.value = wins
+    gameScores.value = gameScores.value.map((game) => ({
+      ...game,
+      leftScore: game.rightScore,
+      rightScore: game.leftScore,
+      winnerSide: game.winnerSide === 'left' ? 'right' : 'left',
+    }))
     const timeouts = leftTimeouts.value
     leftTimeouts.value = rightTimeouts.value
     rightTimeouts.value = timeouts
