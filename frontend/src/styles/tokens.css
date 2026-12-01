@@ -1,0 +1,152 @@
+/* =========================================================
+   EUNOMIA · SIDELINE
+   Design tokens — light + dark, three accents
+   ========================================================= */
+
+/* #ifdef H5 */
+@font-face {
+  font-family: "Smiley Sans";
+  src: url("/static/fonts/SmileySans-subset.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/static/fonts/barlow-condensed-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/static/fonts/barlow-condensed-700.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/static/fonts/barlow-condensed-600-italic.woff2") format("woff2");
+  font-weight: 600;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/static/fonts/barlow-condensed-700-italic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+/* #endif */
+
+page,
+.app {
+  --font-display: "Smiley Sans", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-num: "Barlow Condensed", "Bahnschrift Condensed", "DIN Alternate", Impact, "Arial Narrow", sans-serif;
+  --font-body: "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+
+  --page: #f2f2ec;
+  --page-2: #e9e8df;
+  --card: #ffffff;
+  --text: #0b0b0c;
+  --text-strong: #0b0b0c;
+  --block: #0b0b0c;
+  --block-2: #242621;
+  --block-3: #3a3c35;
+  --on-block: #f7f7ef;
+  --on-block-muted: #a9aba1;
+  --on-block-line: rgba(247, 247, 239, 0.14);
+  --muted: #70736a;
+  --muted-2: #96998e;
+  --fill: #e6e4d8;
+  --fill-2: #d7d5c6;
+  --line: rgba(11, 11, 12, 0.08);
+  --line-strong: rgba(11, 11, 12, 0.16);
+
+  --alert: #ff4a1c;
+  --alert-ink: #0b0b0c;
+
+  --accent: #d6ff3f;
+  --accent-deep: #b9e42c;
+  --accent-ink: #0b0b0c;
+  --accent-tint: #edffc0;
+
+  --cut: 14px;
+  --cut-lg: 22px;
+  --cut-sm: 8px;
+
+  --shadow-card: 7px 7px 0 rgba(11, 11, 12, 0.14);
+  --shadow-ink: 7px 7px 0 var(--block);
+  --shadow-accent: 7px 7px 0 var(--accent);
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --gutter: 20px;
+  --topbar-h: 44px;
+}
+
+/* accent variants */
+.app.accent-volt,
+page.accent-volt {
+  --accent: #d6ff3f;
+  --accent-deep: #b9e42c;
+  --accent-ink: #0b0b0c;
+  --accent-tint: #edffc0;
+}
+
+.app.accent-flare,
+page.accent-flare {
+  --accent: #ff4a1c;
+  --accent-deep: #e33a0e;
+  --accent-ink: #0b0b0c;
+  --accent-tint: #ffd7ca;
+}
+
+.app.accent-cobalt,
+page.accent-cobalt {
+  --accent: #2f4bff;
+  --accent-deep: #1c33d6;
+  --accent-ink: #ffffff;
+  --accent-tint: #d9e0ff;
+}
+
+/* dark mode */
+.app.is-dark {
+  --page: #0b0c0a;
+  --page-2: #11120e;
+  --card: #161710;
+  --text: #f4f4ec;
+  --text-strong: #ffffff;
+  --block: #141510;
+  --block-2: #1e1f19;
+  --block-3: #2a2b25;
+  --on-block: #f7f7ef;
+  --on-block-muted: #a9aba1;
+  --on-block-line: rgba(247, 247, 239, 0.14);
+  --muted: #9a9d91;
+  --muted-2: #70746a;
+  --fill: #25261f;
+  --fill-2: #33352b;
+  --line: rgba(244, 244, 236, 0.08);
+  --line-strong: rgba(244, 244, 236, 0.16);
+  --alert: #ff5a2a;
+  --alert-ink: #0b0b0c;
+  --shadow-card: 7px 7px 0 rgba(0, 0, 0, 0.42);
+}
+
+.app.is-dark.accent-volt {
+  --accent-tint: #26300f;
+}
+
+.app.is-dark.accent-flare {
+  --accent-tint: #3a1a12;
+}
+
+.app.is-dark.accent-cobalt {
+  --accent-tint: #161d3a;
+}
