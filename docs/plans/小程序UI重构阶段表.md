@@ -183,7 +183,7 @@ setAccent / setMode / resolvedMode
 ### 5.6 页面配置（`frontend/src/pages.json`）
 
 - `globalStyle.navigationStyle: "custom"`。
-- 移除原生 `tabBar`，用共享 `<AppTabbar>`；首页/我的用 `reLaunch` 切换。
+- 移除原生 `tabBar`，用共享 `<AppTabbar>`；首页/我的在同一宿主页用 `v-show` 切换（见 P1 三次返修）。
 - 记分页 + `team-relay`：`pageOrientation: "landscape"`、`disableScroll: true`。
 - 列表页开启 `enablePullDownRefresh`。
 - `manifest.json` 保持 `transformPx: false`；主题用类切换，不依赖平台 darkmode 配置。

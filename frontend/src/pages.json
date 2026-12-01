@@ -50,7 +50,12 @@
       "path": "pages/tournament/team-relay"
     },
     {
-      "path": "pages/scoreboard/index"
+      "path": "pages/scoreboard/index",
+      "style": {
+        "pageOrientation": "landscape",
+        "disableScroll": true,
+        "backgroundColor": "#0b0b0c"
+      }
     },
     {
       "path": "pages/volleyball/lineup"
