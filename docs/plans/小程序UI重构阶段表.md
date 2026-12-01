@@ -40,7 +40,8 @@
 | 明暗模式 | 默认跟随系统，支持手动覆盖，持久化 |
 | 实施范围 | 全部 26 个路由 |
 | 数据缺口 | **严格只用现有接口**；不改控制器/后端；缺字段删除或换真实字段 |
-| 字体 | 子集化内嵌：Barlow Condensed 数字/拉丁，Smiley Sans 固定 UI 文案；动态中文回退系统字 |
+| 演示数据 | `VITE_USE_MOCK` 环境变量驱动；`build:mp-weixin:demo` 读 `.env.demo`，普通 build 走真实接口 |
+| 字体 | 子集化内嵌：Barlow Condensed 数字/拉丁，Smiley Sans 固定 UI 文案；动态中文统一系统黑体 |
 | 验收文档 | 允许更新 `docs/UI-HANDOFF.md` 第 5 节验收命令 |
 
 ---
@@ -303,39 +304,53 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 
 - 胶囊安全区：`AppShell` 读取 `uni.getMenuButtonBoundingClientRect()`，注入 `--capsule-safe-right` / `--nav-bar-height`；`AppTopbar` 右侧操作整体左移，主题按钮不再被胶囊遮挡。
 - 全局资料补全弹层 `ProfileEditor`：头像选择（MP `chooseAvatar` / H5 `chooseImage`）、昵称、保存/取消，接到现有 `submitProfile` / `closeProfilePopup`。
-- 赛事大厅：样张默认预填 `2026`，首次进入直接出 6 场结果；清空搜索回到搜索优先首屏（最近搜索/快捷入口/创建卡片/使用说明）；搜索结果有真实统计、运动/状态筛选、排序、赛事卡、空/错/骨架；tabbar、分享、下拉刷新。
-- 我的：登录/访客双态、真实状态条、赛事入口、工具、身份卡、资料编辑；不做假统计。
-- 赛事详情：Hero、真实指标、组别卡（M/W/MD 代码 + 规则 + 人数 + 状态）、身份卡、裁判验证、归档确认、裁判名单/密码、只读态、dock、分享；顶部只保留返回 + 收藏 + 外观 + 分享，避免胶囊拥挤。
-- 样张：`utils/demo.js` 的 `DEMO_MODE=true` 默认启用；`?mock=0` 切真实请求；`?mock=1` 显式样张；无 ID 的详情页自动回落到样张。
-- 暂未接通的后续路由（创建 P5、归档列表 P6、赛程 P7）以 Toast 明确提示，不跳空白页。
+- 赛事大厅：样张构建默认预填 `2026`，首次进入直接出 6 场结果；清空搜索回到搜索首屏（最近搜索 + 使用说明）；搜索结果有真实统计、运动/状态筛选、排序、赛事卡、空/错/骨架；tabbar、分享、下拉刷新。
+- 我的：登录/访客双态、真实状态条、工具、账号信息、身份卡、资料编辑；不做假统计。
+- 赛事详情：Hero、真实指标、组别卡（M/W/MD 代码 + 规则 + 人数 + 真实阶段状态）、身份卡、裁判验证、归档确认、裁判名单/密码、只读态、分享；无排期/队伍入口时不渲染 dock，避免空按钮和底部空白。
+- 样张：`utils/demo.js` 读取 `VITE_USE_MOCK`；`build:mp-weixin:demo` 使用 `.env.demo` 打开样张，普通 build 走真实接口；界面不出现任何“样张/演示”标记。
+- 未实现的 P5/P6/P7 入口先不渲染，P1 页面上每个可见按钮都是真实可用的；对应阶段再接回。
 
 **P1 微信开发者工具验收**
 
-1. `cd frontend && npm run build:mp-weixin`。
-2. 导入 `frontend/dist/build/mp-weixin`，首屏应为赛事大厅。
+1. 演示构建：`cd frontend && npm run build:mp-weixin:demo`（读取 `.env.demo` 的 `VITE_USE_MOCK=true`）。
+2. 导入 `frontend/dist/build/mp-weixin`，首屏应为赛事大厅；页面不出现“样张/演示/P5”等字样。
 3. 检查右上角主题按钮完整露出，胶囊与按钮之间有可见间距。
-4. 大厅：首次进入直接看到 6 场样张结果，关键词预填 `2026`；可搜索、筛选、排序、收藏；点“清空搜索”回到搜索优先落地页。
-5. 我的：默认显示完整样张；加 `?mock=0` 看访客态，确认“访客”两个字字体一致。
-6. 详情：从大厅样张卡片进入，或直接打开 `pages/tournament/detail`（无 ID 自动样张）。
+4. 大厅：首次进入直接看到 6 场结果，关键词预填 `2026`；可搜索、筛选、排序、收藏；点“清空搜索”回到搜索首屏。
+5. 我的：完整态 + 账号信息 + 身份卡；加 `?mock=0` 看访客态，确认“访客”两个字字体一致。
+6. 详情：从大厅卡片进入，或直接打开 `pages/tournament/detail`；检查无 dock、无空按钮、无底部大空白，组别卡字体清晰。
 7. 错误态：加 `?mock=0` 且后端未启动时，搜索只显示“赛事数据没有拿到 / 网络连接失败”，不出现 URL、HTTP 状态码、`request:fail`。
-8. 切换“赛事 ↔ 我的”和从详情返回大厅时，过渡背景应为页面底色，不出现白屏。
+8. 点击赛事卡/切换 tabbar：立即出现页面底色的导航过渡，新页面出现后消失；不应出现“点了没反应”的静默期。
 9. 三色 × 明暗各看一次；强调色隔离仍成立。
+
+**正式交付**
+
+- 确保 `VITE_API_BASE_URL` 指向正式后端。
+- 运行 `cd frontend && npm run build:mp-weixin`（不读 `.env.demo`，`MOCK_ENABLED=false`）。
+- 交付构建里 `?mock=1` 不生效，不会把样张带到线上。
 
 **P1 返修（验收反馈 2026-12-01）**
 
-- 样张默认：不再要求 `?mock=1`；大厅/我的默认样张，详情无 ID 自动样张；`?mock=0` 才走真实请求。
+- 演示构建：不再硬编码默认 mock；`build:mp-weixin:demo` 读 `.env.demo` 的 `VITE_USE_MOCK=true`，普通 `build:mp-weixin` 不加载该文件，走真实接口。
 - 错误清洗：新增 `utils/user-message.js`；`request.js` 不再把 `errMsg` / `HTTP 5xx` / 相对 URL 直接抛给页面；全局包装 `uni.showToast` / `uni.showModal`；`UiError` 去掉默认 `503`。
 - 字体：重新生成 `fonts.css`，当前子集已包含“访”U+8BBF；子集脚本新增 cmap 覆盖检查；赛事名、详情标题、组别名、昵称/“访客”改用 `display-dynamic` 系统黑体，避免逐字回退。
 - 过渡：tabbar 从 `reLaunch` 改为 `redirectTo`，切换前 `applyPageBackground()`；大厅/我的/详情补逐页 `backgroundColor`；H5 补 `body` / `#app` 背景。
-- 验证：H5 截图确认默认大厅出样张、访客“访客”同字体、详情标题单行、错误态无技术文案；575 个非 fuzzer 用例通过；三色 × 明暗 12 次扫描零串色。
+
+**P1 二次返修（验收反馈 2026-12-01）**
+
+- 去开发化：删除“样张/演示/P5/P6/P7/组件验收”等所有可见文案；删除 `pages/dev/ui-kit`；未实现的创建/我的赛事/赛程/队伍入口先不渲染，不再用 P5/P6/P7 Toast 占位。
+- 导航反馈：新增 `NavigationVeil` + `useNavigationFeedback`；点击赛事卡、切换 tabbar、详情返回时立即显示页面底色 + 强调色加载标记，最短展示 160ms，新页面 `onShow` 关闭；同时补卡片/tab 按压态。
+- 详情空行：顶栏补“详情”标题；hero 让位从 58px 收紧到 44px、指标面板上移；移除详情 dock 和 104px 底部让位；组别卡删除“查看对阵”后用真实“签表已生成/赛程未生成/小组赛进行中”填充；我的页补“账号信息”区块减少尾部空白。
+- 字体发糊：live 状态点的脉冲动画在 `filter: drop-shadow` 卡内反复重绘，导致“男子单打/男子双打”发糊；详情/大厅状态点改为静态，`.status__dot` 加 `will-change` + `translateZ(0)`；`display-dynamic` 从 800 降到 700，并固定 CJK 系统字体栈。
+- 验证：575 个非 fuzzer 用例通过；`build:mp-weixin:demo` 的 `demo.js` 为 true，普通 build 为 false；H5 截图确认无“样张”、详情无 dock/空行、三张组别卡字体一致；导航过渡层在点击后 40ms 可见。
 
 **P1 已做的本地验证**
 
-- H5 430px 截图检查：大厅落地页、大厅搜索结果、我的完整态/访客态、详情样张。
+- H5 430px 截图检查：大厅默认结果（无样张标记）、我的完整态/账号信息、详情（无 dock/空行）、三张组别卡字体。
 - 胶囊模拟：`--capsule-safe-right: 96px` 下主题/收藏/分享按钮均在胶囊左侧。
-- 强调色隔离：大厅落地/结果、我的、详情 × 三色共 12 次 DOM 扫描，除 `.theme-veil` 与警告红外零串色。
+- 导航反馈：点击赛事卡后 40ms 检测到 `.nav-veil`，文本“加载中”，随后进入详情。
+- 强调色隔离：大厅、我的、详情 × 三色共 12 次 DOM 扫描，除 `.theme-veil` 与警告红外零串色。
 - `npx vitest run --exclude "**/scoreboard-fuzzer.test.js"`：36 个测试文件、575 个用例全部通过。
-- `npm run build:h5`、`npm run build:mp-weixin` 通过。
+- `build:mp-weixin:demo` 的 `demo.js` 为 `true`；普通 `build:mp-weixin` 为 `false`；两种构建均通过。
 - 已知：`volleyball/scoreboard-fuzzer` 批量用例在本机仍超时（328s > 230s），与 UI 改动无关。
 
 ---
@@ -530,7 +545,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 | 阶段 | 状态 | 提交 | 完成日期 | 备注 |
 |---|---|---|---|---|
 | P0 设计系统底座 | 已完成 | f24e8ee / 5abb0d6 / dbf6549 / 1d32416 | 2026-12-01 | 验收通过；三色条/硬编码 VOLT 已修复，三色扫描零串色 |
-| P1 产品壳 | 待验收 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e / 315508c / de37d15 | 2026-12-01 | 大厅/我的/详情 + 胶囊安全区 + 全局资料弹层；默认样张（关键词 2026）；错误清洗；字体子集重建（访 U+8BBF）；redirectTo + 逐页背景；575 tests；三色隔离通过 |
+| P1 产品壳 | 待验收 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e / 315508c / de37d15 / a7aa0b2 / 95f790c | 2026-12-01 | 大厅/我的/详情；env 驱动样张；去开发化；导航过渡；详情空行/字体修正；575 tests；三色隔离通过 |
 | P2 羽毛球记分板 | 待开始 | | | |
 | P3 排球记分板 + 阵容 | 待开始 | | | |
 | P4 战报 | 待开始 | | | |
