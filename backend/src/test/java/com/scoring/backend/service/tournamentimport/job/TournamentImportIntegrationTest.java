@@ -10,12 +10,15 @@ import com.scoring.backend.domain.dto.CreateTournamentReq;
 import com.scoring.backend.domain.entity.TournamentImportDraft;
 import com.scoring.backend.domain.entity.TournamentImportJob;
 import com.scoring.backend.domain.entity.TournamentImportMappingFailure;
+import com.scoring.backend.domain.entity.User;
 import com.scoring.backend.mapper.TournamentImportDraftMapper;
 import com.scoring.backend.mapper.TournamentImportJobMapper;
 import com.scoring.backend.mapper.TournamentImportMappingFailureMapper;
+import com.scoring.backend.mapper.UserMapper;
 import com.scoring.backend.service.AuthService;
 import com.scoring.backend.service.TournamentService;
 import com.scoring.backend.service.tournamentimport.Draft;
+import com.scoring.backend.service.tournamentimport.AiImportAccessService;
 import com.scoring.backend.service.tournamentimport.extract.ExtractionResult;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
@@ -102,6 +105,8 @@ class TournamentImportIntegrationTest {
     @Autowired
     private TournamentImportMappingFailureMapper failureMapper;
     @Autowired
+    private UserMapper userMapper;
+    @Autowired
     private ImportPurgeScheduler purgeScheduler;
 
     @MockBean
@@ -116,6 +121,8 @@ class TournamentImportIntegrationTest {
         when(authService.verifyToken(anyString())).thenReturn("user-1");
         when(extractionRunner.extract(any())).thenAnswer(invocation -> new ExtractionResult(validDraft(), List.of()));
         when(tournamentService.createTournament(anyString(), any())).thenReturn("tour-generated-1");
+        // V35 资格门：user-1 必须是 app_user 里真实存在且有资格的账号
+        AiImportTestUsers.enabled(userMapper, "user-1");
         failureMapper.delete(new QueryWrapper<>());
         draftMapper.delete(new QueryWrapper<>());
         jobMapper.delete(new QueryWrapper<>());
@@ -329,6 +336,39 @@ class TournamentImportIntegrationTest {
                         .param("consent", "false")
                         .header("Authorization", AUTH))
                 .andExpect(status().isBadRequest());
+    }
+
+    /** V35 资格门：app_user.ai_import_enabled=0（列默认）的账号上传被 403 拦下，不落 job 行、不进 LLM */
+    @Test
+    void uploadIsForbiddenWithoutAiImportAccess() throws Exception {
+        AiImportTestUsers.upsert(userMapper, "user-2", false);
+        when(authService.verifyToken("no-access-token")).thenReturn("user-2");
+
+        mockMvc.perform(multipart("/api/v1/tournament-import/jobs")
+                        .file(xlsxFile("无资格.xlsx"))
+                        .param("consent", "true")
+                        .header("Authorization", "Bearer no-access-token"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value(403))
+                .andExpect(jsonPath("$.message").value(AiImportAccessService.MESSAGE_NOT_ENABLED));
+
+        assertEquals(0L, jobMapper.selectCount(new QueryWrapper<TournamentImportJob>().eq("user_id", "user-2")),
+                "无资格的上传不应落库");
+        verify(extractionRunner, never()).extract(any());
+    }
+
+    /** /users/me 回传 aiImportEnabled（前端据此展示锁定态）；列为 0 的账号回 false 而非 null */
+    @Test
+    void meExposesAiImportEnabled() throws Exception {
+        AiImportTestUsers.upsert(userMapper, "user-2", false);
+        when(authService.verifyToken("no-access-token")).thenReturn("user-2");
+
+        mockMvc.perform(get("/api/v1/users/me").header("Authorization", AUTH))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.aiImportEnabled").value(true));
+        mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer no-access-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.aiImportEnabled").value(false));
     }
 
     @Test

@@ -9,9 +9,11 @@ import com.scoring.backend.ScoringBackendApplication;
 import com.scoring.backend.domain.dto.CreateTournamentReq;
 import com.scoring.backend.domain.entity.TournamentImportDraft;
 import com.scoring.backend.domain.entity.TournamentImportJob;
+import com.scoring.backend.domain.entity.User;
 import com.scoring.backend.mapper.TournamentImportDraftMapper;
 import com.scoring.backend.mapper.TournamentImportJobMapper;
 import com.scoring.backend.mapper.TournamentImportMappingFailureMapper;
+import com.scoring.backend.mapper.UserMapper;
 import com.scoring.backend.service.AuthService;
 import com.scoring.backend.service.TournamentService;
 import org.junit.jupiter.api.BeforeEach;
@@ -115,6 +117,8 @@ class TournamentImportManualFieldsIntegrationTest {
     private TournamentImportJobMapper jobMapper;
     @Autowired
     private TournamentImportMappingFailureMapper failureMapper;
+    @Autowired
+    private UserMapper userMapper;
 
     @MockBean
     private AuthService authService;
@@ -127,6 +131,7 @@ class TournamentImportManualFieldsIntegrationTest {
     void setUp() {
         when(authService.verifyToken(anyString())).thenReturn("user-1");
         when(tournamentService.createTournament(anyString(), any())).thenReturn("tour-manual-1");
+        AiImportTestUsers.enabled(userMapper, "user-1");
         failureMapper.delete(new QueryWrapper<>());
         draftMapper.delete(new QueryWrapper<>());
         jobMapper.delete(new QueryWrapper<>());

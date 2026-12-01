@@ -5,9 +5,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scoring.backend.ScoringBackendApplication;
 import com.scoring.backend.domain.entity.TournamentImportJob;
+import com.scoring.backend.domain.entity.User;
 import com.scoring.backend.mapper.TournamentImportDraftMapper;
 import com.scoring.backend.mapper.TournamentImportJobMapper;
 import com.scoring.backend.mapper.TournamentImportMappingFailureMapper;
+import com.scoring.backend.mapper.UserMapper;
 import com.scoring.backend.service.AuthService;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +76,8 @@ class TournamentImportLlmUnconfiguredIntegrationTest {
     private TournamentImportDraftMapper draftMapper;
     @Autowired
     private TournamentImportMappingFailureMapper failureMapper;
+    @Autowired
+    private UserMapper userMapper;
 
     @MockBean
     private AuthService authService;
@@ -81,6 +85,7 @@ class TournamentImportLlmUnconfiguredIntegrationTest {
     @BeforeEach
     void setUp() {
         when(authService.verifyToken(anyString())).thenReturn("user-1");
+        AiImportTestUsers.enabled(userMapper, "user-1");
         failureMapper.delete(new QueryWrapper<>());
         draftMapper.delete(new QueryWrapper<>());
         jobMapper.delete(new QueryWrapper<>());

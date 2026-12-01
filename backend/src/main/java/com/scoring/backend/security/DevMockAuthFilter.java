@@ -35,6 +35,9 @@ public class DevMockAuthFilter extends OncePerRequestFilter {
 
     private static final String MOCK_OPENID = "dev_mock_web_debug";
 
+    /** dev 调试账号是否开通 AI 一键建赛；改 false 可本地预览无资格的锁定态 */
+    private static final boolean DEV_AI_IMPORT_ENABLED = true;
+
     private final UserMapper userMapper;
     private final AuthProperties authProperties;
 
@@ -70,11 +73,23 @@ public class DevMockAuthFilter extends OncePerRequestFilter {
             user.setNickname("Dev调试");
             user.setAvatarUrl("https://mmbiz.qpic.cn/mmbiz/icTdbqWNOwNRna42FI242Lcia07jQodd2FJGIYQfG0LAJGFxM4FbnQP6yfMxBgJ0F3YRqJCJ1aPAK2dQagdusBZg/0");
             user.setProfileCompleted(true);
+            user.setAiImportEnabled(DEV_AI_IMPORT_ENABLED);
             userMapper.insert(user);
-        } else if (!Boolean.TRUE.equals(user.getProfileCompleted())) {
-            user.setNickname(StrUtil.blankToDefault(user.getNickname(), "Dev调试"));
-            user.setProfileCompleted(true);
-            userMapper.updateById(user);
+        } else {
+            boolean dirty = false;
+            if (!Boolean.TRUE.equals(user.getProfileCompleted())) {
+                user.setNickname(StrUtil.blankToDefault(user.getNickname(), "Dev调试"));
+                user.setProfileCompleted(true);
+                dirty = true;
+            }
+            // V35 之前建的老 dev 账号资格列为 0/NULL，不补开通会被 AI 一键建赛 403 拦住
+            if (Boolean.TRUE.equals(user.getAiImportEnabled()) != DEV_AI_IMPORT_ENABLED) {
+                user.setAiImportEnabled(DEV_AI_IMPORT_ENABLED);
+                dirty = true;
+            }
+            if (dirty) {
+                userMapper.updateById(user);
+            }
         }
 
         this.mockUserId = user.getId();

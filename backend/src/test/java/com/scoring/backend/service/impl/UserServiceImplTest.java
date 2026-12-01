@@ -51,6 +51,20 @@ class UserServiceImplTest {
         assertTrue(result.getProfileCompleted());
     }
 
+    /** V35：aiImportEnabled 原样回传，列为 NULL 的老账号视为 false（前端不用再判空） */
+    @Test
+    void getCurrentProfile_mapsAiImportEnabledNullAsFalse() {
+        User legacy = buildUser(userId, "openid-legacy", "老账号", null, true);
+        legacy.setAiImportEnabled(null);
+        when(userMapper.selectById(userId)).thenReturn(legacy);
+        assertEquals(Boolean.FALSE, service.getCurrentProfile(userId).getAiImportEnabled());
+
+        User granted = buildUser(userId, "openid-granted", "有资格", null, true);
+        granted.setAiImportEnabled(true);
+        when(userMapper.selectById(userId)).thenReturn(granted);
+        assertEquals(Boolean.TRUE, service.getCurrentProfile(userId).getAiImportEnabled());
+    }
+
     @Test
     void getCurrentProfile_userNotFound_shouldThrow() {
         when(userMapper.selectById(userId)).thenReturn(null);

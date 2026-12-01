@@ -59,6 +59,7 @@ public class UserServiceImpl implements UserService {
         vo.setNickname(user.getNickname());
         vo.setAvatarUrl(user.getAvatarUrl());
         vo.setProfileCompleted(Boolean.TRUE.equals(user.getProfileCompleted()));
+        vo.setAiImportEnabled(Boolean.TRUE.equals(user.getAiImportEnabled()));
         return vo;
     }
 }

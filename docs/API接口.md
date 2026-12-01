@@ -108,7 +108,7 @@ X-Match-Lock-Token: <lockToken>
 |------|------|------|--------------|
 | 400 | 400 | 参数校验失败 / 业务规则不满足 | 昵称不能为空、组别数量最多为16 |
 | 401 | 401 | 未登录 / token 无效或过期 | 请先登录 |
-| 403 | 403 | 执裁锁失效、无裁判授权等禁止操作 | 执裁会话已失效，请重新进入比赛、无权执裁该比赛，请确认仍在执裁名单中 |
+| 403 | 403 | 执裁锁失效、无裁判授权、无 AI 一键建赛资格等禁止操作 | 执裁会话已失效，请重新进入比赛、无权执裁该比赛，请确认仍在执裁名单中、当前账号暂未开通 AI 一键建赛资格 |
 | 409 | 409 | 并发/状态冲突 | 事件序号与已有记录冲突，请刷新后重试（服务端最大序号 N）、赛事已归档，不可再操作 |
 | 429 | 429 | 限流（见 3.4） | 操作过于频繁，请稍后再试 |
 | 500 | 500 | 服务器异常 | 系统异常，请稍后再试（固定文案，不外泄细节） |
@@ -189,9 +189,12 @@ POST /api/v1/auth/profile  🔒
   "id": "329847230984723",
   "nickname": "小明",
   "avatarUrl": "https://...",
-  "profileCompleted": true
+  "profileCompleted": true,
+  "aiImportEnabled": false
 }
 ```
+
+`aiImportEnabled`（V35）：是否拥有 **AI 一键建赛使用资格**，默认 `false`（全员默认无资格，授予 / 取消规则待定，见 [10.8](#108-ai-一键建赛资格门-v35)）。admin-web 据此锁定大厅入口卡与 `/ai-import` 页的上传区，仅为展示层；服务端在 `POST /tournament-import/jobs` 仍会以 403 兜底。
 
 ---
 
@@ -201,7 +204,7 @@ POST /api/v1/auth/profile  🔒
 GET /api/v1/users/me  🔒
 ```
 
-**响应** — 同上 [完善个人信息](#42-完善个人信息) 的响应结构。
+**响应** — 同上 [完善个人信息](#42-完善个人信息) 的响应结构（含 `aiImportEnabled`）。
 
 ---
 
@@ -1899,6 +1902,12 @@ GET /api/v1/matches/{id}/lock-status  🔒
 | 50 | `PUT` | `/api/v1/tournaments/{id}/teams/{participantId}` | 🔒 | 创建者编辑队伍（改队名/追加队员）；个人赛未开赛改名 |
 | 51 | `POST` | `/api/v1/files/avatars` | 🔒 | 上传头像图片（multipart，字段名 `file`） |
 | 52 | `GET` | `/api/v1/matches/{id}/lock-status` | 🔒 | 只读探测执裁锁持有状态（不抢锁，供前端遮罩/顶替确认） |
+| 53 | `POST` | `/api/v1/tournament-import/jobs` | 🔒 | 上传秩序册创建 AI 解析任务（multipart；**需账号具备 AI 一键建赛资格，否则 403**，见 10.8） |
+| 54 | `GET` | `/api/v1/tournament-import/jobs/{id}` | 🔒 | 轮询导入任务状态（仅本人） |
+| 55 | `GET` | `/api/v1/tournament-import/drafts` | 🔒 | 我的复核草稿列表（见 10.7） |
+| 56 | `GET` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 草稿详情（见 10.7） |
+| 57 | `PUT` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 增量保存复核草稿（见 10.7） |
+| 58 | `POST` | `/api/v1/tournament-import/drafts/{id}/submit` | 🔒 | 提交建赛（见 10.7） |
 
 ---
 
@@ -2105,3 +2114,34 @@ PUT /api/v1/matches/{id}/report-meta  🔒
 `value` 必须和草稿同位置的有效值一致；`original` 是修改前的识别字段（含已有出处），人工新增时为 `null`。可人工修改赛事名称、地点、队名与种子、队员姓名／号码／队长／自由人，以及个人参赛方的姓名／种子／双打成员。删行或移动时应同步这些字段路径。人工输入不需要原文引文，人数、号码、队长等建赛约束仍有效。只能保存编辑中的草稿。
 
 `POST /api/v1/tournament-import/drafts/{id}/submit` 根据**服务端最后保存成功**的草稿创建赛事；密码及适用的模板由提交请求传入。客户端须等待最新保存成功后再提交。成功响应含 `tournamentId`；如返回校验明细，可用 `data.blockings[].path` 定位要修改的字段。
+
+---
+
+### 10.8 AI 一键建赛资格门（V35）
+
+AI 秩序册解析要调用外部 LLM，按**账号**控制使用资格（类会员制）。判定统一在后端 `AiImportAccessService`，当前规则只有一条：`app_user.ai_import_enabled = 1` 即有资格。列默认 `0`，因此**所有用户默认无资格**（含 V35 之前注册的存量用户与之后的新注册用户）。授予 / 取消规则（人工开通、会员、有效期等）待定，后续只改该服务，本节接口契约不变。
+
+- `GET /users/me`、`POST /auth/profile` 响应新增 `aiImportEnabled: boolean`（列为 NULL 视为 `false`）。admin-web 据此锁定入口：大厅入口卡显示「未开通」且不可进入；`/ai-import` 页不渲染上传 / 进度区，只留说明与「我的草稿」。这是展示层拦截，不是安全边界。
+- `POST /api/v1/tournament-import/jobs` 是服务端硬门：**无资格返回 HTTP 403 + `code=403` + message「当前账号暂未开通 AI 一键建赛资格」**。该判定先于同意书与文件校验，不落 job 行、不进 LLM、不计入当日配额。前端按普通业务错误展示 message（文案刻意不含「请先登录」等鉴权失效关键词，避免 admin-web 把 403 当成登录过期清 token 踢回登录页）。
+- 草稿的查看 / 保存 / 提交（`/tournament-import/drafts/**`）**不受资格限制**：资格被取消后用户仍能处理已产出的草稿，不丢数据。
+- dev profile 的模拟登录账号（`DevMockAuthFilter`）默认开通以便本地联调；改 `DEV_AI_IMPORT_ENABLED=false` 可预览锁定态。
+
+**请求**（`multipart/form-data`）：`files` 1~3 个（xlsx / xls / pdf / docx；兼容旧字段 `file`，`files` 非空时优先），`consent=true` 必填。
+
+**响应** — `TournamentImportJobVO`，与轮询 `GET /tournament-import/jobs/{id}` 同结构：
+
+```json
+{
+  "id": 123,
+  "status": "PENDING | PARSING | COMPLETED | FAILED",
+  "docType": "XLSX",
+  "fileName": "秩序册.xlsx",
+  "pageCount": 3,
+  "errorCode": null,
+  "draftId": 456,
+  "createdAt": "2026-12-01 10:30:00",
+  "updatedAt": "2026-12-01 10:31:12"
+}
+```
+
+其他错误：`400` 未勾选同意书 / 文件为空 / 类型不支持 / 超过 3 个；`429` 当日解析次数用尽（`llm.quota.daily-parse-per-user`，默认 5）。

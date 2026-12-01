@@ -29,6 +29,10 @@ public class User {
     @TableField("profile_completed")
     private Boolean profileCompleted;
 
+    /** AI 一键建赛使用资格（V35）；列默认 0，即全员默认无资格，判定见 AiImportAccessService */
+    @TableField("ai_import_enabled")
+    private Boolean aiImportEnabled;
+
     @TableField(value = "create_time", fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 
@@ -49,6 +53,8 @@ public class User {
     public void setAvatarUrl(String avatarUrl) { this.avatarUrl = avatarUrl; }
     public Boolean getProfileCompleted() { return profileCompleted; }
     public void setProfileCompleted(Boolean profileCompleted) { this.profileCompleted = profileCompleted; }
+    public Boolean getAiImportEnabled() { return aiImportEnabled; }
+    public void setAiImportEnabled(Boolean aiImportEnabled) { this.aiImportEnabled = aiImportEnabled; }
     public LocalDateTime getCreateTime() { return createTime; }
     public void setCreateTime(LocalDateTime createTime) { this.createTime = createTime; }
     public LocalDateTime getUpdateTime() { return updateTime; }

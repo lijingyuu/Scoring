@@ -19,6 +19,10 @@
     <main class="content">
       <header class="import-intro"><div><p class="intro-label">赛事工作台</p><h1>AI 一键建赛</h1><p class="muted intro-line">上传秩序册或名单，核对识别内容，再创建比赛。中途离开也可以继续。</p></div><a class="secondary-action" href="#my-import-drafts">我的草稿 ↓</a></header>
 
+      <!-- V35 资格门：未开通账号不渲染上传/进度，只留说明与「我的草稿」（历史草稿仍可处理，不丢数据） -->
+      <p v-if="aiImportLocked" class="entry-locked" role="status">该功能按账号开放，当前账号暂未开通 AI 一键建赛资格。</p>
+
+      <template v-else>
       <ol class="flow" aria-label="建赛流程">
         <li :class="flowClass('upload')" :aria-current="step === 'upload' ? 'step' : undefined">① 上传秩序册</li>
         <li :class="flowClass('progress')" :aria-current="step === 'progress' ? 'step' : undefined">② 解析进度</li>
@@ -42,6 +46,7 @@
         @done="onJobDone"
         @restart="restart"
       />
+      </template>
 
       <DraftListPanel
         class="draft-list-panel"
@@ -111,7 +116,7 @@ export function serializeStoredJobRecord(userId, jobId, savedAt) {
 <script setup>
 // AI 一键建赛首页（屏1 上传 + 屏2 进度）+「我的草稿」续办列表。
 // 屏3 复核 / 屏4 成功在独立路由 /ai-import/drafts/:id（AiImportReviewView）。
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import UploadStep from '../components/ai-import/UploadStep.vue'
 import ProgressStep from '../components/ai-import/ProgressStep.vue'
@@ -133,6 +138,10 @@ const drafts = ref([])
 const draftsLoading = ref(false)
 const draftsError = ref('')
 const profile = ref(null)
+
+/** V35 资格门：/users/me 未回传 aiImportEnabled=true 一律视为未开通（与后端「全员默认无资格」一致）；
+ *  此处只是展示层拦截，后端 POST /tournament-import/jobs 仍会 403 兜底。 */
+const aiImportLocked = computed(() => !profile.value?.aiImportEnabled)
 
 function flowClass(name) {
   const order = { upload: 0, progress: 1, review: 2 }
@@ -193,7 +202,7 @@ async function loadDrafts() {
 }
 
 async function onStart({ files }) {
-  if (uploading.value || hydrating.value) return
+  if (uploading.value || hydrating.value || aiImportLocked.value) return
   uploadError.value = ''
   resumeNote.value = ''
   uploading.value = true
@@ -274,7 +283,7 @@ onMounted(async () => {
   const fromUrl = normalizeJobIdParam(route.query.job)
   const fromStore = storedJobIdFor(readStoredRecord(), profile.value?.id, Date.now())
   const candidate = fromUrl || fromStore
-  if (alive && !uploading.value && step.value === 'upload' && candidate) await resumeJob(candidate)
+  if (alive && !uploading.value && step.value === 'upload' && candidate && !aiImportLocked.value) await resumeJob(candidate)
 })
 </script>
 
@@ -326,6 +335,17 @@ onMounted(async () => {
 }
 .draft-list-panel {
   margin-top: 16px;
+}
+.entry-locked {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--muted);
+  border-radius: 8px;
+  background: var(--panel-strong);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
 }
 @media (max-width: 640px) {
   .flow li {

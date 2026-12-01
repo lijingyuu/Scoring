@@ -37,15 +37,17 @@
       </section>
 
       <template v-else>
-        <!-- AI 一键建赛入口卡 -->
+        <!-- AI 一键建赛入口卡（V35 资格门：未开通账号保留入口卡但不可进入，让用户知道功能存在） -->
         <section class="panel ai-import-entry">
           <div class="panel-head">
             <h2>AI 一键建赛</h2>
+            <span v-if="aiImportLocked" class="entry-badge">未开通</span>
           </div>
           <p class="muted entry-hint">
             上传秩序册（Excel / 文字版 PDF / DOCX），AI 自动抽取赛制与名单并交叉校验，复核确认后一键建赛；复核草稿 7 天内可续核。
           </p>
-          <RouterLink class="secondary-action" to="/ai-import">进入 AI 一键建赛</RouterLink>
+          <RouterLink v-if="!aiImportLocked" class="secondary-action" to="/ai-import">进入 AI 一键建赛</RouterLink>
+          <p v-else class="entry-locked">该功能按账号开放，当前账号暂未开通资格。</p>
         </section>
 
         <section class="panel">
@@ -111,7 +113,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import {
   clearToken,
@@ -128,6 +130,8 @@ import ConfirmDialog from '../components/manage/ConfirmDialog.vue'
 
 const router = useRouter()
 const profile = ref(null)
+/** V35 资格门：/users/me 未回传 aiImportEnabled=true 一律视为未开通（默认拒绝，与后端一致） */
+const aiImportLocked = computed(() => !profile.value?.aiImportEnabled)
 const created = ref([])
 const favorites = ref([])
 const archived = ref([])
@@ -240,6 +244,19 @@ onMounted(loadHome)
 <style scoped>
 .ai-import-entry .entry-hint {
   margin: 0 0 12px;
+  font-size: 13px;
+}
+.ai-import-entry .entry-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--panel-strong);
+}
+.ai-import-entry .entry-locked {
+  margin: 0;
+  color: var(--muted);
   font-size: 13px;
 }
 

@@ -14,6 +14,7 @@ import com.scoring.backend.mapper.TournamentImportJobMapper;
 import com.scoring.backend.mapper.TournamentImportMappingFailureMapper;
 import com.scoring.backend.security.ForbiddenException;
 import com.scoring.backend.security.TooManyRequestsException;
+import com.scoring.backend.service.tournamentimport.AiImportAccessService;
 import com.scoring.backend.service.tournamentimport.Draft;
 import com.scoring.backend.service.tournamentimport.extract.ExtractionAbortException;
 import com.scoring.backend.service.tournamentimport.extract.ExtractionResult;
@@ -77,6 +78,8 @@ public class ImportJobService {
     private final TournamentImportJobMapper jobMapper;
     private final TournamentImportDraftMapper draftMapper;
     private final TournamentImportMappingFailureMapper failureMapper;
+    /** AI 一键建赛使用资格（类会员制，默认全员无资格）；只在 createJob 入口拦，草稿读写不受限 */
+    private final AiImportAccessService accessService;
     private final DocumentParseService parseService;
     private final ExtractionRunner extractionRunner;
     private final LlmProperties llmProperties;
@@ -89,6 +92,7 @@ public class ImportJobService {
     public ImportJobService(TournamentImportJobMapper jobMapper,
                             TournamentImportDraftMapper draftMapper,
                             TournamentImportMappingFailureMapper failureMapper,
+                            AiImportAccessService accessService,
                             DocumentParseService parseService,
                             ExtractionRunner extractionRunner,
                             LlmProperties llmProperties,
@@ -99,6 +103,7 @@ public class ImportJobService {
         this.jobMapper = jobMapper;
         this.draftMapper = draftMapper;
         this.failureMapper = failureMapper;
+        this.accessService = accessService;
         this.parseService = parseService;
         this.extractionRunner = extractionRunner;
         this.llmProperties = llmProperties;
@@ -115,6 +120,7 @@ public class ImportJobService {
      * 文件落盘后异步执行解析与抽取。
      *
      * @throws IllegalArgumentException 同意书缺失、文件为空或类型不支持
+     * @throws ForbiddenException 当前账号无 AI 一键建赛资格（最先判定，先于同意书与文件校验）
      * @throws TooManyRequestsException 当日解析次数用尽
      */
     public TournamentImportJobVO createJob(String userId, MultipartFile file, boolean consent) {
@@ -127,6 +133,8 @@ public class ImportJobService {
      * file_name/file_hash 存各文件拼接值（超列宽截断，完整文件名另存本地 manifest 供解析/清理）。
      */
     public TournamentImportJobVO createJob(String userId, List<MultipartFile> files, boolean consent) {
+        // 资格判定放最前：无资格的用户不应先看到「请勾选同意书」等引导；且解析要花 LLM 费用，必须硬拦
+        accessService.requireEnabled(userId);
         if (!consent) {
             throw new IllegalArgumentException("请先阅读并勾选隐私与合规须知");
         }

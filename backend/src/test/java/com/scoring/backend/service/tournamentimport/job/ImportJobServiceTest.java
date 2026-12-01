@@ -7,6 +7,8 @@ import com.scoring.backend.domain.entity.TournamentImportJob;
 import com.scoring.backend.mapper.TournamentImportDraftMapper;
 import com.scoring.backend.mapper.TournamentImportJobMapper;
 import com.scoring.backend.mapper.TournamentImportMappingFailureMapper;
+import com.scoring.backend.security.ForbiddenException;
+import com.scoring.backend.service.tournamentimport.AiImportAccessService;
 import com.scoring.backend.service.tournamentimport.Draft;
 import com.scoring.backend.service.tournamentimport.extract.ExtractionResult;
 import com.scoring.backend.service.tournamentimport.parse.DocumentParseService;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -25,11 +28,14 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -53,19 +59,23 @@ class ImportJobServiceTest {
     private LlmProperties llmProperties;
     private ImportJobService service;
     private TournamentImportJob job;
+    private TournamentImportJobMapper jobMapper;
+    private AiImportAccessService accessService;
 
     @BeforeEach
     void setUp() throws IOException {
-        TournamentImportJobMapper jobMapper = mock(TournamentImportJobMapper.class);
+        jobMapper = mock(TournamentImportJobMapper.class);
         TournamentImportDraftMapper draftMapper = mock(TournamentImportDraftMapper.class);
         TournamentImportMappingFailureMapper failureMapper = mock(TournamentImportMappingFailureMapper.class);
+        // 默认桩：有资格（无操作）；需要无资格场景的用例单独 doThrow
+        accessService = mock(AiImportAccessService.class);
         parseService = mock(DocumentParseService.class);
         extractionRunner = mock(ExtractionRunner.class);
         llmProperties = configuredLlm();
         ImportProperties importProperties = new ImportProperties();
         importProperties.setStorageDirectory(storage.toString());
 
-        service = new ImportJobService(jobMapper, draftMapper, failureMapper, parseService, extractionRunner,
+        service = new ImportJobService(jobMapper, draftMapper, failureMapper, accessService, parseService, extractionRunner,
                 llmProperties, importProperties, new ObjectMapper(), mock(ExecutorService.class),
                 mock(org.springframework.transaction.PlatformTransactionManager.class));
 
@@ -97,6 +107,23 @@ class ImportJobServiceTest {
         when(parseService.parse(any(byte[].class), anyString(), any(ParseOptions.class))).thenReturn(doc);
         when(parseService.parseMulti(anyList(), any(ParseOptions.class))).thenReturn(doc);
         when(extractionRunner.extract(any())).thenReturn(new ExtractionResult(new Draft(), List.of()));
+    }
+
+    /** ⓪ 资格门在 createJob 最前：无资格时即使 consent=false / 文件不合法也先报 403，且不落库不入异步队列 */
+    @Test
+    void createJob_rejectsWithoutAccessBeforeConsentOrFileChecks() {
+        doThrow(new ForbiddenException(AiImportAccessService.MESSAGE_NOT_ENABLED))
+                .when(accessService).requireEnabled("user-1");
+        MockMultipartFile bad = new MockMultipartFile("files", "秩序册.txt", "text/plain",
+                "not-a-real-order-book".getBytes(StandardCharsets.UTF_8));
+
+        ForbiddenException ex = assertThrows(ForbiddenException.class,
+                () -> service.createJob("user-1", List.of(bad), false));
+
+        assertEquals(AiImportAccessService.MESSAGE_NOT_ENABLED, ex.getMessage(),
+                "应报无资格，而非同意书缺失 / 扩展名不支持");
+        verify(jobMapper, never()).insert(any(TournamentImportJob.class));
+        verify(parseService, never()).parseMulti(anyList(), any(ParseOptions.class));
     }
 
     /** ① llm.quota.max-pages=300 必须真的进 parse 入参（旧实现此处恒为 60） */
