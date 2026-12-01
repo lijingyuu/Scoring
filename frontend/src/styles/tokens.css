@@ -3,48 +3,6 @@
    Design tokens — light + dark, three accents
    ========================================================= */
 
-/* #ifdef H5 */
-@font-face {
-  font-family: "Smiley Sans";
-  src: url("/static/fonts/SmileySans-subset.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Barlow Condensed";
-  src: url("/static/fonts/barlow-condensed-500.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Barlow Condensed";
-  src: url("/static/fonts/barlow-condensed-700.woff2") format("woff2");
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Barlow Condensed";
-  src: url("/static/fonts/barlow-condensed-600-italic.woff2") format("woff2");
-  font-weight: 600;
-  font-style: italic;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Barlow Condensed";
-  src: url("/static/fonts/barlow-condensed-700-italic.woff2") format("woff2");
-  font-weight: 700;
-  font-style: italic;
-  font-display: swap;
-}
-/* #endif */
-
 page,
 .app {
   --font-display: "Smiley Sans", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;

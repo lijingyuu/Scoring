@@ -251,6 +251,15 @@
   color: var(--on-block);
 }
 
+.chip--pressed {
+  opacity: 0.82;
+}
+
+.chip--disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
 .chip--accent.is-active {
   background: var(--accent);
   color: var(--accent-ink);
@@ -588,6 +597,21 @@
   clip-path: polygon(22% 0, 100% 0, 100% 78%, 78% 100%, 0 100%, 0 22%);
 }
 
+.avatar--ink {
+  background: var(--block);
+  color: var(--on-block);
+}
+
+.avatar--sand {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.avatar--paper {
+  background: var(--card);
+  color: var(--text);
+}
+
 /* ---------- ticker ---------- */
 
 .ticker {
@@ -692,6 +716,10 @@
   color: var(--alert-ink);
 }
 
+.stamp--flat {
+  transform: none;
+}
+
 .role-pill {
   display: inline-flex;
   align-items: center;
@@ -752,6 +780,10 @@
   font-size: 22px;
   font-style: italic;
   letter-spacing: 0.18em;
+}
+
+.input--disabled {
+  opacity: 0.5;
 }
 
 .input__placeholder {
@@ -1017,6 +1049,11 @@
   color: var(--on-block);
 }
 
+.score-shell--light {
+  background: var(--page);
+  color: var(--text);
+}
+
 .score-shell__inner {
   position: relative;
   z-index: 1;
@@ -1036,8 +1073,9 @@
 
 .score-display__sep {
   margin: 0 0.08em;
-  font-size: 0.34em;
-  color: var(--muted);
+  font-size: 0.4em;
+  color: inherit;
+  opacity: 0.45;
 }
 
 .score-display--accent {
@@ -1049,6 +1087,9 @@
 .ui-icon {
   display: block;
   flex: 0 0 auto;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
 }
 
 .hairline {
