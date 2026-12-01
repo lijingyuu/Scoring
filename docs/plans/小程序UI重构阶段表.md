@@ -184,7 +184,7 @@ setAccent / setMode / resolvedMode
 - 记分页 + `team-relay`：`pageOrientation: "landscape"`、`disableScroll: true`。
 - 列表页开启 `enablePullDownRefresh`。
 - `manifest.json` 保持 `transformPx: false`；主题用类切换，不依赖平台 darkmode 配置。
-- **P0 临时**：`pages/dev/ui-kit` 放在 pages 首位，作为组件验收入口；P1 开始时把 `pages/index/index` 放回首位，验收页保留到 P9 前删除。
+- **P1 起**：`pages/index/index` 是首屏；`pages/dev/ui-kit` 移到 pages 末尾作为组件回归入口，P9 前删除。
 
 ### 5.7 导航
 
@@ -298,6 +298,35 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 - 数据裁剪：不做“今日场次”；组别进度改阶段徽标；个人赛隐藏“名单”。
 
 **P1 出口**：从大厅搜索进入详情，收藏、裁判验证、归档确认、分享全链路可点；三色 × 明暗正常。
+
+**P1 已实现（2026-12-01）**
+
+- 胶囊安全区：`AppShell` 读取 `uni.getMenuButtonBoundingClientRect()`，注入 `--capsule-safe-right` / `--nav-bar-height`；`AppTopbar` 右侧操作整体左移，主题按钮不再被胶囊遮挡。
+- 全局资料补全弹层 `ProfileEditor`：头像选择（MP `chooseAvatar` / H5 `chooseImage`）、昵称、保存/取消，接到现有 `submitProfile` / `closeProfilePopup`。
+- 赛事大厅：搜索优先首屏、最近搜索、快捷入口、创建卡片、使用说明；搜索结果有真实统计、运动/状态筛选、排序、赛事卡、空/错/骨架；tabbar、分享、下拉刷新。
+- 我的：登录/访客双态、真实状态条、赛事入口、工具、身份卡、资料编辑；不做假统计。
+- 赛事详情：Hero、真实指标、组别卡（M/W/MD 代码 + 规则 + 人数 + 状态）、身份卡、裁判验证、归档确认、裁判名单/密码、只读态、dock、分享；顶部只保留返回 + 收藏 + 外观 + 分享，避免胶囊拥挤。
+- 样张：`?mock=1` 启用 `pages/dev/mock-data.js`；大厅/我的/详情都有样张入口。
+- 暂未接通的后续路由（创建 P5、归档列表 P6、赛程 P7）以 Toast 明确提示，不跳空白页。
+
+**P1 微信开发者工具验收**
+
+1. `cd frontend && npm run build:mp-weixin`。
+2. 导入 `frontend/dist/build/mp-weixin`，首屏应为赛事大厅。
+3. 检查右上角主题按钮完整露出，胶囊与按钮之间有可见间距。
+4. 大厅：搜索“2026”查看结果卡、筛选、排序、收藏；或打开编译模式 `pages/index/index?mock=1&keyword=2026`。
+5. 我的：打开 `pages/mine/index?mock=1` 看完整态；不带 `mock` 看访客态。
+6. 详情：打开 `pages/tournament/detail?id=mock-1&mock=1`，检查组别卡、指标、身份卡、归档/裁判弹层、dock。
+7. 三色 × 明暗各看一次；强调色隔离仍成立。
+
+**P1 已做的本地验证**
+
+- H5 430px 截图检查：大厅落地页、大厅搜索结果、我的完整态/访客态、详情样张。
+- 胶囊模拟：`--capsule-safe-right: 96px` 下主题/收藏/分享按钮均在胶囊左侧。
+- 强调色隔离：大厅落地/结果、我的、详情 × 三色共 12 次 DOM 扫描，除 `.theme-veil` 与警告红外零串色。
+- `npx vitest run --exclude "**/scoreboard-fuzzer.test.js"`：36 个测试文件、575 个用例全部通过。
+- `npm run build:h5`、`npm run build:mp-weixin` 通过。
+- 已知：`volleyball/scoreboard-fuzzer` 批量用例在本机仍超时（328s > 230s），与 UI 改动无关。
 
 ---
 
@@ -490,8 +519,8 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 
 | 阶段 | 状态 | 提交 | 完成日期 | 备注 |
 |---|---|---|---|---|
-| P0 设计系统底座 | 待验收 | f24e8ee / 5abb0d6 / dbf6549 | 2026-12-01 | 验收页 `pages/dev/ui-kit`；`build:h5` / `build:mp-weixin` 通过；`npm test` 578/579（排球 fuzzer 超时，非 UI 改动）；已修复三色条/硬编码 VOLT，三色扫描零串色 |
-| P1 产品壳 | 待开始 | | | |
+| P0 设计系统底座 | 已完成 | f24e8ee / 5abb0d6 / dbf6549 / 1d32416 | 2026-12-01 | 验收通过；三色条/硬编码 VOLT 已修复，三色扫描零串色 |
+| P1 产品壳 | 待验收 | 328de11 / f357305 / 2334849 / 15a117a / c13e59e | 2026-12-01 | 大厅/我的/详情 + 胶囊安全区 + 全局资料弹层 + `?mock=1` 样张；`build:h5` / `build:mp-weixin` 通过；575 tests 通过；三色 × 明暗 12 次扫描零串色 |
 | P2 羽毛球记分板 | 待开始 | | | |
 | P3 排球记分板 + 阵容 | 待开始 | | | |
 | P4 战报 | 待开始 | | | |
