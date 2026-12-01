@@ -29,6 +29,7 @@
 
 <script setup>
 import { showUiToast } from '@/composables/useUiToast'
+import { applyPageBackground } from '@/store/theme'
 
 const props = defineProps({
   active: { type: String, default: 'events' },
@@ -42,6 +43,7 @@ function onTab(id) {
     showUiToast('该页面将在 P1 实现')
     return
   }
+  if (id === props.active) return
   if (id === 'create') {
     if (!props.createReady) {
       showUiToast('创建赛事将在 P5 开放')
@@ -51,6 +53,10 @@ function onTab(id) {
     return
   }
   const url = id === 'me' ? '/pages/mine/index' : '/pages/index/index'
-  uni.reLaunch({ url })
+  applyPageBackground()
+  uni.redirectTo({
+    url,
+    fail: () => uni.reLaunch({ url }),
+  })
 }
 </script>

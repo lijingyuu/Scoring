@@ -4,17 +4,28 @@
       "path": "pages/index/index",
       "style": {
         "enablePullDownRefresh": true,
-        "backgroundTextStyle": "dark"
+        "backgroundTextStyle": "dark",
+        "backgroundColor": "#f2f2ec",
+        "backgroundColorTop": "#f2f2ec",
+        "backgroundColorBottom": "#f2f2ec"
       }
     },
     {
-      "path": "pages/mine/index"
+      "path": "pages/mine/index",
+      "style": {
+        "backgroundColor": "#f2f2ec",
+        "backgroundColorTop": "#f2f2ec",
+        "backgroundColorBottom": "#f2f2ec"
+      }
     },
     {
       "path": "pages/tournament/detail",
       "style": {
         "enablePullDownRefresh": true,
-        "backgroundTextStyle": "dark"
+        "backgroundTextStyle": "dark",
+        "backgroundColor": "#f2f2ec",
+        "backgroundColorTop": "#f2f2ec",
+        "backgroundColorBottom": "#f2f2ec"
       }
     },
     {

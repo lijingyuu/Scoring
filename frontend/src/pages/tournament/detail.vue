@@ -16,8 +16,9 @@
       <AppTopbar :brand="false" :theme="false" title="赛事详情" :back="true" @back="goBack" />
       <view class="detail-error__card">
         <UiError
-          :title="errorText || '赛事详情加载失败'"
-          description="请检查网络后重试，或返回赛事大厅重新搜索。"
+          code="!"
+          title="赛事详情没有拿到"
+          :description="errorText || '网络或服务暂时不可用，请稍后重试。'"
           action-text="重新加载"
           @action="reload"
         />
@@ -59,7 +60,7 @@
               <UiTag v-if="mockMode" tone="sand">样张</UiTag>
             </view>
 
-            <text class="detail-title display">{{ detail.name }}</text>
+            <text class="detail-title display-dynamic">{{ detail.name }}</text>
 
             <view class="detail-meta">
               <view class="detail-meta__item">
@@ -129,7 +130,7 @@
             <view class="group-main">
               <view class="group-head">
                 <view class="group-head__body">
-                  <text class="group-title display">{{ division.name }}</text>
+                  <text class="group-title display-dynamic">{{ division.name }}</text>
                   <text class="group-rule">{{ divisionRuleText(division) }}</text>
                 </view>
                 <UiStatus :tone="statusTone(division.status)" :label="statusLabel(division.status)" />
@@ -297,6 +298,8 @@ import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useTournamentDetailController } from '@/features/tournament-detail/controller'
 import { mockDetail, mockReferees } from '@/pages/dev/mock-data'
+import { resolveDetailDemoMode } from '@/utils/demo'
+import { toUserMessage } from '@/utils/user-message'
 import {
   divisionRuleText,
   formatDateTimeText,
@@ -334,7 +337,9 @@ const mockAuthLoading = ref(false)
 
 const detail = computed(() => (mockMode.value ? mockDetailState : state.detail))
 const loading = computed(() => (mockMode.value ? false : state.loading))
-const errorText = computed(() => (mockMode.value ? '' : state.error))
+const errorText = computed(() => (
+  mockMode.value ? '' : toUserMessage(state.error, '赛事详情加载失败')
+))
 
 const isArchived = computed(() => (mockMode.value ? false : controller.isArchived.value))
 const isCreator = computed(() => (mockMode.value ? true : controller.isCreator.value))
@@ -456,7 +461,7 @@ const archiveSaving = computed(() => (mockMode.value ? false : state.archiveSavi
 const passwordSaving = computed(() => (mockMode.value ? false : state.passwordSaving))
 
 onLoad((options = {}) => {
-  mockMode.value = String(options?.mock || '') === '1'
+  mockMode.value = resolveDetailDemoMode(options)
   if (mockMode.value) {
     mockRefereeList.value = mockReferees.map((item) => ({ ...item }))
   }
@@ -599,7 +604,7 @@ async function submitRefereeAuth() {
     refereeModal.value = false
     await controller.actions.loadReferees()
   } else {
-    refereeError.value = state.error || '验证失败'
+    refereeError.value = toUserMessage(state.error, '验证失败，请重试')
   }
 }
 
@@ -751,8 +756,9 @@ async function savePasswords() {
 
 .detail-title {
   display: block;
-  max-width: 330px;
+  max-width: 100%;
   font-size: 34px;
+  font-size: clamp(26px, 8vw, 34px);
   line-height: 1.12;
   letter-spacing: -0.02em;
   color: var(--on-block);

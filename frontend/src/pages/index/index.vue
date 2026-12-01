@@ -19,7 +19,7 @@
           <text class="hall-sub">CAMPUS · BADMINTON / VOLLEYBALL</text>
         </view>
 
-        <view v-if="hasSearched" class="hall-stats">
+        <view v-if="hasSearched && !errorText" class="hall-stats">
           <view class="hall-stat">
             <text class="hall-stat__num num">{{ pad2(stats.live) }}</text>
             <text class="hall-stat__label">进行中</text>
@@ -42,6 +42,8 @@
         placeholder="搜索赛事名称或地点"
         @search="submitSearch"
       />
+
+      <text v-if="mockMode" class="hall-demo-note">样张演示 · 可搜索 2026 / 羽毛球 / 排球</text>
 
       <view v-if="hasSearched" class="hall-filters">
         <scroll-view scroll-x class="hall-chip-scroll">
@@ -183,8 +185,9 @@
       <view v-else-if="errorText" class="hall-list">
         <view class="hall-state-card">
           <UiError
-            :title="errorText"
-            description="网络或服务暂时不可用，请稍后重试。"
+            code="!"
+            title="赛事数据没有拿到"
+            :description="errorText || '网络或服务暂时不可用，请稍后重试。'"
             action-text="重新加载"
             @action="submitSearch"
           />
@@ -223,7 +226,7 @@
                 <UiStatus :tone="statusTone(item.status)" :label="statusLabel(item.status)" />
               </view>
 
-              <text class="event-title display">{{ item.name }}</text>
+              <text class="event-title display-dynamic">{{ item.name }}</text>
 
               <view class="event-meta">
                 <template v-for="(part, partIndex) in eventMeta(item)" :key="partIndex">
@@ -277,6 +280,8 @@ import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useLobbyController } from '@/features/lobby/controller'
 import { mockTournaments } from '@/pages/dev/mock-data'
+import { resolveDemoMode } from '@/utils/demo'
+import { toUserMessage } from '@/utils/user-message'
 import {
   participantLabel,
   pad2,
@@ -324,7 +329,9 @@ const sourceList = computed(() => {
 
 const loading = computed(() => (mockMode.value ? false : state.loading))
 const errorText = computed(() => (
-  mockMode.value || !hasSearched.value ? '' : state.error
+  mockMode.value || !hasSearched.value
+    ? ''
+    : toUserMessage(state.error, '赛事数据加载失败')
 ))
 
 const stats = computed(() => {
@@ -387,7 +394,7 @@ const sortLabel = computed(() => {
 })
 
 onLoad((options = {}) => {
-  mockMode.value = String(options?.mock || '') === '1'
+  mockMode.value = resolveDemoMode(options)
   if (mockMode.value) {
     mockList.value = mockTournaments.map((item) => ({ ...item }))
   }
@@ -397,6 +404,9 @@ onLoad((options = {}) => {
     submittedKeyword.value = initialKeyword
     controller.actions.setKeyword(initialKeyword)
     if (!mockMode.value) controller.actions.fetchTournaments()
+  } else if (mockMode.value && String(options?.landing || '') !== '1') {
+    keyword.value = '2026'
+    submittedKeyword.value = '2026'
   }
   loadRecent()
 })
@@ -674,6 +684,14 @@ function goCreate() {
 
 .hall-filters {
   margin-top: 10px;
+}
+
+.hall-demo-note {
+  display: block;
+  margin-top: 8px;
+  font-size: 9px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 
 .hall-chip-scroll {

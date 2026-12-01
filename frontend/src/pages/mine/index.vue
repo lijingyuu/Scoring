@@ -22,7 +22,7 @@
 
           <view class="me-profile__body">
             <text class="eyebrow eyebrow--ink">{{ displayLoggedIn ? 'PLAYER / 2026' : 'GUEST / 2026' }}</text>
-            <text class="me-name display">{{ displayProfile?.nickname || '访客' }}</text>
+            <text class="me-name display-dynamic">{{ displayProfile?.nickname || '访客' }}</text>
             <view class="me-tags">
               <UiTag>{{ displayCompleted ? '资料已完善' : '待完善资料' }}</UiTag>
               <UiTag tone="paper">{{ displayLoggedIn ? '已登录' : '未登录' }}</UiTag>
@@ -37,15 +37,15 @@
 
         <view class="me-stats">
           <view class="me-stats__item">
-            <text class="me-stats__value display">{{ displayLoggedIn ? '已登录' : '访客' }}</text>
+            <text class="me-stats__value display-dynamic">{{ displayLoggedIn ? '已登录' : '访客' }}</text>
             <text class="me-stats__label">登录 / ACCOUNT</text>
           </view>
           <view class="me-stats__item">
-            <text class="me-stats__value display">{{ displayCompleted ? '已完善' : '待完善' }}</text>
+            <text class="me-stats__value display-dynamic">{{ displayCompleted ? '已完善' : '待完善' }}</text>
             <text class="me-stats__label">资料 / PROFILE</text>
           </view>
           <view class="me-stats__item">
-            <text class="me-stats__value display">{{ accentLabel }}</text>
+            <text class="me-stats__value display-dynamic">{{ accentLabel }}</text>
             <text class="me-stats__label">外观 / THEME</text>
           </view>
         </view>
@@ -174,6 +174,8 @@ import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useProfileController } from '@/features/profile/controller'
 import { mockProfile } from '@/pages/dev/mock-data'
+import { resolveDemoMode } from '@/utils/demo'
+import { toUserMessage } from '@/utils/user-message'
 import { useTheme } from '@/store/theme'
 
 const { accentLabel } = useTheme()
@@ -205,7 +207,7 @@ const primaryLabel = computed(() => {
 })
 
 onLoad((options = {}) => {
-  mockMode.value = String(options?.mock || '') === '1'
+  mockMode.value = resolveDemoMode(options)
 })
 
 onShow(() => {
@@ -219,7 +221,7 @@ async function runPrimary() {
   }
   const result = await controller.actions.runPrimaryAction()
   if (result && result.ok === false && result.error) {
-    showUiToast(result.error)
+    showUiToast(toUserMessage(result.error, '操作失败，请稍后重试'))
   }
 }
 
