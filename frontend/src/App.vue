@@ -6,6 +6,7 @@
 import { onLaunch, onShow } from '@dcloudio/uni-app'
 import { bootstrapAuth } from '@/store/auth'
 import { initTheme } from '@/store/theme'
+import { setupUserMessageGuards } from '@/utils/user-message'
 
 // 微信小程序初始启动时 onShow 紧跟在 onLaunch 之后触发，
 // 若两次都调用 bootstrapAuth 会在页面栈就绪前产生竞态，
@@ -13,6 +14,7 @@ import { initTheme } from '@/store/theme'
 let initialLaunch = true
 
 onLaunch(() => {
+  setupUserMessageGuards()
   initTheme()
   bootstrapAuth()
 })

@@ -15,6 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from fontTools.ttLib import TTFont
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC_DIR = ROOT / "temp" / "prototype" / "assets" / "fonts"
 OUT_DIR = ROOT / "frontend" / ".fonts-build"
@@ -43,6 +45,18 @@ def collect_text() -> str:
     chars.discard("\n")
     chars.discard("\t")
     return "".join(sorted(chars))
+
+
+def check_coverage(text: str, font_path: Path) -> None:
+    font = TTFont(font_path)
+    cmap = set()
+    for table in font["cmap"].tables:
+        cmap.update(table.cmap)
+    missing = sorted({ch for ch in text if ord(ch) not in cmap and ch not in "\r\n\t"})
+    if missing:
+        print("Missing Smiley glyphs:", " ".join(f"U+{ord(ch):04X}" for ch in missing))
+    else:
+        print("Smiley coverage: all requested glyphs present")
 
 
 def run_subset(src: Path, out: Path, *, text_file: Path | None = None, unicodes: str | None = None) -> None:
@@ -91,6 +105,7 @@ def main() -> None:
 
     smiley_src = SRC_DIR / "SmileySans-Oblique.woff2"
     smiley_out = OUT_DIR / "SmileySans-subset.woff2"
+    check_coverage(text, smiley_src)
     run_subset(smiley_src, smiley_out, text_file=text_file)
     faces.append(("Smiley Sans", smiley_out, "400", "normal"))
 

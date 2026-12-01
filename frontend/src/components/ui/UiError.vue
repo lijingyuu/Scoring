@@ -16,7 +16,7 @@
 
 <script setup>
 defineProps({
-  code: { type: String, default: '503' },
+  code: { type: String, default: '' },
   title: { type: String, default: '加载失败' },
   description: { type: String, default: '' },
   actionText: { type: String, default: '重新加载' },

@@ -1,3 +1,5 @@
+import { toUserMessage } from './user-message'
+
 // 统一 base URL 规则：H5（有 window/document）走同源，其余按构建环境取 VITE_API_BASE_URL_DEVELOPMENT / VITE_API_BASE_URL
 export function getBaseUrl() {
   try {
@@ -51,6 +53,17 @@ function extractApiErrorMessage(data) {
 export function request(url, options = {}) {
   const { silent = false, timeout = REQUEST_TIMEOUT, ...requestOptions } = options
   const finalUrl = BASE_URL + url
+  const isH5 = typeof window !== 'undefined' && typeof document !== 'undefined'
+
+  if (!BASE_URL && !isH5) {
+    console.error('[request] VITE_API_BASE_URL 未配置，小程序端无法使用相对 URL', {
+      method: requestOptions.method || 'GET',
+      url,
+    })
+    const error = new Error('网络连接失败，请检查网络后重试')
+    error.code = 'NO_BASE_URL'
+    return Promise.reject(error)
+  }
 
   // 抽成内部函数：401 静默重登后需要原样重发一次
   function send(attempted, resolve, reject) {
@@ -70,7 +83,8 @@ export function request(url, options = {}) {
       header,
       success(res) {
         if (res.statusCode === 401) {
-          const message = extractApiErrorMessage(res.data) || '登录态已失效'
+          const rawMessage = extractApiErrorMessage(res.data) || '登录态已失效'
+          const message = toUserMessage(rawMessage, '登录已过期，请重新登录')
           // 仅「首次 + 已注册 handler + 本次带 token」时静默重登（不 toast）并重发一次，防循环
           if (!attempted && unauthorizedHandler && token) {
             Promise.resolve()
@@ -79,18 +93,23 @@ export function request(url, options = {}) {
               .catch(() => reject(new Error(message)))
             return
           }
-          reject(new Error(message))
+          const error = new Error(message)
+          error.statusCode = 401
+          error.rawMessage = rawMessage
+          reject(error)
           return
         }
 
         if (res.statusCode !== 200) {
-          const message = extractApiErrorMessage(res.data) || `HTTP ${res.statusCode}`
+          const rawMessage = extractApiErrorMessage(res.data) || `HTTP ${res.statusCode}`
+          const message = toUserMessage(rawMessage, '服务暂时不可用，请稍后重试')
           if (!silent) {
             uni.showToast({ title: message, icon: 'none' })
           }
           // 挂 HTTP 状态码供调用方区分失败类别（如锁守卫识别 403 无执裁权限）
           const error = new Error(message)
           error.statusCode = res.statusCode
+          error.rawMessage = rawMessage
           reject(error)
           return
         }
@@ -101,23 +120,29 @@ export function request(url, options = {}) {
           return
         }
 
-        const message = body.message || '请求失败'
+        const rawMessage = body.message || '请求失败'
+        const message = toUserMessage(rawMessage, '请求失败，请稍后重试')
         if (!silent) {
           uni.showToast({ title: message, icon: 'none' })
         }
-        reject(new Error(message))
+        const error = new Error(message)
+        error.rawMessage = rawMessage
+        reject(error)
       },
       fail(err) {
-        const message = err?.errMsg || '网络请求失败'
+        const rawMessage = err?.errMsg || '网络请求失败'
+        const message = toUserMessage(rawMessage, '网络连接失败，请检查网络后重试')
         console.error('[request] failed', {
           method: requestOptions.method || 'GET',
           url: finalUrl,
-          message,
+          message: rawMessage,
         })
         if (!silent) {
-          uni.showToast({ title: '网络请求失败，请检查网络后重试', icon: 'none' })
+          uni.showToast({ title: message, icon: 'none' })
         }
-        reject(new Error(message))
+        const error = new Error(message)
+        error.rawMessage = rawMessage
+        reject(error)
       },
     })
   }
@@ -130,6 +155,14 @@ export function request(url, options = {}) {
 export function uploadAvatar(filePath, options = {}) {
   const { silent = false, timeout = REQUEST_TIMEOUT } = options
   const finalUrl = BASE_URL + '/api/v1/files/avatars'
+  const isH5 = typeof window !== 'undefined' && typeof document !== 'undefined'
+
+  if (!BASE_URL && !isH5) {
+    console.error('[request] VITE_API_BASE_URL 未配置，小程序端无法上传头像')
+    const error = new Error('网络连接失败，请检查网络后重试')
+    error.code = 'NO_BASE_URL'
+    return Promise.reject(error)
+  }
 
   // 与 request 相同：401 静默重登后重发一次
   function send(attempted, resolve, reject) {
@@ -148,7 +181,8 @@ export function uploadAvatar(filePath, options = {}) {
       timeout,
       success(res) {
         if (res.statusCode === 401) {
-          const message = extractApiErrorMessage(res.data) || '登录态已失效'
+          const rawMessage = extractApiErrorMessage(res.data) || '登录态已失效'
+          const message = toUserMessage(rawMessage, '登录已过期，请重新登录')
           if (!attempted && unauthorizedHandler && token) {
             Promise.resolve()
               .then(() => unauthorizedHandler())
@@ -156,16 +190,23 @@ export function uploadAvatar(filePath, options = {}) {
               .catch(() => reject(new Error(message)))
             return
           }
-          reject(new Error(message))
+          const error = new Error(message)
+          error.statusCode = 401
+          error.rawMessage = rawMessage
+          reject(error)
           return
         }
 
         if (res.statusCode !== 200) {
-          const message = extractApiErrorMessage(res.data) || '头像上传失败'
+          const rawMessage = extractApiErrorMessage(res.data) || '头像上传失败'
+          const message = toUserMessage(rawMessage, '头像上传失败，请检查网络后重试')
           if (!silent) {
             uni.showToast({ title: message, icon: 'none' })
           }
-          reject(new Error(message))
+          const error = new Error(message)
+          error.statusCode = res.statusCode
+          error.rawMessage = rawMessage
+          reject(error)
           return
         }
 
@@ -181,22 +222,28 @@ export function uploadAvatar(filePath, options = {}) {
           return
         }
 
-        const message = body.message || '头像上传失败'
+        const rawMessage = body.message || '头像上传失败'
+        const message = toUserMessage(rawMessage, '头像上传失败，请稍后重试')
         if (!silent) {
           uni.showToast({ title: message, icon: 'none' })
         }
-        reject(new Error(message))
+        const error = new Error(message)
+        error.rawMessage = rawMessage
+        reject(error)
       },
       fail(err) {
-        const message = err?.errMsg || '头像上传失败'
+        const rawMessage = err?.errMsg || '头像上传失败'
+        const message = toUserMessage(rawMessage, '头像上传失败，请检查网络后重试')
         console.error('[request] avatar upload failed', {
           url: finalUrl,
-          message,
+          message: rawMessage,
         })
         if (!silent) {
-          uni.showToast({ title: '头像上传失败，请检查网络后重试', icon: 'none' })
+          uni.showToast({ title: message, icon: 'none' })
         }
-        reject(new Error(message))
+        const error = new Error(message)
+        error.rawMessage = rawMessage
+        reject(error)
       },
     })
   }

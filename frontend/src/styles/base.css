@@ -97,6 +97,13 @@ button {
   line-height: 1.02;
 }
 
+.display-dynamic {
+  font-family: var(--font-body);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
 .num {
   font-family: var(--font-num);
   font-weight: 700;
@@ -572,3 +579,36 @@ button {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* #ifdef H5 */
+body {
+  background-color: #f2f2ec;
+}
+
+#app {
+  min-height: 100vh;
+  background-color: #f2f2ec;
+}
+
+@media (prefers-color-scheme: dark) {
+  body,
+  #app {
+    background-color: #0b0c0a;
+  }
+}
+
+@media (min-width: 760px) {
+  body {
+    background-color: #e2e1d7;
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 26px,
+      rgba(11, 11, 12, 0.035) 26px 27px
+    );
+  }
+
+  #app {
+    background-color: transparent;
+  }
+}
+/* #endif */
