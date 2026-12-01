@@ -412,7 +412,7 @@ button {
 
 .toast {
   position: fixed;
-  z-index: 200;
+  z-index: 600;
   left: 50%;
   bottom: 112px;
   max-width: min(340px, calc(100vw - 40px));
@@ -586,7 +586,7 @@ button {
 }
 
 /* H5 desktop framing */
-@media (min-width: 760px) {
+@media (min-width: 760px) and (min-height: 560px) {
   page {
     background-color: #e2e1d7;
     background-image: repeating-linear-gradient(

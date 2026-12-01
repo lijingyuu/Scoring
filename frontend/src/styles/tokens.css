@@ -50,6 +50,7 @@ page,
 
 /* accent variants */
 .app.accent-volt,
+.score-shell.accent-volt,
 page.accent-volt {
   --accent: #d6ff3f;
   --accent-deep: #b9e42c;
@@ -58,6 +59,7 @@ page.accent-volt {
 }
 
 .app.accent-flare,
+.score-shell.accent-flare,
 page.accent-flare {
   --accent: #ff4a1c;
   --accent-deep: #e33a0e;
@@ -66,6 +68,7 @@ page.accent-flare {
 }
 
 .app.accent-cobalt,
+.score-shell.accent-cobalt,
 page.accent-cobalt {
   --accent: #2f4bff;
   --accent-deep: #1c33d6;
