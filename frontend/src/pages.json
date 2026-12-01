@@ -69,9 +69,6 @@
     },
     {
       "path": "pages/auth/pc-confirm"
-    },
-    {
-      "path": "pages/dev/ui-kit"
     }
   ],
   "subPackages": [

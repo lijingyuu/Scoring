@@ -1,5 +1,5 @@
 <template>
-  <AppShell :padded="true">
+  <AppShell>
     <view v-if="loading" class="detail-loading">
       <view class="detail-loading__hero">
         <AppTopbar tone="onBlock" :brand="false" :theme="false" title="赛事详情" :back="true" @back="goBack" />
@@ -31,7 +31,7 @@
         <text class="detail-ghost num">{{ pad2(playerTotal) }}</text>
 
         <view class="detail-hero__inner">
-          <AppTopbar tone="onBlock" :brand="false" :theme="false" :back="true" @back="goBack">
+          <AppTopbar tone="onBlock" :brand="false" :theme="false" title="详情" :back="true" @back="goBack">
             <template #right>
               <view
                 v-if="!isArchived"
@@ -57,7 +57,6 @@
               <UiTag tone="paper">{{ roleLabel }}</UiTag>
               <UiTag v-if="isMultiDivision" tone="sand">多组别</UiTag>
               <UiTag v-if="isArchived" tone="ink">已归档</UiTag>
-              <UiTag v-if="mockMode" tone="sand">样张</UiTag>
             </view>
 
             <text class="detail-title display-dynamic">{{ detail.name }}</text>
@@ -87,13 +86,6 @@
       </view>
 
       <view class="detail-floating">
-        <view class="detail-actions">
-          <UiButton variant="accent" size="lg" block icon-right="arrowRight" @tap="goSchedule">进入赛程</UiButton>
-          <UiButton v-if="isTeamTournament" variant="paper" size="lg" @tap="goTeams">队伍</UiButton>
-          <UiButton v-else-if="!isArchived" variant="paper" size="lg" @tap="toggleFavorite">
-            {{ detail.favorite ? '已收藏' : '收藏' }}
-          </UiButton>
-        </view>
         <UiMetrics :items="metrics" tone="accent" class="detail-stats" />
       </view>
 
@@ -120,8 +112,6 @@
             :key="division.divisionId || index"
             class="group-card"
             :class="groupClass(division)"
-            hover-class="group-card--pressed"
-            @tap="goDivision(division)"
           >
             <view class="group-code">
               <text class="group-code__main num">{{ divisionCode(division, index) }}</text>
@@ -133,13 +123,17 @@
                   <text class="group-title display-dynamic">{{ division.name }}</text>
                   <text class="group-rule">{{ divisionRuleText(division) }}</text>
                 </view>
-                <UiStatus :tone="statusTone(division.status)" :label="statusLabel(division.status)" />
+                <UiStatus
+                  :tone="statusTone(division.status)"
+                  :label="statusLabel(division.status)"
+                  :pulse="false"
+                />
               </view>
               <view class="group-foot">
                 <text class="group-count">
                   <text class="group-count__num num">{{ division.playerCount || 0 }}</text> 位参赛
                 </text>
-                <text class="group-link">查看对阵 <text class="group-link__arrow">→</text></text>
+                <text class="group-state">{{ groupStateText(division) }}</text>
               </view>
             </view>
           </view>
@@ -167,7 +161,6 @@
               <UiButton v-if="canManageRefereeList" variant="paper" size="sm" @tap="toggleRefereeList">
                 {{ showReferees ? '收起裁判' : '裁判名单' }}
               </UiButton>
-              <UiButton v-if="isTeamTournament" variant="paper" size="sm" @tap="goTeams">队伍管理</UiButton>
             </view>
           </view>
         </view>
@@ -195,21 +188,10 @@
       <view class="detail-note">
         {{ isArchived
           ? '已归档赛事为只读状态，比分、名单与战报不可再修改。'
-          : '进入赛程后，裁判可输入现场执裁密码获得本机执裁权；归档后整场赛事进入只读状态。' }}
+          : '裁判可输入现场执裁密码获得本机执裁权；归档后整场赛事进入只读状态。' }}
       </view>
 
       <text v-if="detail.createTime" class="detail-foot">创建于 {{ formatDateTimeText(detail.createTime) }}</text>
-      <AppDock>
-        <template #meta>
-          <text>当前身份 / <text class="dock-meta__strong">{{ roleLabel }}</text></text>
-          <text>{{ divisionCount }} 组别 · {{ playerTotal }} 位参赛</text>
-        </template>
-        <UiButton variant="accent" @tap="goSchedule">进入赛程</UiButton>
-        <UiButton v-if="isTeamTournament" variant="paper" @tap="goTeams">队伍</UiButton>
-        <UiButton v-else-if="!isArchived" variant="paper" @tap="toggleFavorite">
-          {{ detail.favorite ? '已收藏' : '收藏' }}
-        </UiButton>
-      </AppDock>
     </template>
 
     <UiModal
@@ -280,7 +262,6 @@ import {
   onShareTimeline,
   onShow,
 } from '@dcloudio/uni-app'
-import AppDock from '@/components/layout/AppDock.vue'
 import AppShell from '@/components/layout/AppShell.vue'
 import AppTopbar from '@/components/layout/AppTopbar.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
@@ -296,6 +277,7 @@ import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import UiStatus from '@/components/ui/UiStatus.vue'
 import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
+import { startNavigation, stopNavigation } from '@/composables/useNavigationFeedback'
 import { useTournamentDetailController } from '@/features/tournament-detail/controller'
 import { mockDetail, mockReferees } from '@/pages/dev/mock-data'
 import { resolveDetailDemoMode } from '@/utils/demo'
@@ -344,7 +326,6 @@ const errorText = computed(() => (
 const isArchived = computed(() => (mockMode.value ? false : controller.isArchived.value))
 const isCreator = computed(() => (mockMode.value ? true : controller.isCreator.value))
 const isMultiDivision = computed(() => (mockMode.value ? true : controller.isMultiDivision.value))
-const isTeamTournament = computed(() => (mockMode.value ? false : controller.isTeamTournament.value))
 const canArchive = computed(() => (mockMode.value ? true : controller.canArchive.value))
 const canManageRefereeList = computed(() => (
   mockMode.value ? true : controller.canManageRefereeList.value
@@ -469,6 +450,7 @@ onLoad((options = {}) => {
 })
 
 onShow(() => {
+  stopNavigation()
   if (!mockMode.value) controller.onShow()
 })
 
@@ -504,6 +486,7 @@ onShareTimeline(() => {
 })
 
 function goBack() {
+  startNavigation('返回中')
   controller.actions.goBack()
 }
 
@@ -554,22 +537,17 @@ async function toggleFavorite() {
       0,
       Number(mockDetailState.favoriteCount || 0) + (mockDetailState.favorite ? 1 : -1),
     )
-    showUiToast(mockDetailState.favorite ? '已收藏（样张）' : '已取消收藏（样张）')
+    showUiToast(mockDetailState.favorite ? '已收藏' : '已取消收藏')
     return
   }
   await controller.actions.toggleFavorite()
 }
 
-function goSchedule() {
-  showUiToast('赛程页将在 P7 开放')
-}
-
-function goTeams() {
-  showUiToast('队伍管理将在 P6 开放')
-}
-
-function goDivision() {
-  showUiToast('赛程页将在 P7 开放')
+function groupStateText(division) {
+  if (!division) return ''
+  if (division.knockoutGenerated) return '签表已生成'
+  if (division.groupStageStarted) return '小组赛进行中'
+  return '赛程未生成'
 }
 
 function openRefereeAuth() {
@@ -594,7 +572,7 @@ async function submitRefereeAuth() {
     setTimeout(() => {
       mockAuthLoading.value = false
       refereeModal.value = false
-      showUiToast('样张模式：验证通过')
+      showUiToast('已获得现场执裁权限')
     }, 350)
     return
   }
@@ -619,7 +597,7 @@ function openArchive() {
 async function confirmArchive() {
   if (mockMode.value) {
     archiveModal.value = false
-    showUiToast('样张模式：已归档')
+    showUiToast('已归档')
     return
   }
   const ok = await controller.actions.archiveTournament()
@@ -636,7 +614,7 @@ async function toggleRefereeList() {
 async function removeReferee(referee) {
   if (mockMode.value) {
     mockRefereeList.value = mockRefereeList.value.filter((item) => item.userId !== referee.userId)
-    showUiToast('已移除（样张）')
+    showUiToast('已移除')
     return
   }
   await controller.actions.removeReferee(referee.userId)
@@ -651,7 +629,7 @@ function openPassword() {
 async function savePasswords() {
   if (mockMode.value) {
     passwordModal.value = false
-    showUiToast('样张模式：密码已更新')
+    showUiToast('密码已更新')
     return
   }
   const ok = await controller.actions.updateRefereePasswords({
@@ -697,7 +675,7 @@ async function savePasswords() {
 .detail-hero {
   position: relative;
   overflow: hidden;
-  padding: var(--status-bar-height) 20px 58px;
+  padding: var(--status-bar-height) 20px 44px;
   background: var(--block);
   color: var(--on-block);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 26px), 0 100%);
@@ -806,18 +784,8 @@ async function savePasswords() {
   margin: -30px 20px 0;
 }
 
-.detail-actions {
-  display: flex;
-  gap: 8px;
-  align-items: stretch;
-}
-
-.detail-actions > .btn:first-child {
-  flex: 1;
-}
-
 .detail-stats {
-  margin-top: 14px;
+  margin-top: 0;
   clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
 }
 
@@ -968,14 +936,11 @@ async function savePasswords() {
   color: var(--text);
 }
 
-.group-link {
-  color: var(--text);
-  font-weight: 800;
-}
-
-.group-link__arrow {
-  font-family: var(--font-num);
-  font-style: italic;
+.group-state {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .role-card {
@@ -1111,7 +1076,7 @@ async function savePasswords() {
 
 .detail-foot {
   display: block;
-  margin: 18px 20px 0;
+  margin: 18px 20px 30px;
   font-family: var(--font-num);
   font-style: italic;
   font-weight: 600;

@@ -5,11 +5,7 @@
       <text class="me-ghost num">ME</text>
 
       <view class="me-hero__inner">
-        <AppTopbar tone="onBlock">
-          <template #right>
-            <view v-if="mockMode" class="me-mock">样张</view>
-          </template>
-        </AppTopbar>
+        <AppTopbar tone="onBlock" />
 
         <view class="me-profile">
           <image
@@ -56,48 +52,6 @@
       <view class="me-section">
         <view class="me-section__head">
           <view>
-            <text class="eyebrow">MY EVENTS</text>
-            <text class="me-section__title display">我的赛事</text>
-          </view>
-          <text class="me-section__note">2026 秋季</text>
-        </view>
-
-        <view class="me-menu">
-          <view class="me-row" hover-class="me-row--pressed" @tap="openStaged('我的收藏', 'P6')">
-            <text class="me-row__code num">01</text>
-            <view class="me-row__body">
-              <text class="me-row__title">我的收藏</text>
-              <text class="me-row__desc">查看关注中的赛事与赛程</text>
-            </view>
-            <UiIcon name="star" :size="16" tone="muted" />
-            <text class="me-row__arrow">→</text>
-          </view>
-
-          <view class="me-row" hover-class="me-row--pressed" @tap="openStaged('我的创建', 'P6')">
-            <text class="me-row__code num">02</text>
-            <view class="me-row__body">
-              <text class="me-row__title">我的创建</text>
-              <text class="me-row__desc">管理你创建的赛事与名单</text>
-            </view>
-            <UiIcon name="flag" :size="16" tone="muted" />
-            <text class="me-row__arrow">→</text>
-          </view>
-
-          <view class="me-row" hover-class="me-row--pressed" @tap="openStaged('已归档比赛', 'P6')">
-            <text class="me-row__code num">03</text>
-            <view class="me-row__body">
-              <text class="me-row__title">已归档比赛</text>
-              <text class="me-row__desc">查看已封存的战报与结果</text>
-            </view>
-            <UiIcon name="lock" :size="16" tone="muted" />
-            <text class="me-row__arrow">→</text>
-          </view>
-        </view>
-      </view>
-
-      <view class="me-section">
-        <view class="me-section__head">
-          <view>
             <text class="eyebrow">TOOLS</text>
             <text class="me-section__title display">工具</text>
           </view>
@@ -105,17 +59,8 @@
         </view>
 
         <view class="me-menu">
-          <view class="me-row me-row--accent" hover-class="me-row--pressed" @tap="goCreate">
-            <text class="me-row__code me-row__code--plus num">＋</text>
-            <view class="me-row__body">
-              <text class="me-row__title">创建赛事</text>
-              <text class="me-row__desc">新建一场比赛，配置赛制与名单</text>
-            </view>
-            <UiIcon name="arrowRight" :size="18" tone="ink" />
-          </view>
-
           <view class="me-row" hover-class="me-row--pressed" @tap="contactSupport">
-            <text class="me-row__code num">04</text>
+            <text class="me-row__code num">01</text>
             <view class="me-row__body">
               <text class="me-row__title">反馈与帮助</text>
               <text class="me-row__desc">复制支持邮箱，反馈问题或建议</text>
@@ -125,13 +70,43 @@
           </view>
 
           <view class="me-row" hover-class="me-row--pressed" @tap="aboutProduct">
-            <text class="me-row__code num">05</text>
+            <text class="me-row__code num">02</text>
             <view class="me-row__body">
               <text class="me-row__title">关于产品</text>
               <text class="me-row__desc">EUNOMIA / SIDELINE</text>
             </view>
             <UiIcon name="info" :size="16" tone="muted" />
             <text class="me-row__arrow">→</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="me-section">
+        <view class="me-section__head">
+          <view>
+            <text class="eyebrow">ACCOUNT</text>
+            <text class="me-section__title display">账号信息</text>
+          </view>
+          <text class="me-section__note">SECURE</text>
+        </view>
+
+        <view class="me-menu">
+          <view class="me-row">
+            <text class="me-row__code num">03</text>
+            <view class="me-row__body">
+              <text class="me-row__title">登录方式</text>
+              <text class="me-row__desc">{{ displayLoggedIn ? '微信登录' : '未登录' }}</text>
+            </view>
+            <UiIcon name="user" :size="16" tone="muted" />
+          </view>
+
+          <view class="me-row">
+            <text class="me-row__code num">04</text>
+            <view class="me-row__body">
+              <text class="me-row__title">资料状态</text>
+              <text class="me-row__desc">{{ displayCompleted ? '已完善' : '待完善' }}</text>
+            </view>
+            <UiIcon name="check" :size="16" tone="muted" />
           </view>
         </view>
       </view>
@@ -143,12 +118,11 @@
           <text class="me-role-card__title display">{{ displayCompleted ? '资料已完善' : '还差一步' }}</text>
           <text class="me-role-card__desc">
             {{ displayCompleted
-              ? '你可以收藏赛事、创建比赛，并在现场输入执裁密码获得权限。'
-              : '补全头像和昵称后，才能收藏赛事、创建比赛与参与执裁。' }}
+              ? '你可以收藏赛事，并在现场输入执裁密码获得权限。'
+              : '补全头像和昵称后，才能收藏赛事与参与执裁。' }}
           </text>
           <view class="me-role-card__tags">
             <text class="me-role-tag">收藏</text>
-            <text class="me-role-tag">创建</text>
             <text class="me-role-tag">执裁</text>
           </view>
           <view class="me-role-card__actions">
@@ -172,6 +146,7 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
+import { stopNavigation } from '@/composables/useNavigationFeedback'
 import { useProfileController } from '@/features/profile/controller'
 import { mockProfile } from '@/pages/dev/mock-data'
 import { resolveDemoMode } from '@/utils/demo'
@@ -211,26 +186,19 @@ onLoad((options = {}) => {
 })
 
 onShow(() => {
+  stopNavigation()
   if (!mockMode.value) controller.onShow()
 })
 
 async function runPrimary() {
   if (mockMode.value) {
-    showUiToast('样张模式：资料已完善')
+    showUiToast('资料已是最新')
     return
   }
   const result = await controller.actions.runPrimaryAction()
   if (result && result.ok === false && result.error) {
     showUiToast(toUserMessage(result.error, '操作失败，请稍后重试'))
   }
-}
-
-function openStaged(label, stage) {
-  showUiToast(label + '将在 ' + stage + ' 开放')
-}
-
-function goCreate() {
-  showUiToast('创建赛事将在 P5 开放')
 }
 
 function contactSupport() {
@@ -288,20 +256,6 @@ function aboutProduct() {
   font-size: 130px;
   color: rgba(247, 247, 239, 0.05);
   pointer-events: none;
-}
-
-.me-mock {
-  display: inline-flex;
-  min-height: 24px;
-  align-items: center;
-  padding: 0 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font-num);
-  font-style: italic;
-  font-weight: 700;
-  font-size: 9px;
-  letter-spacing: 0.12em;
 }
 
 .me-profile {

@@ -98,8 +98,8 @@ button {
 }
 
 .display-dynamic {
-  font-family: var(--font-body);
-  font-weight: 800;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "HarmonyOS Sans SC", sans-serif;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.15;
 }
@@ -345,6 +345,10 @@ button {
 
 .tab.is-active {
   color: var(--accent);
+}
+
+.tab--pressed {
+  opacity: 0.82;
 }
 
 .tab.is-active .tab__en {

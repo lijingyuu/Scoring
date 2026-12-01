@@ -334,6 +334,8 @@
   height: 6px;
   flex: 0 0 auto;
   background: currentColor;
+  will-change: opacity, transform;
+  transform: translateZ(0);
 }
 
 .status--live {
@@ -343,6 +345,10 @@
 
 .status--live .status__dot {
   animation: pulse 1.3s var(--ease) infinite;
+}
+
+.status--static .status__dot {
+  animation: none;
 }
 
 .status--soon {

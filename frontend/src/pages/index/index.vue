@@ -3,11 +3,7 @@
     <view class="hall-hero">
       <view class="hall-hero__grid" />
       <view class="hall-hero__inner">
-        <AppTopbar tone="onBlock">
-          <template #right>
-            <view v-if="mockMode" class="hall-mock">样张</view>
-          </template>
-        </AppTopbar>
+        <AppTopbar tone="onBlock" />
 
         <view class="hall-heading">
           <text class="eyebrow eyebrow--ink">COURT / SCHEDULE</text>
@@ -42,8 +38,6 @@
         placeholder="搜索赛事名称或地点"
         @search="submitSearch"
       />
-
-      <text v-if="mockMode" class="hall-demo-note">样张演示 · 可搜索 2026 / 羽毛球 / 排球</text>
 
       <view v-if="hasSearched" class="hall-filters">
         <scroll-view scroll-x class="hall-chip-scroll">
@@ -102,54 +96,6 @@
         </view>
       </view>
 
-      <view class="hall-section">
-        <view class="section-head">
-          <view>
-            <text class="eyebrow">MY EVENTS</text>
-            <text class="section-head__title">我的赛事</text>
-          </view>
-          <text class="section-head__note">QUICK ACCESS</text>
-        </view>
-        <view class="hall-quick-list">
-          <view class="hall-quick" hover-class="hall-quick--pressed" @tap="openQuick('favorites')">
-            <text class="hall-quick__code num">01</text>
-            <view class="hall-quick__body">
-              <text class="hall-quick__title">我的收藏</text>
-              <text class="hall-quick__desc">查看关注中的赛事与赛程</text>
-            </view>
-            <UiIcon name="star" :size="16" tone="muted" />
-            <text class="hall-quick__arrow">→</text>
-          </view>
-          <view class="hall-quick" hover-class="hall-quick--pressed" @tap="openQuick('created')">
-            <text class="hall-quick__code num">02</text>
-            <view class="hall-quick__body">
-              <text class="hall-quick__title">我的创建</text>
-              <text class="hall-quick__desc">管理你创建的赛事与名单</text>
-            </view>
-            <UiIcon name="flag" :size="16" tone="muted" />
-            <text class="hall-quick__arrow">→</text>
-          </view>
-          <view class="hall-quick" hover-class="hall-quick--pressed" @tap="openQuick('archived')">
-            <text class="hall-quick__code num">03</text>
-            <view class="hall-quick__body">
-              <text class="hall-quick__title">已归档比赛</text>
-              <text class="hall-quick__desc">查看已封存的战报与结果</text>
-            </view>
-            <UiIcon name="lock" :size="16" tone="muted" />
-            <text class="hall-quick__arrow">→</text>
-          </view>
-        </view>
-      </view>
-
-      <view class="hall-section">
-        <view class="hall-create">
-          <text class="eyebrow eyebrow--ink">CREATE / 2026</text>
-          <text class="hall-create__title display">创建赛事</text>
-          <text class="hall-create__desc">选好赛制、名单和裁判，现场就能开打。</text>
-          <UiButton variant="accent" block icon-right="arrowRight" @tap="goCreate">开始创建</UiButton>
-        </view>
-      </view>
-
       <view class="hall-guide">
         <text class="hall-guide__title display">怎么用</text>
         <view class="hall-guide__row">
@@ -158,11 +104,11 @@
         </view>
         <view class="hall-guide__row">
           <text class="hall-guide__step num">02</text>
-          <text class="hall-guide__text">进入赛事详情，查看组别、对阵与战报。</text>
+          <text class="hall-guide__text">进入赛事详情，查看组别、参赛与身份信息。</text>
         </view>
         <view class="hall-guide__row">
           <text class="hall-guide__step num">03</text>
-          <text class="hall-guide__text">裁判在记分板输入密码，拿本机执裁权。</text>
+          <text class="hall-guide__text">裁判在详情页输入执裁密码，获得本机执裁权。</text>
         </view>
       </view>
     </template>
@@ -214,7 +160,7 @@
           class="event-card"
           :class="eventCardClass(item)"
         >
-          <view class="event-card__link" @tap="openDetail(item)">
+          <view class="event-card__link" hover-class="event-card--pressed" @tap="openDetail(item)">
             <view class="event-index">
               <text class="event-index__no num">{{ pad2(index + 1) }}</text>
               <text class="event-index__state num">{{ stateCode(item) }}</text>
@@ -223,7 +169,7 @@
             <view class="event-main">
               <view class="event-head">
                 <UiTag :tone="sportTone(item)">{{ sportLabel(item.sportType) }}</UiTag>
-                <UiStatus :tone="statusTone(item.status)" :label="statusLabel(item.status)" />
+                <UiStatus :tone="statusTone(item.status)" :label="statusLabel(item.status)" :pulse="false" />
               </view>
 
               <text class="event-title display-dynamic">{{ item.name }}</text>
@@ -259,7 +205,7 @@
       </view>
     </template>
 
-    <text class="hall-foot">{{ mockMode ? '样张数据 · 仅用于页面验收' : 'EUNOMIA · 赛程计分助手' }}</text>
+    <text class="hall-foot">EUNOMIA · 赛程计分助手</text>
   </AppShell>
 </template>
 
@@ -278,6 +224,7 @@ import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import UiStatus from '@/components/ui/UiStatus.vue'
 import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
+import { startNavigation, stopNavigation } from '@/composables/useNavigationFeedback'
 import { useLobbyController } from '@/features/lobby/controller'
 import { mockTournaments } from '@/pages/dev/mock-data'
 import { resolveDemoMode } from '@/utils/demo'
@@ -412,6 +359,7 @@ onLoad((options = {}) => {
 })
 
 onShow(() => {
+  stopNavigation()
   if (!mockMode.value) controller.onShow()
 })
 
@@ -518,6 +466,7 @@ function eventCardClass(item) {
 
 function openDetail(item) {
   if (!item?.id) return
+  startNavigation('加载中')
   if (mockMode.value) {
     uni.navigateTo({ url: '/pages/tournament/detail?id=' + encodeURIComponent(item.id) + '&mock=1' })
     return
@@ -531,19 +480,10 @@ async function toggleFavorite(item) {
     if (!target) return
     target.favorite = !target.favorite
     target.favoriteCount = Math.max(0, Number(target.favoriteCount || 0) + (target.favorite ? 1 : -1))
-    showUiToast(target.favorite ? '已收藏（样张）' : '已取消收藏（样张）')
+    showUiToast(target.favorite ? '已收藏' : '已取消收藏')
     return
   }
   await controller.actions.toggleFavorite(item)
-}
-
-function openQuick(type) {
-  const label = type === 'favorites' ? '我的收藏' : type === 'created' ? '我的创建' : '已归档比赛'
-  showUiToast(label + '将在 P6 开放')
-}
-
-function goCreate() {
-  showUiToast('创建赛事将在 P5 开放')
 }
 </script>
 
@@ -574,20 +514,6 @@ function goCreate() {
   position: relative;
   z-index: 1;
   padding: 0 20px;
-}
-
-.hall-mock {
-  display: inline-flex;
-  min-height: 24px;
-  align-items: center;
-  padding: 0 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font-num);
-  font-style: italic;
-  font-weight: 700;
-  font-size: 9px;
-  letter-spacing: 0.12em;
 }
 
 .hall-heading {
@@ -684,14 +610,6 @@ function goCreate() {
 
 .hall-filters {
   margin-top: 10px;
-}
-
-.hall-demo-note {
-  display: block;
-  margin-top: 8px;
-  font-size: 9px;
-  line-height: 1.5;
-  color: var(--muted);
 }
 
 .hall-chip-scroll {
@@ -933,6 +851,10 @@ function goCreate() {
   background: var(--block);
   color: var(--on-block);
   filter: drop-shadow(7px 7px 0 var(--accent));
+}
+
+.event-card--pressed {
+  opacity: 0.86;
 }
 
 .event-card--ended {

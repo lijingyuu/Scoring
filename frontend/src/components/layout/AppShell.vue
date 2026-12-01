@@ -6,6 +6,7 @@
     </view>
     <slot name="dock" />
     <AppTabbar v-if="tabbar" :active="tabbar" />
+    <NavigationVeil />
     <ThemeSheet />
     <ProfileEditor />
     <UiToast />
@@ -15,6 +16,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import AppTabbar from './AppTabbar.vue'
+import NavigationVeil from './NavigationVeil.vue'
 import ThemeSheet from '@/components/theme/ThemeSheet.vue'
 import ProfileEditor from '@/components/profile/ProfileEditor.vue'
 import UiToast from '@/components/ui/UiToast.vue'
