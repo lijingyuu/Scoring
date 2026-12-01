@@ -323,7 +323,7 @@
         </view>
         <view class="dev-panel dev-stack">
           <view class="dev-row dev-row--wrap">
-            <UiButton variant="accent" size="sm" @tap="modalVisible = true">打开确认弹窗</UiButton>
+            <UiButton variant="accent" size="sm" @tap="modalOpen = true">打开确认弹窗</UiButton>
             <UiButton variant="paper" size="sm" @tap="notify('轻提示：比分已同步 · 3 条记录')">显示 Toast</UiButton>
             <UiButton variant="ink" size="sm" icon="theme" @tap="openThemeSheet">打开外观面板</UiButton>
           </view>
@@ -391,17 +391,17 @@
     </view>
 
     <UiModal
-      :visible="modalVisible"
+      :visible="modalOpen"
       eyebrow="DANGER / LOCK"
       title="归档这场比赛？"
-      @close="modalVisible = false"
+      @close="modalOpen = false"
     >
       <text class="dev-modal-text">
         归档后整场赛事进入只读状态：比分不能再改，名单与战报也会锁定。
       </text>
       <UiMetrics :items="modalMetrics" class="dev-modal-metrics" />
       <template #foot>
-        <UiButton variant="sand" @tap="modalVisible = false">取消</UiButton>
+        <UiButton variant="sand" @tap="modalOpen = false">取消</UiButton>
         <UiButton variant="accent" @tap="confirmModal">确认归档</UiButton>
       </template>
     </UiModal>
@@ -441,7 +441,7 @@ const { accents, openThemeSheet } = useTheme()
 const keyword = ref('')
 const form = reactive({ name: '', code: '', bad: '' })
 const activeChip = ref('all')
-const modalVisible = ref(false)
+const modalOpen = ref(false)
 
 const chips = [
   { id: 'all', label: '全部' },
@@ -487,7 +487,7 @@ function notify(text) {
 }
 
 function confirmModal() {
-  modalVisible.value = false
+  modalOpen.value = false
   notify('已提交归档（验收样张）')
 }
 </script>
