@@ -453,10 +453,10 @@
           <UiIcon name="close" :size="14" tone="onBlock" />
         </view>
       </view>
-      <scroll-view scroll-x class="vb-subtray__list">
-        <view class="vb-subtray__row">
+      <scroll-view scroll-y class="vb-subtray__list">
+        <view v-for="(row, rowIndex) in benchMemberRows" :key="'bench-row-' + rowIndex" class="vb-subtray__row">
           <view
-            v-for="member in benchMembers(benchSide)"
+            v-for="member in row"
             :key="'bench-' + member.id"
             class="vb-bench"
             :class="{ 'is-selected': state.selectedBench.side === benchSide && state.selectedBench.memberId === member.id }"
@@ -502,6 +502,7 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
+import { balancedRows } from '@/utils/balanced-rows'
 import ScoreShell from '@/components/layout/ScoreShell.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
@@ -622,6 +623,8 @@ function benchMembers(side) {
   if (!team) return []
   return team.members.filter((member) => canSelectBenchPlayer(side, member.id))
 }
+
+const benchMemberRows = computed(() => balancedRows(benchMembers(benchSide.value), 4))
 
 function addPoint(side) {
   if (!canOperate.value) return
@@ -1735,7 +1738,7 @@ watch(() => state.isFinalGameSideSwitchPromptActive, (active) => {
 
 .vb-subtray__list {
   width: 100%;
-  white-space: nowrap;
+  max-height: 200px;
 }
 
 .vb-subtray__row {
@@ -1743,10 +1746,15 @@ watch(() => state.isFinalGameSideSwitchPromptActive, (active) => {
   gap: 6px;
 }
 
+.vb-subtray__row + .vb-subtray__row {
+  margin-top: 6px;
+}
+
 .vb-bench {
   display: flex;
-  width: 92px;
-  flex: 0 0 92px;
+  width: auto;
+  min-width: 0;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   gap: 2px;

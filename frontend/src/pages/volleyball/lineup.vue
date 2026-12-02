@@ -410,7 +410,7 @@ function resetLibero() {
 
 function startMatch() {
   if (!canStart.value) {
-    showUiToast('请先补齐双方首发站位')
+    showUiToast('请先设置双方首发站位')
     return
   }
   controller.actions.confirmLineup()

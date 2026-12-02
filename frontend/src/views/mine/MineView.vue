@@ -20,9 +20,8 @@
             <text class="eyebrow eyebrow--ink">{{ displayLoggedIn ? 'PLAYER / 2026' : 'GUEST / 2026' }}</text>
             <text class="me-name display-dynamic">{{ displayProfile?.nickname || '访客' }}</text>
             <view class="me-tags">
-              <UiTag>{{ displayCompleted ? '资料已完善' : '待完善资料' }}</UiTag>
-              <UiTag tone="paper">{{ displayLoggedIn ? '已登录' : '未登录' }}</UiTag>
-              <UiTag tone="ink">{{ accentLabel }}</UiTag>
+              <view class="tag me-tag">{{ displayCompleted ? '资料已完善' : '待完善资料' }}</view>
+              <view class="tag tag--paper me-tag">{{ displayLoggedIn ? '已登录' : '未登录' }}</view>
             </view>
           </view>
 
@@ -39,10 +38,6 @@
           <view class="me-stats__item">
             <text class="me-stats__value display-dynamic">{{ displayCompleted ? '已完善' : '待完善' }}</text>
             <text class="me-stats__label">资料 / PROFILE</text>
-          </view>
-          <view class="me-stats__item">
-            <text class="me-stats__value display-dynamic">{{ accentLabel }}</text>
-            <text class="me-stats__label">外观 / THEME</text>
           </view>
         </view>
       </view>
@@ -150,15 +145,12 @@ import AppTopbar from '@/components/layout/AppTopbar.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
-import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useProfileController } from '@/features/profile/controller'
 import { mockProfile } from '@/pages/dev/mock-data'
 import { resolveDemoMode } from '@/utils/demo'
 import { toUserMessage } from '@/utils/user-message'
-import { useTheme } from '@/store/theme'
 
-const { accentLabel } = useTheme()
 const controller = useProfileController()
 const { state } = controller
 
@@ -308,6 +300,13 @@ function aboutProduct() {
   flex-wrap: wrap;
   gap: 5px;
   margin-top: 8px;
+}
+
+.me-tag {
+  flex: 0 0 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .me-stats {

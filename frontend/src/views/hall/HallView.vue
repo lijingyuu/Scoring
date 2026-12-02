@@ -41,33 +41,29 @@
         />
 
         <view v-if="hasSearched" class="hall-filters">
-          <scroll-view scroll-x class="hall-chip-scroll">
-            <view class="hall-chip-row">
-              <UiChip
-                v-for="item in sportFilters"
-                :key="item.id"
-                :active="sportFilter === item.id"
-                :tone="item.tone || 'default'"
-                @tap="sportFilter = item.id"
-              >
-                {{ item.label }}
-              </UiChip>
-            </view>
-          </scroll-view>
+          <view class="hall-chip-row">
+            <UiChip
+              v-for="item in sportFilters"
+              :key="item.id"
+              :active="sportFilter === item.id"
+              :tone="item.tone || 'default'"
+              @tap="sportFilter = item.id"
+            >
+              {{ item.label }}
+            </UiChip>
+          </view>
 
-          <scroll-view scroll-x class="hall-chip-scroll">
-            <view class="hall-chip-row">
-              <UiChip
-                v-for="item in statusFilters"
-                :key="item.id"
-                :active="statusFilter === item.id"
-                :tone="item.tone || 'default'"
-                @tap="statusFilter = item.id"
-              >
-                {{ item.label }}
-              </UiChip>
-            </view>
-          </scroll-view>
+          <view class="hall-chip-row">
+            <UiChip
+              v-for="item in statusFilters"
+              :key="item.id"
+              :active="statusFilter === item.id"
+              :tone="item.tone || 'default'"
+              @tap="statusFilter = item.id"
+            >
+              {{ item.label }}
+            </UiChip>
+          </view>
 
           <view class="hall-filter-foot">
             <text class="hall-filter-count">
@@ -643,19 +639,21 @@ async function toggleFavorite(item) {
   margin-top: 10px;
 }
 
-.hall-chip-scroll {
-  width: 100%;
-  white-space: nowrap;
-}
-
-.hall-chip-scroll + .hall-chip-scroll {
-  margin-top: 8px;
-}
-
 .hall-chip-row {
   display: flex;
   gap: 8px;
   padding: 2px 1px;
+}
+
+.hall-chip-row + .hall-chip-row {
+  margin-top: 8px;
+}
+
+.hall-chip-row .chip {
+  flex: 1;
+  justify-content: center;
+  padding: 0 6px;
+  white-space: nowrap;
 }
 
 .hall-filter-foot {

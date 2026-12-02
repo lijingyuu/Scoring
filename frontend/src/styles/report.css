@@ -12,7 +12,7 @@
 .rp-hero {
   position: relative;
   overflow: hidden;
-  padding: 0 var(--gutter);
+  padding: var(--status-bar-height) var(--gutter) 0;
   background: var(--block);
   color: var(--on-block);
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 26px), 0 100%);

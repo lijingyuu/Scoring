@@ -2,7 +2,7 @@
   <AppShell>
     <view v-if="loading" class="detail-loading">
       <view class="detail-loading__hero">
-        <AppTopbar tone="onBlock" :brand="false" :theme="false" title="赛事详情" :back="true" @back="goBack" />
+        <AppTopbar tone="onBlock" :brand="false" title="赛事详情" :back="true" @back="goBack" />
         <view class="detail-loading__body">
           <UiSkeleton :lines="4" />
         </view>
@@ -13,7 +13,7 @@
     </view>
 
     <view v-else-if="!detail" class="detail-error">
-      <AppTopbar :brand="false" :theme="false" title="赛事详情" :back="true" @back="goBack" />
+      <AppTopbar :brand="false" title="赛事详情" :back="true" @back="goBack" />
       <view class="detail-error__card">
         <UiError
           code="!"
