@@ -139,7 +139,7 @@ export function getCriterionLabel(value) {
 
 export function summarizePriorities(priorities) {
   const list = Array.isArray(priorities) ? priorities.filter(Boolean) : []
-  if (!list.length) return '点击进入，按先后顺序选择排名指标。'
+  if (!list.length) return ''
   return list.map(getCriterionLabel).join(' / ')
 }
 

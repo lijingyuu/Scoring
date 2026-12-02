@@ -203,6 +203,14 @@ setAccent / setMode / resolvedMode
 
 `states.html` 拆成：`UiSkeleton`、`UiEmpty`、`UiError`、`UiOffline`、`UiStateBlock`、`UiModal`、`UiToast`、`UiField`（密码块）。只在控制器真实暴露对应状态时使用。
 
+### 5.9 文案红线（禁止回归）
+
+- 禁止任何面向开发/验收/流程解释的页面文案。
+- 禁止出现：`样张`、`演示`、`开发`、`验收`、`下一轮`、`补齐`、`占位`、`一套流程建完`、`创建后...`、`可以先...再...`、`按球队建赛`、`现场就能...`、`继续补充`、`自动配置`、`点下方指标...` 等。
+- 页面只保留：名称、状态、字段、单位、数量、必要约束、错误、空态和操作按钮。
+- 完整规范见 `docs/plans/界面文案规范.md`。
+- `frontend/src/copy-guard.test.js` 扫描 `.vue` 模板，命中黑名单直接失败。
+
 ---
 
 ## 6. 阶段总览
