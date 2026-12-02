@@ -71,6 +71,14 @@ export function useArchiveListController() {
     }
   }
 
+  async function switchType(type) {
+    if (!CONFIGS[type] || state.listType === type) return { ok: true }
+    state.listType = type
+    state.tournaments = []
+    state.error = ''
+    return fetchList()
+  }
+
   function onLoad(options = {}) {
     if (CONFIGS[options?.type]) {
       state.listType = options.type
@@ -92,6 +100,7 @@ export function useArchiveListController() {
       goBack,
       openDetail,
       fetchList,
+      switchType,
       toggleFavorite,
     },
     onLoad,
