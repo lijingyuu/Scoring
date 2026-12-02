@@ -9,6 +9,6 @@
 <script setup>
 defineProps({
   title: { type: String, default: '当前处于离线状态' },
-  description: { type: String, default: '比分暂存本机，恢复网络后自动同步。' },
+  description: { type: String, default: '网络恢复后可继续比赛。' },
 })
 </script>

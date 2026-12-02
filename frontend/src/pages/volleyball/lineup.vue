@@ -121,14 +121,13 @@
             />
           </view>
           <view v-else class="lp-auth">
-            <text class="lp-auth__text">当前账号不能编辑比赛信息，请先完成裁判验证。</text>
+            <text class="lp-auth__text">未获得执裁权限</text>
             <view class="lp-link" @tap="refereeOpen = true">裁判验证</view>
           </view>
         </view>
 
         <view class="lp-foot">
           <UiButton variant="accent" size="lg" block :disabled="!canStart" @tap="startMatch">开始比赛</UiButton>
-          <text class="lp-foot__hint">双方各 6 人后才能开始；开始后进入记分板。</text>
         </view>
       </template>
 
@@ -206,7 +205,7 @@
         <view class="lp-decision">
           <text class="lp-decision__eyebrow">RESUME / 继续</text>
           <text class="lp-decision__title display">已有保存进度</text>
-          <text class="lp-decision__desc">本场比赛已有保存进度，继续执裁将从当前进度进入。</text>
+          <text class="lp-decision__desc">已有保存进度</text>
           <view class="lp-decision__actions">
             <view class="lp-action" @tap="cancelDecision">取消</view>
             <view class="lp-action lp-action--accent" @tap="confirmContinue">继续执裁</view>
@@ -218,7 +217,6 @@
         <view class="lp-decision" @tap.stop>
           <text class="lp-decision__eyebrow">REFEREE / AUTH</text>
           <text class="lp-decision__title display">裁判验证</text>
-          <text class="lp-decision__desc">输入执裁密码后即可编辑比赛信息。</text>
           <input
             class="lp-input lp-input--code"
             :value="refereePassword"
@@ -698,13 +696,6 @@ function goBack() {
   gap: 6px;
   padding: 0 20px;
   margin-top: 22px;
-}
-
-.lp-foot__hint {
-  font-size: 9px;
-  line-height: 1.5;
-  color: var(--muted);
-  text-align: center;
 }
 
 .lp-editor {

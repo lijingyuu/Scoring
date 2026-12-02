@@ -647,7 +647,7 @@ const confirmDesc = computed(() => {
     return '退赛后本场立即结束，胜方判给对手，并进入结算。'
   }
   if (state.pendingConfirmation === 'leave') {
-    return '比分与事件会先保存，下次进入可继续执裁。'
+    return '比分已保存，下次可继续。'
   }
   return '将清空比分、局分与历史记录，且不可恢复。'
 })

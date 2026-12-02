@@ -93,22 +93,6 @@
           </UiChip>
         </view>
       </view>
-
-      <view class="hall-guide">
-        <text class="hall-guide__title display">怎么用</text>
-        <view class="hall-guide__row">
-          <text class="hall-guide__step num">01</text>
-          <text class="hall-guide__text">输入赛事名称或地点，找到正在进行的比赛。</text>
-        </view>
-        <view class="hall-guide__row">
-          <text class="hall-guide__step num">02</text>
-          <text class="hall-guide__text">进入赛事详情，查看组别、参赛与身份信息。</text>
-        </view>
-        <view class="hall-guide__row">
-          <text class="hall-guide__step num">03</text>
-          <text class="hall-guide__text">裁判在详情页输入执裁密码，获得本机执裁权。</text>
-        </view>
-      </view>
     </template>
 
     <template v-else>
@@ -143,7 +127,7 @@
           <UiEmpty
             num="00"
             title="没有匹配的赛事"
-            description="换个关键词，或清空运动/状态筛选。"
+            description="没有匹配的赛事"
             action-text="清空筛选"
             :ghost="true"
             @action="resetFilters"
@@ -786,39 +770,6 @@ async function toggleFavorite(item) {
   font-size: 11px;
   line-height: 1.6;
   color: var(--on-block-muted);
-}
-
-.hall-guide {
-  margin: 24px 20px 0;
-  padding: 14px;
-  background: var(--fill);
-  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
-}
-
-.hall-guide__title {
-  display: block;
-  margin-bottom: 10px;
-  font-size: 20px;
-  color: var(--text);
-}
-
-.hall-guide__row {
-  display: flex;
-  gap: 10px;
-  padding: 7px 0;
-  border-top: 1px solid var(--line-strong);
-}
-
-.hall-guide__step {
-  flex: 0 0 26px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.hall-guide__text {
-  font-size: 10px;
-  line-height: 1.6;
-  color: var(--text);
 }
 
 .hall-results-head {

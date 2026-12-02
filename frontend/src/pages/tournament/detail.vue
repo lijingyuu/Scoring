@@ -191,12 +191,6 @@
         </view>
       </view>
 
-      <view class="detail-note">
-        {{ isArchived
-          ? '已归档赛事为只读状态，比分、名单与战报不可再修改。'
-          : '裁判可输入现场执裁密码获得本机执裁权；归档后整场赛事进入只读状态。' }}
-      </view>
-
       <text v-if="detail.createTime" class="detail-foot">创建于 {{ formatDateTimeText(detail.createTime) }}</text>
     </template>
 
@@ -207,7 +201,6 @@
       @close="refereeModal = false"
     >
       <view class="detail-modal">
-        <text class="detail-modal__hint">输入赛事创建者设置的现场执裁密码，验证后本机获得执裁权。</text>
         <UiField label="现场执裁密码 / 8 DIGITS" hint="密码不少于 8 位数字。">
           <UiInput v-model="refereePassword" :code="true" :maxlength="12" placeholder="请输入密码" />
         </UiField>
@@ -436,7 +429,7 @@ const roleDescription = computed(() => {
   if (info.creator) return '可管理名单、裁判与赛程，也可归档整场赛事。'
   if (info.refereeRole === 'ADMIN') return '可出线、排签并管理赛程，也可操作现场记分。'
   if (info.refereeRole === 'SCORER') return '可操作现场记分，不能修改赛事结构。'
-  return '输入现场执裁密码后，本机可获得本场执裁权。'
+  return '未获得执裁权限'
 })
 
 const metrics = computed(() => [
@@ -1105,16 +1098,6 @@ async function savePasswords() {
 
 .referee-row__remove--pressed {
   opacity: 0.7;
-}
-
-.detail-note {
-  margin: 24px 20px 0;
-  padding: 13px 14px;
-  background: var(--fill);
-  font-size: 10px;
-  line-height: 1.6;
-  color: var(--muted);
-  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
 }
 
 .detail-foot {

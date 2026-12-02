@@ -42,8 +42,6 @@
             <text class="theme-mode__en">{{ item.en }}</text>
           </view>
         </view>
-
-        <text class="theme-note">外观选择会保存在本机，所有页面同步生效。</text>
       </view>
     </view>
   </view>

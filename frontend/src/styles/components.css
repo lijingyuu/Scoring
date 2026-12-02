@@ -1100,14 +1100,6 @@
   opacity: 0.62;
 }
 
-.theme-note {
-  display: block;
-  margin-top: 13px;
-  font-size: 9px;
-  line-height: 1.6;
-  color: var(--muted);
-}
-
 /* ---------- score shell ---------- */
 
 .score-shell {

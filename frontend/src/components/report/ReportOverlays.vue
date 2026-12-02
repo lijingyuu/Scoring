@@ -18,7 +18,6 @@
     title="裁判验证"
     @close="cancelAuth"
   >
-    <text class="rp-modal__desc">输入现场执裁密码后，即可修改签名、日期与封存状态。</text>
     <input
       class="input input--code rp-modal__input"
       :value="password"

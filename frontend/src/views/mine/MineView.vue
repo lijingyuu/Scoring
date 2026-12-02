@@ -119,11 +119,6 @@
         <UiAvatar :text="displayCompleted ? '创' : '?'" :size="40" :tone="displayCompleted ? 'accent' : 'sand'" />
         <view class="me-role-card__body">
           <text class="me-role-card__title display">{{ displayCompleted ? '资料已完善' : '还差一步' }}</text>
-          <text class="me-role-card__desc">
-            {{ displayCompleted
-              ? '你可以收藏赛事，并在现场输入执裁密码获得权限。'
-              : '补全头像和昵称后，才能收藏赛事与参与执裁。' }}
-          </text>
           <view class="me-role-card__tags">
             <text class="me-role-tag">收藏</text>
             <text class="me-role-tag">执裁</text>
@@ -513,14 +508,6 @@ function aboutProduct() {
   font-size: 17px;
   line-height: 1.1;
   color: var(--on-block);
-}
-
-.me-role-card__desc {
-  display: block;
-  margin-top: 4px;
-  font-size: 9px;
-  line-height: 1.6;
-  color: var(--on-block-muted);
 }
 
 .me-role-card__tags {
