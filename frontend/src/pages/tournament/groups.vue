@@ -546,6 +546,7 @@ function scoreText(match) {
 function matchAction(match) {
   const status = Number(match?.status || 0)
   if (status === 2 || status === 3) return '战报'
+  if (state.info.archived) return '只读'
   if (status === 1) return '继续'
   return '开赛'
 }
