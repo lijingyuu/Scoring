@@ -13,6 +13,16 @@
         </view>
 
         <view
+          class="tab tab--create"
+          hover-class="tab--pressed"
+          :hover-stay-time="60"
+          @tap="openCreate"
+        >
+          <view class="tab__plus" />
+          <text class="tab__label">创建</text>
+        </view>
+
+        <view
           class="tab"
           :class="{ 'is-active': active === 'me' }"
           hover-class="tab--pressed"
@@ -40,5 +50,9 @@ const emit = defineEmits(['change'])
 function onTab(id) {
   if (id === props.active) return
   emit('change', id)
+}
+
+function openCreate() {
+  uni.navigateTo({ url: '/pkg-create/sport' })
 }
 </script>
