@@ -1,9 +1,12 @@
 """Generate subset fonts for the mini-program UI.
 
-Run with the project-local venv:
+Create a local venv with the font dependencies:
+    python -m venv frontend/.venv
+    frontend/.venv/Scripts/pip install fonttools brotli
     frontend/.venv/Scripts/python.exe frontend/scripts/subset-fonts.py
 
-The source fonts live in temp/prototype/assets/fonts. Subsets are written to
+The source fonts are not kept in the repository; place them under
+temp/fonts before regenerating. Subsets are written to
 frontend/src/static/fonts, and a base64 @font-face sheet is generated for
 mp-weixin (local font paths are not reliable in WXSS).
 """
@@ -18,7 +21,7 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC_DIR = ROOT / "temp" / "prototype" / "assets" / "fonts"
+SRC_DIR = ROOT / "temp" / "fonts"
 OUT_DIR = ROOT / "frontend" / ".fonts-build"
 STYLE_DIR = ROOT / "frontend" / "src" / "styles"
 
