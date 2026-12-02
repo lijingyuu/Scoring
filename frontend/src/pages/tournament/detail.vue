@@ -280,6 +280,7 @@ import { showUiToast } from '@/composables/useUiToast'
 import { finishRouteProgress } from '@/composables/useRouteProgress'
 import { useTournamentDetailController } from '@/features/tournament-detail/controller'
 import { mockDetail, mockReferees, mockVolleyballDetail } from '@/pages/dev/mock-data'
+import { syncMockFavorite } from '@/pkg-archive/mock-archive'
 import { resolveDetailDemoMode } from '@/utils/demo'
 import { toUserMessage } from '@/utils/user-message'
 import {
@@ -560,6 +561,11 @@ async function toggleFavorite() {
       0,
       Number(mockDetailState.favoriteCount || 0) + (mockDetailState.favorite ? 1 : -1),
     )
+    syncMockFavorite({
+      id: mockDetailState.id,
+      favorite: mockDetailState.favorite,
+      favoriteCount: mockDetailState.favoriteCount,
+    })
     showUiToast(mockDetailState.favorite ? '已收藏' : '已取消收藏')
     return
   }

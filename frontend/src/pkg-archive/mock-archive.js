@@ -53,6 +53,27 @@ export function mockToggleFavorite(state, item) {
   return true
 }
 
+/** 详情页样张收藏后，同步到收藏/创建/归档列表。 */
+export function syncMockFavorite(item) {
+  if (!MOCK_ENABLED || !item?.id) return
+  const base = mockTournaments.find((entry) => entry.id === item.id) || {}
+  const merged = { ...clone(base), ...item, archived: !!item.archived }
+  for (const list of [store.favorites, store.created, store.archived]) {
+    const target = list.find((entry) => entry.id === item.id)
+    if (target) {
+      target.favorite = !!item.favorite
+      target.favoriteCount = Number(item.favoriteCount || 0)
+    }
+  }
+  if (merged.favorite) {
+    if (!store.favorites.some((entry) => entry.id === item.id)) {
+      store.favorites.unshift(merged)
+    }
+  } else {
+    store.favorites = store.favorites.filter((entry) => entry.id !== item.id)
+  }
+}
+
 export function seedMockArchived(state) {
   if (!MOCK_ENABLED || !state) return false
   state.archivedList = store.archived.map((item) => clone(item, { archived: true }))
