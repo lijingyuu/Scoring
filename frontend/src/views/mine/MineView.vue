@@ -19,25 +19,13 @@
           <view class="me-profile__body">
             <text class="eyebrow eyebrow--ink">{{ displayLoggedIn ? 'PLAYER / 2026' : 'GUEST / 2026' }}</text>
             <text class="me-name display-dynamic">{{ displayProfile?.nickname || '访客' }}</text>
-            <view class="me-tags">
-              <view class="tag me-tag">{{ displayCompleted ? '资料已完善' : '待完善资料' }}</view>
-              <view class="tag tag--paper me-tag">{{ displayLoggedIn ? '已登录' : '未登录' }}</view>
+            <view v-if="profileActionText" class="me-profile__action" hover-class="me-profile__action--pressed" @tap="runPrimary">
+              <text>{{ profileActionText }}</text>
             </view>
           </view>
 
           <view class="icon-btn icon-btn--ink icon-btn--sm" hover-class="icon-btn--pressed" @tap="runPrimary">
             <UiIcon :name="displayLoggedIn ? 'edit' : 'user'" :size="16" tone="onBlock" />
-          </view>
-        </view>
-
-        <view class="me-stats">
-          <view class="me-stats__item">
-            <text class="me-stats__value display-dynamic">{{ displayLoggedIn ? '已登录' : '访客' }}</text>
-            <text class="me-stats__label">登录 / ACCOUNT</text>
-          </view>
-          <view class="me-stats__item">
-            <text class="me-stats__value display-dynamic">{{ displayCompleted ? '已完善' : '待完善' }}</text>
-            <text class="me-stats__label">资料 / PROFILE</text>
           </view>
         </view>
       </view>
@@ -50,7 +38,7 @@
             <text class="eyebrow">MY EVENTS</text>
             <text class="me-section__title display">我的赛事</text>
           </view>
-          <text class="me-section__note">03</text>
+          <text class="me-section__note">03 ITEMS</text>
         </view>
 
         <view class="me-menu">
@@ -95,13 +83,13 @@
             <text class="eyebrow">TOOLS</text>
             <text class="me-section__title display">工具</text>
           </view>
-          <text class="me-section__note">QUICK ACCESS</text>
+          <text class="me-section__note">02 ITEMS</text>
         </view>
 
         <view class="me-menu">
           <view class="me-row-lift lift">
             <view class="me-row" hover-class="me-row--pressed" @tap="contactSupport">
-              <text class="me-row__code num">01</text>
+              <text class="me-row__code num">04</text>
               <view class="me-row__body">
                 <text class="me-row__title">反馈与帮助</text>
                 <text class="me-row__desc">复制支持邮箱，反馈问题或建议</text>
@@ -113,7 +101,7 @@
 
           <view class="me-row-lift lift">
             <view class="me-row" hover-class="me-row--pressed" @tap="aboutProduct">
-              <text class="me-row__code num">02</text>
+              <text class="me-row__code num">05</text>
               <view class="me-row__body">
                 <text class="me-row__title">关于产品</text>
                 <text class="me-row__desc">EUNOMIA / SIDELINE</text>
@@ -121,55 +109,6 @@
               <UiIcon name="info" :size="16" tone="muted" />
               <text class="me-row__arrow">→</text>
             </view>
-          </view>
-        </view>
-      </view>
-
-      <view class="me-section">
-        <view class="me-section__head">
-          <view>
-            <text class="eyebrow">ACCOUNT</text>
-            <text class="me-section__title display">账号信息</text>
-          </view>
-          <text class="me-section__note">SECURE</text>
-        </view>
-
-        <view class="me-menu">
-          <view class="me-row-lift lift">
-            <view class="me-row">
-              <text class="me-row__code num">03</text>
-              <view class="me-row__body">
-                <text class="me-row__title">登录方式</text>
-                <text class="me-row__desc">{{ displayLoggedIn ? '微信登录' : '未登录' }}</text>
-              </view>
-              <UiIcon name="user" :size="16" tone="muted" />
-            </view>
-          </view>
-
-          <view class="me-row-lift lift">
-            <view class="me-row">
-              <text class="me-row__code num">04</text>
-              <view class="me-row__body">
-                <text class="me-row__title">资料状态</text>
-                <text class="me-row__desc">{{ displayCompleted ? '已完善' : '待完善' }}</text>
-              </view>
-              <UiIcon name="check" :size="16" tone="muted" />
-            </view>
-          </view>
-        </view>
-      </view>
-
-      <view class="me-role-card">
-        <text class="me-role-card__ghost num">{{ displayCompleted ? 'C' : '?' }}</text>
-        <UiAvatar :text="displayCompleted ? '创' : '?'" :size="40" :tone="displayCompleted ? 'accent' : 'sand'" />
-        <view class="me-role-card__body">
-          <text class="me-role-card__title display">{{ displayCompleted ? '资料已完善' : '还差一步' }}</text>
-          <view class="me-role-card__tags">
-            <text class="me-role-tag">收藏</text>
-            <text class="me-role-tag">执裁</text>
-          </view>
-          <view class="me-role-card__actions">
-            <UiButton variant="accent" size="sm" @tap="runPrimary">{{ primaryLabel }}</UiButton>
           </view>
         </view>
       </view>
@@ -183,7 +122,6 @@
 import { computed } from 'vue'
 import AppTopbar from '@/components/layout/AppTopbar.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
-import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useProfileController } from '@/features/profile/controller'
@@ -201,10 +139,10 @@ const initial = computed(() => {
   return name ? name.slice(0, 1) : '?'
 })
 
-const primaryLabel = computed(() => {
-  if (controller.primaryAction.value === 'login') return '微信登录'
-  if (controller.primaryAction.value === 'complete-profile') return '完善资料'
-  return '编辑资料'
+const profileActionText = computed(() => {
+  if (!displayLoggedIn.value) return '微信登录'
+  if (!displayCompleted.value) return '完善资料'
+  return ''
 })
 
 let initialized = false
@@ -329,6 +267,23 @@ function aboutProduct() {
   line-height: 0.95;
   letter-spacing: -0.02em;
   color: var(--on-block);
+}
+
+.me-profile__action {
+  display: inline-flex;
+  align-self: flex-start;
+  min-height: 24px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 0 8px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.me-profile__action--pressed {
+  filter: brightness(0.94);
 }
 
 .me-tags {
