@@ -40,7 +40,7 @@
 | 明暗模式 | 默认跟随系统，支持手动覆盖，持久化 |
 | 实施范围 | 全部 26 个路由 |
 | 数据缺口 | **严格只用现有接口**；不改控制器/后端；缺字段删除或换真实字段 |
-| 演示数据 | `VITE_USE_MOCK` 环境变量驱动；`build:mp-weixin:demo` 读 `.env.demo`，普通 build 走真实接口 |
+| 运行数据 | 已废除 runtime mock 与 demo 构建；所有页面走真实后端。本地开发用 H2 + dev 固定身份，完整验收用 MySQL |
 | 字体 | 子集化内嵌：Barlow Condensed 数字/拉丁，Smiley Sans 固定 UI 文案；动态中文统一系统黑体 |
 | 一级导航 | 单页双视图常驻：赛事/我的在同一页面 `v-show` 切换，底栏与背景不重建 |
 | 硬投影 | 不使用 `filter`：用 `.lift` 纯色伪元素层 + `clip-path` 复刻切角硬阴影 |
@@ -576,10 +576,22 @@ rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/sr
 - 页面：`bracket` 轮次列 + 冠军区 + 第三名；`groups` 积分榜/赛程/编排三页签；`team-match` 子项开赛/继续/战报 + 提前结算；`team-lineup` 双方槽位/接力顺序 + 行内选人。
 - 共享：`ManageHero`、`DivisionTabs`、`LockOverlay`、`styles/tournament.css`；组别与轮次不换行，签表区域是唯一横向滚动区。
 - 入口：详情组别卡进入 `bracket` 或 `groups`；赛程比赛进入记分/团体对阵；团体赛结算进入 `team-record`。
-- 样张：`pages/dev/mock-p7.js`（签表、分组积分、淘汰赛预览、团体对阵、名单），直开路由验收。
+- 本地联调：真实 H2 后端 + dev 固定身份；签表、分组、团体对阵和名单均通过真实接口读取。
 - 边界：接力记分 `team-relay` 仍属 P8；接力名单保存后可进入，但记分页未实现。
 
 **出口**：详情 → 赛程 → 开赛 → 记分 → 战报整条链走通。
+
+---
+
+### P7.1 · 去除 runtime mock 与 demo 构建
+
+- 删除 `frontend/src/pages/dev/**`、`pkg-create/mock-create.js`、`pkg-manage/mock-manage.js` 与全部 mock 测试。
+- 删除 `utils/demo.js`、`VITE_USE_MOCK`、`.env.demo`、`*:demo` npm scripts。
+- 页面移除 `MOCK_ENABLED` / `resolveDemoMode` / `?mock=1` / `?step=editor` 分支，统一走真实控制器。
+- 本地后端新增 `scripts/start-local-h2.ps1`：H2 内存库、关闭 Flyway、`schema-h2.sql` 初始化。
+- dev profile 未配置微信凭据时固定落到 `dev_mock_web_debug` 用户，避免每次 wx.login 新建用户；生产 profile 不受影响。
+- 真实后端已验证：微信登录、用户资料、创建赛事、详情、签表、个人记分、分组赛程、团体对阵、团体名单。
+- 边界：H2 重启清空数据；P8/P9 仍未实现。
 
 ---
 
@@ -670,6 +682,7 @@ rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
 | P5 建赛流程 | 已完成 | ec77846 / 5315a92 / 5eac2a8 / 228d0bd / 1356302 / c19736a / f81a859 | 2026-12-02 | 四步建赛、多组别、平均换行、内联自定义排名、样张跳过资料门槛；文案红线与 copy-guard；601 tests；胶囊安全区缓存修复 |
 | P6 队伍管理 + 归档 | 已完成 | 484f6a9 / c294139 / 8f8a66d / 7137383 / a5304bb / 56035df | 2026-12-02 | 队伍/选手名单、成员页、队伍编辑、收藏/创建/归档列表；我的与详情入口；样张本地增删改与取消归档；615 tests；H5/小程序明暗与截图通过 |
 | P7 赛程与团体 | 待验收 | 56035df / 555dc27 / 14d8dde / 148c626 | 2026-12-02 | 签表、分组积分/赛程/编排、团体对阵、出场名单；详情组别卡进入赛程；团体赛进入 team-record；接力记分留 P8；620 tests；H5/小程序明暗截图通过 |
+| P7.1 去除 mock | 进行中 | | 2026-12-02 | 删除前端 runtime mock/demo 构建；H2 本地启动脚本；dev 固定身份；真实后端已验证登录、建赛、详情、签表、记分、分组、团体对阵、名单 |
 | P8 接力记分 | 待开始 | | | |
 | P9 登录确认 + 收尾 | 待开始 | | | 签名页已在 P4 完成 |
 

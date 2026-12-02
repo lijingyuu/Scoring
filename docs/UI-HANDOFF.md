@@ -138,5 +138,5 @@ rg "<style|rpx|--theme-|show[A-Z]|Visible|activeTab" frontend/src
 3. **WXSS 不支持通配选择器 `*`，组件内也不支持标签选择器。**
    不要写 `.lift > *`；影子层在下、内容在上由每张卡片自己的 `position: relative; z-index: 1` 保证。
    改完 WXSS 后用开发者工具自带的 `wcsc -lc` 过一遍（`resources/app.asar.unpacked/node_modules/wcc-exec/wcsc.exe`），`*` 会直接报 `error at token '*'`。
-4. **样张数据只走 `VITE_USE_MOCK`。**
-   `pages/dev/mock-scoreboard.js` 是记分板的本地样张控制器，只在 `MOCK_ENABLED=true` 的 demo 构建里被选中；普通构建走 `features/badminton-scoreboard/controller.js`。不要在页面里硬编码 mock 分支或默认样张。
+4. **页面只使用真实后端。**
+   `frontend/src/pages/dev` 与 `VITE_USE_MOCK` / demo 构建已移除；所有页面直接使用 `features/**` 控制器和 `utils/request`。不要重新引入运行时 mock、默认样张或 `?mock=1` 分支。本地开发用 `scripts/start-local-h2.ps1` 启动真实 H2 后端。
