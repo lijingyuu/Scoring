@@ -253,7 +253,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import {
   onBackPress,
   onLoad,
@@ -279,9 +279,6 @@ import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { finishRouteProgress } from '@/composables/useRouteProgress'
 import { useTournamentDetailController } from '@/features/tournament-detail/controller'
-import { mockDetail, mockReferees, mockVolleyballDetail } from '@/pages/dev/mock-data'
-import { syncMockFavorite } from '@/pages/dev/mock-archive'
-import { resolveDetailDemoMode } from '@/utils/demo'
 import { toUserMessage } from '@/utils/user-message'
 import {
   divisionRuleText,
@@ -300,19 +297,6 @@ import { openThemeSheet } from '@/store/theme'
 const controller = useTournamentDetailController()
 const { state } = controller
 
-const mockMode = ref(false)
-const mockDetailState = reactive({
-  ...mockDetail,
-  divisions: mockDetail.divisions.map((item) => ({ ...item })),
-})
-
-function applyMockDetail(source) {
-  Object.assign(mockDetailState, {
-    ...source,
-    divisions: source.divisions.map((item) => ({ ...item })),
-  })
-}
-const mockRefereeList = ref([])
 const showReferees = ref(false)
 
 const refereeModal = ref(false)
@@ -323,21 +307,16 @@ const refereePassword = ref('')
 const refereeError = ref('')
 const scorerPassword = ref('')
 const adminPassword = ref('')
-const mockAuthLoading = ref(false)
 
-const detail = computed(() => (mockMode.value ? mockDetailState : state.detail))
-const loading = computed(() => (mockMode.value ? false : state.loading))
-const errorText = computed(() => (
-  mockMode.value ? '' : toUserMessage(state.error, '赛事详情加载失败')
-))
+const detail = computed(() => state.detail)
+const loading = computed(() => state.loading)
+const errorText = computed(() => toUserMessage(state.error, '赛事详情加载失败'))
 
-const isArchived = computed(() => (mockMode.value ? false : controller.isArchived.value))
-const isCreator = computed(() => (mockMode.value ? true : controller.isCreator.value))
-const isMultiDivision = computed(() => (mockMode.value ? true : controller.isMultiDivision.value))
-const canArchive = computed(() => (mockMode.value ? true : controller.canArchive.value))
-const canManageRefereeList = computed(() => (
-  mockMode.value ? true : controller.canManageRefereeList.value
-))
+const isArchived = computed(() => state.isArchived === true)
+const isCreator = computed(() => state.isCreator === true)
+const isMultiDivision = computed(() => state.isMultiDivision === true)
+const canArchive = computed(() => state.canArchive === true)
+const canManageRefereeList = computed(() => state.canManageRefereeList === true)
 
 const divisions = computed(() => {
   const list = detail.value?.divisions
@@ -447,72 +426,40 @@ const archiveMetrics = computed(() => [
   { value: pad2(knockoutReady.value), label: '签表' },
 ])
 
-const referees = computed(() => (mockMode.value ? mockRefereeList.value : state.referees))
-const refereesLoading = computed(() => (mockMode.value ? false : state.refereesLoading))
-const refereeAuthLoading = computed(() => (mockMode.value ? mockAuthLoading.value : state.refereeAuthLoading))
-const archiveSaving = computed(() => (mockMode.value ? false : state.archiveSaving))
-const passwordSaving = computed(() => (mockMode.value ? false : state.passwordSaving))
+const referees = computed(() => state.referees)
+const refereesLoading = computed(() => state.refereesLoading)
+const refereeAuthLoading = computed(() => state.refereeAuthLoading)
+const archiveSaving = computed(() => state.archiveSaving)
+const passwordSaving = computed(() => state.passwordSaving)
 
 onLoad((options = {}) => {
-  mockMode.value = resolveDetailDemoMode(options)
-  if (mockMode.value) {
-    const source = String(options?.id || '') === 'mock-2' ? mockVolleyballDetail : mockDetail
-    applyMockDetail(source)
-    mockRefereeList.value = mockReferees.map((item) => ({ ...item }))
-  }
   controller.onLoad(options)
 })
 
 onShow(() => {
   finishRouteProgress()
-  if (!mockMode.value) controller.onShow()
+  controller.onShow()
 })
 
 onPullDownRefresh(async () => {
-  if (mockMode.value) {
-    uni.stopPullDownRefresh()
-    return
-  }
   await controller.onPullDownRefresh()
   uni.stopPullDownRefresh()
 })
 
 onBackPress(() => controller.onBackPress())
 
-onShareAppMessage(() => {
-  if (mockMode.value) {
-    return {
-      title: detail.value?.name || 'EUNOMIA 赛事详情',
-      path: '/pages/tournament/detail?id=' + (detail.value?.id || 'mock-1') + '&mock=1',
-    }
-  }
-  return controller.share.appMessage()
-})
-
-onShareTimeline(() => {
-  if (mockMode.value) {
-    return {
-      title: detail.value?.name || 'EUNOMIA 赛事详情',
-      query: 'id=' + (detail.value?.id || 'mock-1') + '&mock=1',
-    }
-  }
-  return controller.share.timeline()
-})
+onShareAppMessage(() => controller.share.appMessage())
+onShareTimeline(() => controller.share.timeline())
 
 function goBack() {
   controller.actions.goBack()
 }
 
 function reload() {
-  if (mockMode.value) return
   controller.actions.loadDetail()
 }
 
 function goTeams() {
-  if (mockMode.value && detail.value?.id) {
-    uni.navigateTo({ url: '/pkg-manage/teams?id=' + encodeURIComponent(detail.value.id) })
-    return
-  }
   controller.actions.goTeams()
 }
 
@@ -552,20 +499,6 @@ function divisionShortName(name) {
 
 async function toggleFavorite() {
   if (isArchived.value) return
-  if (mockMode.value) {
-    mockDetailState.favorite = !mockDetailState.favorite
-    mockDetailState.favoriteCount = Math.max(
-      0,
-      Number(mockDetailState.favoriteCount || 0) + (mockDetailState.favorite ? 1 : -1),
-    )
-    syncMockFavorite({
-      id: mockDetailState.id,
-      favorite: mockDetailState.favorite,
-      favoriteCount: mockDetailState.favoriteCount,
-    })
-    showUiToast(mockDetailState.favorite ? '已收藏' : '已取消收藏')
-    return
-  }
   await controller.actions.toggleFavorite()
 }
 
@@ -576,17 +509,8 @@ function groupStateText(division) {
   return '赛程未生成'
 }
 
-/** 样张构建里从组别卡直接进入记分板/阵容，用于无后端验收。 */
 function openDivisionSchedule(division) {
   if (!detail.value?.id) return
-  if (mockMode.value) {
-    const tournamentType = Number(division?.tournamentType ?? detail.value?.tournamentType ?? 0)
-    const route = tournamentType === 0 ? '/pages/tournament/bracket' : '/pages/tournament/groups'
-    let url = route + '?id=' + encodeURIComponent(detail.value.id)
-    if (division?.divisionId) url += '&divisionId=' + encodeURIComponent(division.divisionId)
-    uni.navigateTo({ url })
-    return
-  }
   controller.actions.goDivision(division)
 }
 
@@ -601,19 +525,6 @@ async function submitRefereeAuth() {
   const password = refereePassword.value.trim()
   if (!password) {
     refereeError.value = '请输入裁判密码'
-    return
-  }
-  if (mockMode.value) {
-    if (password.length < 8) {
-      refereeError.value = '密码不少于 8 位数字'
-      return
-    }
-    mockAuthLoading.value = true
-    setTimeout(() => {
-      mockAuthLoading.value = false
-      refereeModal.value = false
-      showUiToast('已获得现场执裁权限')
-    }, 350)
     return
   }
   refereeError.value = ''
@@ -635,28 +546,18 @@ function openArchive() {
 }
 
 async function confirmArchive() {
-  if (mockMode.value) {
-    archiveModal.value = false
-    showUiToast('已归档')
-    return
-  }
   const ok = await controller.actions.archiveTournament()
   if (ok) archiveModal.value = false
 }
 
 async function toggleRefereeList() {
   showReferees.value = !showReferees.value
-  if (showReferees.value && !mockMode.value) {
+  if (showReferees.value) {
     await controller.actions.loadReferees()
   }
 }
 
 async function removeReferee(referee) {
-  if (mockMode.value) {
-    mockRefereeList.value = mockRefereeList.value.filter((item) => item.userId !== referee.userId)
-    showUiToast('已移除')
-    return
-  }
   await controller.actions.removeReferee(referee.userId)
 }
 
@@ -667,11 +568,6 @@ function openPassword() {
 }
 
 async function savePasswords() {
-  if (mockMode.value) {
-    passwordModal.value = false
-    showUiToast('密码已更新')
-    return
-  }
   const ok = await controller.actions.updateRefereePasswords({
     scorerPassword: scorerPassword.value,
     adminPassword: adminPassword.value,

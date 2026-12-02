@@ -206,11 +206,9 @@ import UiIcon from '@/components/ui/UiIcon.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import UiStamp from '@/components/ui/UiStamp.vue'
 import { useVolleyballRecordController } from '@/features/volleyball-record/controller'
-import { useDemoVolleyballRecordController } from '@/pages/dev/mock-record'
 import { useReportExport } from '@/composables/useReportExport'
 import { showUiToast } from '@/composables/useUiToast'
 import { openThemeSheet } from '@/store/theme'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { buildVolleyballReportModel } from '@/utils/report-export/model'
 import { buildGameStartSideMap, isSideSwappedForGame } from '@/utils/volleyball-sides'
 import { toUserMessage } from '@/utils/user-message'
@@ -224,9 +222,7 @@ import {
   winnerText,
 } from '@/utils/report-display'
 
-const controller = MOCK_ENABLED
-  ? useDemoVolleyballRecordController()
-  : useVolleyballRecordController()
+const controller = useVolleyballRecordController()
 
 const {
   loading,

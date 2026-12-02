@@ -89,20 +89,17 @@ import UiModal from '@/components/ui/UiModal.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useArchiveDetailController } from '@/features/archive-detail/controller'
-import { mockUnarchive, seedMockArchived } from '@/pages/dev/mock-archive'
 import { ensureAuth } from '@/store/auth'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { pad2 } from '@/utils/display'
 import { toUserMessage } from '@/utils/user-message'
 
 const controller = useArchiveDetailController()
 const { state } = controller
 
-const mockMode = MOCK_ENABLED
 const actionError = ref('')
 const unarchiving = ref(false)
 
-const guest = computed(() => (mockMode ? false : controller.isGuest.value))
+const guest = computed(() => controller.isGuest.value)
 const errorText = computed(() => toUserMessage(state.error, '加载归档失败'))
 
 function goBack() {
@@ -110,10 +107,6 @@ function goBack() {
 }
 
 function reload() {
-  if (mockMode) {
-    seedMockArchived(state)
-    return
-  }
   controller.actions.fetchArchived()
 }
 
@@ -135,10 +128,7 @@ async function confirmUnarchive() {
   if (!decision || unarchiving.value) return
   unarchiving.value = true
   actionError.value = ''
-  const result = mockMode
-    ? mockUnarchive(state, decision.tournamentId)
-    : await controller.actions.confirmPendingDecision()
-  if (mockMode) state.pendingDecision = null
+  const result = await controller.actions.confirmPendingDecision()
   unarchiving.value = false
   if (!result?.ok) {
     actionError.value = toUserMessage(result?.error, '取消归档失败')
@@ -157,10 +147,6 @@ async function login() {
 }
 
 onShow(() => {
-  if (mockMode) {
-    seedMockArchived(state)
-    return
-  }
   controller.onShow()
 })
 </script>

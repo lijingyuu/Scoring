@@ -256,13 +256,9 @@ import UiError from '@/components/ui/UiError.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useVolleyballLineupController } from '@/features/volleyball-lineup/controller'
-import { useDemoVolleyballLineupController } from '@/pages/dev/mock-volleyball-lineup'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { navigateBackOrHome } from '@/utils/back-navigation'
 
-const controller = MOCK_ENABLED
-  ? useDemoVolleyballLineupController()
-  : useVolleyballLineupController()
+const controller = useVolleyballLineupController()
 const state = reactive(controller.state)
 
 const {

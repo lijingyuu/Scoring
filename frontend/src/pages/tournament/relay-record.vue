@@ -155,10 +155,8 @@ import UiError from '@/components/ui/UiError.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { useTournamentRelayRecordController } from '@/features/tournament-relay-record/controller'
-import { useDemoRelayRecordController } from '@/pages/dev/mock-record'
 import { useReportExport } from '@/composables/useReportExport'
 import { openThemeSheet } from '@/store/theme'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { buildRelayReportModel } from '@/utils/report-export/model'
 import { toUserMessage } from '@/utils/user-message'
 import {
@@ -171,9 +169,7 @@ import {
   winnerText,
 } from '@/utils/report-display'
 
-const controller = MOCK_ENABLED
-  ? useDemoRelayRecordController()
-  : useTournamentRelayRecordController()
+const controller = useTournamentRelayRecordController()
 const state = reactive(controller.state)
 
 const {

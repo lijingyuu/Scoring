@@ -157,10 +157,8 @@ import UiError from '@/components/ui/UiError.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { useTournamentIndividualRecordController } from '@/features/tournament-individual-record/controller'
-import { useDemoIndividualRecordController } from '@/pages/dev/mock-record'
 import { useReportExport } from '@/composables/useReportExport'
 import { openThemeSheet } from '@/store/theme'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { buildIndividualReportModel } from '@/utils/report-export/model'
 import { toUserMessage } from '@/utils/user-message'
 import {
@@ -171,9 +169,7 @@ import {
   signatureCount,
 } from '@/utils/report-display'
 
-const controller = MOCK_ENABLED
-  ? useDemoIndividualRecordController()
-  : useTournamentIndividualRecordController()
+const controller = useTournamentIndividualRecordController()
 const state = reactive(controller.state)
 
 const {

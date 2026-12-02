@@ -523,15 +523,11 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useBadmintonScoreboardController } from '@/features/badminton-scoreboard/controller'
-import { useDemoScoreboardController } from '@/pages/dev/mock-scoreboard'
 import { navigateBackOrHome } from '@/utils/back-navigation'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { useTheme } from '@/store/theme'
 import { deriveCourtView } from './court-position'
 
-const controller = MOCK_ENABLED
-  ? useDemoScoreboardController()
-  : useBadmintonScoreboardController()
+const controller = useBadmintonScoreboardController()
 const state = reactive(controller.state)
 const { openThemeSheet } = useTheme()
 

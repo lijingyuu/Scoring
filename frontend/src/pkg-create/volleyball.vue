@@ -317,9 +317,6 @@ import {
   defaultBaseTemplateForRankingMode,
   getRankingCriterionGroups,
 } from '@/utils/ranking-options'
-import { MOCK_ENABLED } from '@/utils/demo'
-import { mockCreateSuccess, seedMockVolleyball } from '@/pkg-create/mock-create'
-
 const controller = useCreateVolleyballController()
 const {
   state,
@@ -327,8 +324,6 @@ const {
   rankingEnabled,
   volleyballRankingOptions,
 } = controller
-
-seedMockVolleyball(state)
 
 const steps = ['基础', '赛制', '球队', '裁判']
 const step = ref(1)
@@ -467,15 +462,13 @@ function prevStep() {
 
 function nextStep() {
   localError.value = ''
-  if (!MOCK_ENABLED) {
-    if (step.value === 1 && !state.form.name.trim()) {
-      localError.value = '请输入赛事名称'
-      return
-    }
-    if (step.value === 3 && state.form.teams.length < 2) {
-      localError.value = '至少需要 2 支球队'
-      return
-    }
+  if (step.value === 1 && !state.form.name.trim()) {
+    localError.value = '请输入赛事名称'
+    return
+  }
+  if (step.value === 3 && state.form.teams.length < 2) {
+    localError.value = '至少需要 2 支球队'
+    return
   }
   if (step.value >= 4) {
     submit()
@@ -487,10 +480,6 @@ function nextStep() {
 async function submit() {
   if (state.submitting) return
   localError.value = ''
-  if (MOCK_ENABLED) {
-    mockCreateSuccess()
-    return
-  }
   const result = await controller.actions.createTournament()
   if (result?.ok === false) {
     const message = result.error || state.formError || '创建失败，请检查填写内容'
@@ -504,10 +493,6 @@ function goBack() {
 }
 
 onShow(() => {
-  if (MOCK_ENABLED) {
-    controller.actions.consumeCustomRankingResult()
-    return
-  }
   controller.onShow()
 })
 

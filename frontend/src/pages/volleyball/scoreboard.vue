@@ -508,14 +508,10 @@ import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useVolleyballScoreboardController } from '@/features/volleyball-scoreboard/controller'
-import { useDemoVolleyballScoreboardController } from '@/pages/dev/mock-volleyball-scoreboard'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { navigateBackOrHome } from '@/utils/back-navigation'
 import { useTheme } from '@/store/theme'
 
-const controller = MOCK_ENABLED
-  ? useDemoVolleyballScoreboardController()
-  : useVolleyballScoreboardController()
+const controller = useVolleyballScoreboardController()
 const state = reactive(controller.state)
 
 const {

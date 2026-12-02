@@ -179,23 +179,13 @@ import UiModal from '@/components/ui/UiModal.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useManageTeamEditController } from '@/features/manage-team-edit/controller'
-import {
-  mockAddMember,
-  mockRemoveMember,
-  mockSaveMemberEdit,
-  mockSaveTeamName,
-  mockSetCaptain,
-  seedMockTeamEdit,
-} from '@/pkg-manage/mock-manage'
 import { memberNumberText, memberTags } from '@/pkg-manage/utils/roster'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { pad2 } from '@/utils/display'
 import { toUserMessage } from '@/utils/user-message'
 
 const controller = useManageTeamEditController()
 const { state, sortedMembers } = controller
 
-const mockMode = MOCK_ENABLED
 const actionError = ref('')
 const errorText = computed(() => toUserMessage(state.error, '加载队伍失败'))
 
@@ -208,10 +198,6 @@ function goBack() {
 }
 
 function reload() {
-  if (mockMode) {
-    seedMockTeamEdit(state, state.participantId)
-    return
-  }
   controller.actions.loadTeam()
 }
 
@@ -225,18 +211,14 @@ function fail(result, fallback) {
 
 async function saveName() {
   beginAction()
-  const result = mockMode
-    ? mockSaveTeamName(state, state.teamNameInput)
-    : await controller.actions.saveTeamName()
+  const result = await controller.actions.saveTeamName()
   if (!result?.ok) return fail(result, '保存失败')
   showUiToast('已保存')
 }
 
 async function addMember() {
   beginAction()
-  const result = mockMode
-    ? mockAddMember(state, state.newMember)
-    : await controller.actions.addMember()
+  const result = await controller.actions.addMember()
   if (!result?.ok) return fail(result, '添加失败')
   state.newMember.name = ''
   state.newMember.jerseyNumber = ''
@@ -256,9 +238,7 @@ function cancelEdit() {
 
 async function saveEdit() {
   beginAction()
-  const result = mockMode
-    ? mockSaveMemberEdit(state, state.memberDraft)
-    : await controller.actions.saveMemberEdit()
+  const result = await controller.actions.saveMemberEdit()
   if (!result?.ok) return fail(result, '保存失败')
   state.memberDraft.memberId = ''
   showUiToast('已保存')
@@ -266,9 +246,7 @@ async function saveEdit() {
 
 async function setCaptain(member) {
   beginAction()
-  const result = mockMode
-    ? mockSetCaptain(state, member)
-    : await controller.actions.setCaptain(member)
+  const result = await controller.actions.setCaptain(member)
   if (!result?.ok) return fail(result, '设置失败')
   showUiToast('已设为队长')
 }
@@ -286,19 +264,12 @@ async function confirmRemove() {
   const decision = state.pendingDecision
   if (!decision) return
   beginAction()
-  const result = mockMode
-    ? mockRemoveMember(state, decision.memberId)
-    : await controller.actions.confirmPendingDecision()
-  if (mockMode) state.pendingDecision = null
+  const result = await controller.actions.confirmPendingDecision()
   if (!result?.ok) return fail(result, '删除失败')
   showUiToast('已删除')
 }
 
 onLoad((options = {}) => {
-  if (mockMode) {
-    seedMockTeamEdit(state, options?.participantId)
-    return
-  }
   controller.onLoad(options)
 })
 </script>

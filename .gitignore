@@ -55,7 +55,6 @@ outputs/
 .env
 .env.*
 !.env.example
-!.env.demo
 
 # Agent skills 锁文件（随 .agents/ 本地化）
 skills-lock.json

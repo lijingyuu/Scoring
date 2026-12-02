@@ -180,31 +180,21 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import AppTopbar from '@/components/layout/AppTopbar.vue'
 import UiAvatar from '@/components/ui/UiAvatar.vue'
 import UiButton from '@/components/ui/UiButton.vue'
 import UiIcon from '@/components/ui/UiIcon.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useProfileController } from '@/features/profile/controller'
-import { mockProfile } from '@/pages/dev/mock-data'
-import { resolveDemoMode } from '@/utils/demo'
 import { toUserMessage } from '@/utils/user-message'
 
 const controller = useProfileController()
 const { state } = controller
 
-const mockMode = ref(false)
-
-const displayProfile = computed(() => (
-  mockMode.value ? mockProfile : controller.profile.value
-))
-const displayLoggedIn = computed(() => (
-  mockMode.value ? true : controller.isLoggedIn.value
-))
-const displayCompleted = computed(() => (
-  mockMode.value ? true : controller.profileCompleted.value
-))
+const displayProfile = computed(() => controller.profile.value)
+const displayLoggedIn = computed(() => controller.isLoggedIn.value)
+const displayCompleted = computed(() => controller.profileCompleted.value)
 
 const initial = computed(() => {
   const name = displayProfile.value?.nickname || ''
@@ -212,7 +202,6 @@ const initial = computed(() => {
 })
 
 const primaryLabel = computed(() => {
-  if (mockMode.value) return '编辑资料'
   if (controller.primaryAction.value === 'login') return '微信登录'
   if (controller.primaryAction.value === 'complete-profile') return '完善资料'
   return '编辑资料'
@@ -221,11 +210,10 @@ const primaryLabel = computed(() => {
 let initialized = false
 
 /** 视图由宿主页挂载一次；之后切 Tab 不再重新初始化。 */
-function init(options = {}) {
+function init() {
   if (initialized) return
   initialized = true
-  mockMode.value = resolveDemoMode(options)
-  if (!mockMode.value) controller.onShow()
+  controller.onShow()
 }
 
 function onShow() {
@@ -235,10 +223,6 @@ function onShow() {
 defineExpose({ init, onShow })
 
 async function runPrimary() {
-  if (mockMode.value) {
-    showUiToast('资料已是最新')
-    return
-  }
   const result = await controller.actions.runPrimaryAction()
   if (result && result.ok === false && result.error) {
     showUiToast(toUserMessage(result.error, '操作失败，请稍后重试'))
@@ -246,13 +230,6 @@ async function runPrimary() {
 }
 
 function openArchive(type) {
-  if (mockMode.value) {
-    const url = type === 'archived'
-      ? '/pkg-archive/archived'
-      : '/pkg-archive/mine-list?type=' + type
-    uni.navigateTo({ url })
-    return
-  }
   if (type === 'favorites') {
     controller.actions.openFavorites()
     return

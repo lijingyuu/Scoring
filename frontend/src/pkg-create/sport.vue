@@ -54,32 +54,19 @@ import AppShell from '@/components/layout/AppShell.vue'
 import CreateHero from '@/components/create/CreateHero.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { useCreateSportController } from '@/features/create-sport/controller'
-import { MOCK_ENABLED } from '@/utils/demo'
 
 const controller = useCreateSportController()
 const { state } = controller
 
 function openBadminton() {
-  if (MOCK_ENABLED) {
-    uni.navigateTo({ url: '/pkg-create/index' })
-    return
-  }
   controller.actions.openBadminton()
 }
 
 function openVolleyball() {
-  if (MOCK_ENABLED) {
-    uni.navigateTo({ url: '/pkg-create/volleyball' })
-    return
-  }
   controller.actions.openVolleyball()
 }
 
 onLoad(() => {
-  if (MOCK_ENABLED) {
-    state.checkingProfile = false
-    return
-  }
   controller.onLoad()
 })
 </script>

@@ -208,8 +208,6 @@ import UiTag from '@/components/ui/UiTag.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { startRouteProgress } from '@/composables/useRouteProgress'
 import { useLobbyController } from '@/features/lobby/controller'
-import { mockTournaments } from '@/pages/dev/mock-data'
-import { resolveDemoMode } from '@/utils/demo'
 import { toUserMessage } from '@/utils/user-message'
 import {
   participantLabel,
@@ -228,8 +226,6 @@ const { state } = controller
 
 const keyword = ref('')
 const submittedKeyword = ref('')
-const mockMode = ref(false)
-const mockList = ref([])
 const sportFilter = ref('all')
 const statusFilter = ref('all')
 const sortMode = ref('live')
@@ -251,14 +247,13 @@ const statusFilters = [
 
 const hasSearched = computed(() => !!submittedKeyword.value)
 
-const sourceList = computed(() => {
-  if (mockMode.value) return mockList.value
-  return Array.isArray(state.tournaments) ? state.tournaments : []
-})
+const sourceList = computed(() => (
+  Array.isArray(state.tournaments) ? state.tournaments : []
+))
 
-const loading = computed(() => (mockMode.value ? false : state.loading))
+const loading = computed(() => state.loading)
 const errorText = computed(() => (
-  mockMode.value || !hasSearched.value
+  !hasSearched.value || !state.error
     ? ''
     : toUserMessage(state.error, '赛事数据加载失败')
 ))
@@ -273,15 +268,7 @@ const stats = computed(() => {
 })
 
 const filteredList = computed(() => {
-  const query = submittedKeyword.value.trim().toLowerCase()
   let list = sourceList.value.slice()
-
-  if (mockMode.value && query) {
-    list = list.filter((item) => (
-      String(item.name || '').toLowerCase().includes(query)
-      || String(item.location || '').toLowerCase().includes(query)
-    ))
-  }
 
   if (sportFilter.value === 'badminton') {
     list = list.filter((item) => Number(item.sportType) === 0)
@@ -332,26 +319,19 @@ let lastRefreshedAt = Date.now()
 function init(options = {}) {
   if (initialized) return
   initialized = true
-  mockMode.value = resolveDemoMode(options)
-  if (mockMode.value) {
-    mockList.value = mockTournaments.map((item) => ({ ...item }))
-  }
   const initialKeyword = String(options?.keyword || '').trim()
   if (initialKeyword) {
     keyword.value = initialKeyword
     submittedKeyword.value = initialKeyword
     controller.actions.setKeyword(initialKeyword)
-    if (!mockMode.value) controller.actions.fetchTournaments()
-  } else if (mockMode.value && String(options?.landing || '') !== '1') {
-    keyword.value = '2026'
-    submittedKeyword.value = '2026'
+    controller.actions.fetchTournaments()
   }
   loadRecent()
 }
 
 /** 切回大厅或从详情返回时保留现状；数据超过 20 秒才静默刷新。 */
 function onShow() {
-  if (!initialized || mockMode.value) return
+  if (!initialized) return
   if (!hasSearched.value || !state.tournaments.length) return
   const now = Date.now()
   if (now - lastRefreshedAt < 20000) return
@@ -360,7 +340,7 @@ function onShow() {
 }
 
 async function refresh() {
-  if (mockMode.value || !hasSearched.value) return
+  if (!hasSearched.value) return
   await controller.onPullDownRefresh()
 }
 
@@ -406,7 +386,6 @@ async function submitSearch() {
   statusFilter.value = 'all'
   controller.actions.setKeyword(query)
   saveRecent(query)
-  if (mockMode.value) return
   await controller.actions.fetchTournaments()
   lastRefreshedAt = Date.now()
 }
@@ -478,14 +457,6 @@ function openDetail(item) {
 }
 
 async function toggleFavorite(item) {
-  if (mockMode.value) {
-    const target = mockList.value.find((entry) => entry.id === item.id)
-    if (!target) return
-    target.favorite = !target.favorite
-    target.favoriteCount = Math.max(0, Number(target.favoriteCount || 0) + (target.favorite ? 1 : -1))
-    showUiToast(target.favorite ? '已收藏' : '已取消收藏')
-    return
-  }
   await controller.actions.toggleFavorite(item)
 }
 </script>

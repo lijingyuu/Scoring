@@ -1,6 +1,5 @@
 import { getCurrentInstance, ref } from 'vue'
 import { showUiToast } from '@/composables/useUiToast'
-import { MOCK_ENABLED } from '@/utils/demo'
 import {
   buildReportFileName,
   canvasToTempFilePath,
@@ -79,30 +78,6 @@ export function useReportExport(buildModel) {
       }
     } finally {
       saving.value = false
-    }
-  }
-
-  if (MOCK_ENABLED) {
-    // 样张验收钩子：自动化直接触发生成/保存，不参与正式构建
-    const hook = {
-      generate,
-      save,
-      close,
-      state: () => ({
-        generating: generating.value,
-        previewVisible: previewVisible.value,
-        previewPath: previewPath.value,
-      }),
-    }
-    if (typeof globalThis !== 'undefined') globalThis.__REPORT_EXPORT_ACTION__ = hook
-    if (typeof wx !== 'undefined') wx.__REPORT_EXPORT_ACTION__ = hook
-    try {
-      if (typeof getApp === 'function') {
-        const app = getApp()
-        if (app) app.__REPORT_EXPORT_ACTION__ = hook
-      }
-    } catch (_) {
-      // App 尚未就绪时忽略
     }
   }
 

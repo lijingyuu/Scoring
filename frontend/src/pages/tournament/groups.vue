@@ -404,22 +404,13 @@ import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import UiStatus from '@/components/ui/UiStatus.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useTournamentGroupsController } from '@/features/tournament-groups/controller'
-import {
-  mockApplyRankingTemplate,
-  mockChangeGroupDivision,
-  mockGenerateKnockout,
-  mockPreviewKnockout,
-  seedMockGroups,
-} from '@/pages/dev/mock-p7'
 import { groupLabel } from '@/pages/tournament/tournament-display'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { pad2, statusLabel, statusTone } from '@/utils/display'
 import { toUserMessage } from '@/utils/user-message'
 
 const controller = useTournamentGroupsController()
 const { state } = controller
 
-const mockMode = MOCK_ENABLED
 const tabs = [
   { id: 'standings', label: '积分榜' },
   { id: 'schedule', label: '赛程' },
@@ -504,20 +495,11 @@ function goBack() {
 }
 
 function reload() {
-  if (mockMode) {
-    seedMockGroups(state, { divisionId: state.divisionId })
-    activeGroupNo.value = 1
-    return
-  }
   controller.actions.loadData(state.tournamentId)
 }
 
 function switchDivision(division) {
-  if (mockMode) {
-    mockChangeGroupDivision(state, division?.divisionId)
-  } else {
-    controller.actions.switchDivision(division)
-  }
+  controller.actions.switchDivision(division)
   activeGroupNo.value = 1
   tab.value = 'standings'
 }
@@ -552,15 +534,6 @@ function matchAction(match) {
 }
 
 function openMatch(match) {
-  if (mockMode) {
-    const status = Number(match?.status || 0)
-    if (status === 2 || status === 3) {
-      uni.navigateTo({ url: '/pages/tournament/individual-record?matchId=' + encodeURIComponent(idOf(match)) })
-      return
-    }
-    uni.navigateTo({ url: '/pages/scoreboard/index?playerCount=1&matchId=' + encodeURIComponent(idOf(match)) })
-    return
-  }
   controller.actions.openMatch(match)
 }
 
@@ -595,22 +568,11 @@ function cancelRankingChange() {
 }
 
 async function confirmRankingChange() {
-  if (mockMode) {
-    const pending = state.pendingRankingChange
-    const result = mockApplyRankingTemplate(state, pending?.template)
-    if (result.ok) showUiToast('排名规则已更新')
-    return
-  }
   const ok = await controller.actions.confirmRankingChange()
   if (ok) showUiToast('排名规则已更新')
 }
 
 async function openPreview() {
-  if (mockMode) {
-    mockPreviewKnockout(state)
-    previewOpen.value = true
-    return
-  }
   const ok = await controller.actions.loadKnockoutPreview()
   if (ok) previewOpen.value = true
 }
@@ -638,12 +600,6 @@ function previewSlotName(match, side) {
 }
 
 async function generateKnockout() {
-  if (mockMode) {
-    mockGenerateKnockout(state)
-    previewOpen.value = false
-    showUiToast('已生成淘汰赛')
-    return
-  }
   const ok = await controller.actions.generateKnockout()
   if (ok) {
     previewOpen.value = false
@@ -689,38 +645,15 @@ async function submitUpgrade() {
 let pendingRefresh = false
 
 onLoad((options = {}) => {
-  if (mockMode) {
-    seedMockGroups(state, { divisionId: options?.divisionId })
-    if (['standings', 'schedule', 'arrange'].includes(options?.tab)) {
-      tab.value = options.tab
-    }
-    if (options?.modal === 'ranking') rankingOpen.value = true
-    if (options?.modal === 'preview') {
-      mockPreviewKnockout(state)
-      previewOpen.value = true
-    }
-    return
-  }
   controller.onLoad(options)
 })
 
 onShow(() => {
-  if (mockMode) {
-    const consumed = controller.actions.consumeCustomRankingResult()
-    if (consumed) return
-    if (pendingRefresh) seedMockGroups(state, { divisionId: state.divisionId })
-    pendingRefresh = true
-    return
-  }
   if (pendingRefresh) controller.onShow()
   pendingRefresh = true
 })
 
 onPullDownRefresh(async () => {
-  if (mockMode) {
-    uni.stopPullDownRefresh()
-    return
-  }
   await controller.onPullDownRefresh()
   uni.stopPullDownRefresh()
 })

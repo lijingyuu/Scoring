@@ -6,15 +6,20 @@
 
 | 端 | 目录 | 命令 |
 |---|---|---|
-| 后端 Spring Boot | `backend/` | `scripts/start-local.ps1`（或 `cd backend && mvn spring-boot:run`，需 MySQL 8.0 + `backend/local-env.ps1`，见下） |
-| 前端 uni-app 小程序 | `frontend/` | `cd frontend && npm install && npm run dev:mp-weixin`（微信开发者工具导入 `frontend/dist/dev/mp-weixin/`） |
+| 后端 Spring Boot（H2 本地） | `backend/` | `powershell -ExecutionPolicy Bypass -File scripts/start-local-h2.ps1`（无需 MySQL；重启清空数据） |
+| 后端 Spring Boot（MySQL） | `backend/` | `scripts/start-local.ps1`（需 MySQL 8.0 + `backend/local-env.ps1`） |
+| 前端 uni-app 小程序 | `frontend/` | `cd frontend && npm install && npm run dev:mp-weixin:local`（自动写入局域网 API 地址；开发者工具导入 `frontend/dist/dev/mp-weixin/`） |
 | H5 开发 | `frontend/` | `cd frontend && npm run dev:h5`（Vite 代理 `/api` → `127.0.0.1:8080`） |
 | Web 后台 | `web/admin-web/` | `cd web/admin-web && npm install && npm run dev`（http://localhost:5173） |
 | 产品介绍站 | `web/product-web/` | 纯静态，`deploy-product-web.ps1` 发布（`web/tech-web/` 技术导览站同类：`deploy-tech-web.ps1`） |
 
-**环境要求**：Node ≥ 18 · JDK 17 · MySQL 8.0 · Maven 3.9+（系统安装，`mvn` 在 PATH）· 微信开发者工具
+**环境要求**：Node ≥ 18 · JDK 17+ · Maven 3.9+（H2 脚本会使用本机缓存的 Maven）· 微信开发者工具；MySQL 8.0 仅完整验收时需要。
 
-**后端本地启动**：复制 `backend/local-env.example.ps1` → `backend/local-env.ps1` 并填 `DB_URL/DB_USERNAME/DB_PASSWORD/JWT_SECRET/WECHAT_APP_ID/WECHAT_APP_SECRET`，然后运行 `scripts/start-local.ps1`（`-MockWechat` 走 mock 登录，`-ValidateOnly` 只校验配置）。
+**后端本地启动（推荐 H2）**：运行 `powershell -ExecutionPolicy Bypass -File scripts/start-local-h2.ps1`。该模式使用 `dev` profile、H2 内存库和固定调试身份，不配置微信 AppID/Secret 也能登录；重启后数据清空。
+
+**后端本地启动（MySQL）**：复制 `backend/local-env.example.ps1` → `backend/local-env.ps1` 并填 `DB_URL/DB_USERNAME/DB_PASSWORD/JWT_SECRET/WECHAT_APP_ID/WECHAT_APP_SECRET`，然后运行 `scripts/start-local.ps1`（`-ValidateOnly` 只校验配置）。
+
+**前端不再提供 runtime mock / demo 构建**：所有页面使用真实接口；本地数据由真实后端创建。
 
 **前端环境变量**：复制 `frontend/.env.example` → `frontend/.env.local` 按需修改（Vite 只读取 `frontend/` 下的 `.env*`）。
 

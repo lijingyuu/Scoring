@@ -88,24 +88,21 @@ import UiError from '@/components/ui/UiError.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useArchiveListController } from '@/features/archive-list/controller'
-import { mockToggleFavorite, seedMockArchiveList } from '@/pages/dev/mock-archive'
 import { archiveView } from '@/pkg-archive/utils/list-view'
 import { ensureAuth } from '@/store/auth'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { pad2 } from '@/utils/display'
 import { toUserMessage } from '@/utils/user-message'
 
 const controller = useArchiveListController()
 const { state } = controller
 
-const mockMode = MOCK_ENABLED
 const tabs = [
   { id: 'favorites', label: '收藏' },
   { id: 'created', label: '创建' },
 ]
 
 const view = computed(() => archiveView(state.listType))
-const guest = computed(() => (mockMode ? false : controller.isGuest.value))
+const guest = computed(() => controller.isGuest.value)
 const errorText = computed(() => toUserMessage(state.error, '加载列表失败'))
 const emptyActionText = computed(() => (state.listType === 'created' ? '创建赛事' : '去大厅'))
 
@@ -114,19 +111,11 @@ function goBack() {
 }
 
 function reload() {
-  if (mockMode) {
-    seedMockArchiveList(state, state.listType)
-    return
-  }
   controller.actions.fetchList()
 }
 
 function switchType(type) {
   if (state.listType === type) return
-  if (mockMode) {
-    seedMockArchiveList(state, type)
-    return
-  }
   controller.actions.switchType(type)
 }
 
@@ -135,10 +124,6 @@ function openDetail(item) {
 }
 
 async function toggleFavorite(item) {
-  if (mockMode) {
-    mockToggleFavorite(state, item)
-    return
-  }
   const ok = await controller.actions.toggleFavorite(item)
   if (!ok) showUiToast('操作失败')
 }
@@ -163,18 +148,11 @@ function handleEmptyAction() {
 let pendingRefresh = false
 
 onLoad((options = {}) => {
-  if (mockMode) {
-    seedMockArchiveList(state, options?.type)
-    return
-  }
   controller.onLoad(options)
 })
 
 onShow(() => {
-  if (pendingRefresh) {
-    if (mockMode) seedMockArchiveList(state, state.listType)
-    else controller.actions.fetchList()
-  }
+  if (pendingRefresh) controller.actions.fetchList()
   pendingRefresh = true
 })
 </script>

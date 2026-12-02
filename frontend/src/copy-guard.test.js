@@ -3,7 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = path.resolve(process.cwd(), 'src')
-const SKIP_DIRS = new Set(['pages/dev'])
+const SKIP_DIRS = new Set()
 
 const BLACKLIST = [
   '样张',

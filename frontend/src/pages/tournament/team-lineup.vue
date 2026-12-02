@@ -280,9 +280,7 @@ import UiModal from '@/components/ui/UiModal.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useTournamentTeamLineupController } from '@/features/tournament-team-lineup/controller'
-import { mockSaveTeamLineup, seedMockTeamLineup } from '@/pages/dev/mock-p7'
 import { lineupProgress } from '@/pages/tournament/tournament-display'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { balancedRows } from '@/utils/balanced-rows'
 import { pad2 } from '@/utils/display'
 import { toUserMessage } from '@/utils/user-message'
@@ -290,7 +288,6 @@ import { toUserMessage } from '@/utils/user-message'
 const controller = useTournamentTeamLineupController()
 const { state } = controller
 
-const mockMode = MOCK_ENABLED
 const leftTeamName = computed(() => state.lineup?.leftTeam?.name || '主队')
 const rightTeamName = computed(() => state.lineup?.rightTeam?.name || '客队')
 const errorText = computed(() => toUserMessage(state.error, '加载名单失败'))
@@ -375,31 +372,10 @@ function handleBack() {
 }
 
 function reload() {
-  if (mockMode) {
-    seedMockTeamLineup(state, { relay: state.isRelayTemplate })
-    return
-  }
   controller.actions.retry()
 }
 
 async function saveLineup() {
-  if (mockMode) {
-    const result = mockSaveTeamLineup(state)
-    if (!result.ok) return
-    showUiToast('对阵名单已保存')
-    setTimeout(() => {
-      if (getCurrentPages().length > 1) {
-        uni.navigateBack()
-      } else {
-        uni.redirectTo({
-          url: '/pages/tournament/team-match?mock=1&tournamentId=' + encodeURIComponent(state.tournamentId)
-            + '&matchId=' + encodeURIComponent(state.matchId)
-            + '&divisionId=' + encodeURIComponent(state.divisionId),
-        })
-      }
-    }, 350)
-    return
-  }
   await controller.actions.saveLineup()
 }
 
@@ -412,19 +388,9 @@ function backFromLock() {
 }
 
 onLoad((options = {}) => {
-  if (mockMode) {
-    seedMockTeamLineup(state, { relay: options?.relay === '1' })
-    if (options?.step === 'editor') {
-      controller.actions.openEditor(options?.side === 'right' ? 'right' : 'left')
-    }
-    return
-  }
   controller.onLoad(options)
 })
 
 onBackPress(() => controller.onBackPress())
-
-onUnload(() => {
-  if (!mockMode) controller.actions.onUnload()
-})
+onUnload(() => controller.actions.onUnload())
 </script>

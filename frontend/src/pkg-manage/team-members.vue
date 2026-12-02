@@ -81,16 +81,13 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiError from '@/components/ui/UiError.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { useManageTeamMembersController } from '@/features/manage-team-members/controller'
-import { seedMockTeamMembers } from '@/pkg-manage/mock-manage'
 import { memberNumberText, memberTags } from '@/pkg-manage/utils/roster'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { pad2 } from '@/utils/display'
 import { toUserMessage } from '@/utils/user-message'
 
 const controller = useManageTeamMembersController()
 const { state, members } = controller
 
-const mockMode = MOCK_ENABLED
 const captainName = computed(() => state.team?.captainName || '')
 const errorText = computed(() => toUserMessage(state.error, '加载队员失败'))
 
@@ -103,18 +100,10 @@ function goBack() {
 }
 
 function reload() {
-  if (mockMode) {
-    seedMockTeamMembers(state, state.participantId)
-    return
-  }
   controller.actions.loadTeamMembers()
 }
 
 onLoad((options = {}) => {
-  if (mockMode) {
-    seedMockTeamMembers(state, options?.participantId)
-    return
-  }
   controller.onLoad(options)
 })
 </script>

@@ -114,22 +114,18 @@ import UiModal from '@/components/ui/UiModal.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useManageTeamsController } from '@/features/manage-teams/controller'
-import { mockRenameParticipant, seedMockTeams } from '@/pkg-manage/mock-manage'
 import {
   canRenameParticipant,
   rosterEmptyTitle,
   rosterNoun,
   teamMemberMeta,
 } from '@/pkg-manage/utils/roster'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { pad2 } from '@/utils/display'
 import { toUserMessage } from '@/utils/user-message'
 
 const controller = useManageTeamsController()
 const { state } = controller
 
-const mockMode = MOCK_ENABLED
-const individualMode = ref(false)
 const renameOpen = ref(false)
 const renameTarget = ref(null)
 const renameDraft = ref('')
@@ -137,7 +133,7 @@ const renameError = ref('')
 const renaming = ref(false)
 
 const noun = computed(() => rosterNoun(state.participantType))
-const isTeam = computed(() => (mockMode ? Number(state.participantType) === 1 : controller.isTeam.value))
+const isTeam = computed(() => controller.isTeam.value)
 const canEdit = computed(() => !!state.canEdit)
 const canRename = computed(() => !isTeam.value && canRenameParticipant(state))
 const teams = computed(() => (Array.isArray(state.teams) ? state.teams : []))
@@ -158,10 +154,6 @@ function goBack() {
 }
 
 function reload() {
-  if (mockMode) {
-    seedMockTeams(state, { individual: individualMode.value })
-    return
-  }
   controller.actions.loadTeams()
 }
 
@@ -200,9 +192,7 @@ async function submitRename() {
   if (!renameTarget.value || renaming.value) return
   renaming.value = true
   renameError.value = ''
-  const result = mockMode
-    ? mockRenameParticipant(state, renameTarget.value, renameDraft.value)
-    : await controller.actions.renamePlayer(renameTarget.value, renameDraft.value)
+  const result = await controller.actions.renamePlayer(renameTarget.value, renameDraft.value)
   renaming.value = false
   if (!result?.ok) {
     renameError.value = toUserMessage(result?.error, '保存失败')
@@ -216,20 +206,11 @@ async function submitRename() {
 let pendingRefresh = false
 
 onLoad((options = {}) => {
-  individualMode.value = mockMode
-    && String(options?.id || '') !== 'mock-2'
-  if (mockMode) {
-    seedMockTeams(state, { individual: individualMode.value })
-    return
-  }
   controller.onLoad(options)
 })
 
 onShow(() => {
-  if (pendingRefresh) {
-    if (mockMode) seedMockTeams(state, { individual: individualMode.value })
-    else controller.actions.loadTeams()
-  }
+  if (pendingRefresh) controller.actions.loadTeams()
   pendingRefresh = true
 })
 </script>

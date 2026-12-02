@@ -168,20 +168,17 @@ import UiEmpty from '@/components/ui/UiEmpty.vue'
 import UiError from '@/components/ui/UiError.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { useTournamentBracketController } from '@/features/tournament-bracket/controller'
-import { seedMockBracket } from '@/pages/dev/mock-p7'
 import {
   bracketActionDisabled,
   bracketActionLabel,
   roundLabel,
 } from '@/pages/tournament/tournament-display'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { pad2, statusLabel } from '@/utils/display'
 import { toUserMessage } from '@/utils/user-message'
 
 const controller = useTournamentBracketController()
 const { state } = controller
 
-const mockMode = MOCK_ENABLED
 const roundCount = computed(() => Number(state.info.knockoutRounds || state.rounds.length || 0))
 const rounds = computed(() => (Array.isArray(state.rounds) ? state.rounds : []))
 const divisionName = computed(() => {
@@ -199,25 +196,15 @@ const champion = computed(() => {
   return controller.actions.getPlayerName(finalMatch.winnerId)
 })
 
-function noop() {}
-
 function goBack() {
   controller.actions.goBack()
 }
 
 function reload() {
-  if (mockMode) {
-    seedMockBracket(state, { divisionId: state.divisionId })
-    return
-  }
   controller.actions.loadData(state.tournamentId)
 }
 
 function switchDivision(division) {
-  if (mockMode) {
-    seedMockBracket(state, { divisionId: division?.divisionId })
-    return
-  }
   controller.actions.switchDivision(division)
 }
 
@@ -274,40 +261,21 @@ function actionDisabled(match) {
 
 function openMatch(match) {
   if (actionDisabled(match)) return
-  if (mockMode) {
-    if (isSettled(match)) {
-      uni.navigateTo({ url: '/pages/tournament/individual-record?matchId=' + encodeURIComponent(match.id) })
-      return
-    }
-    uni.navigateTo({ url: '/pages/scoreboard/index?playerCount=1&matchId=' + encodeURIComponent(match.id) })
-    return
-  }
   controller.actions.openMatch(match)
 }
 
 let pendingRefresh = false
 
 onLoad((options = {}) => {
-  if (mockMode) {
-    seedMockBracket(state, { divisionId: options?.divisionId })
-    return
-  }
   controller.onLoad(options)
 })
 
 onShow(() => {
-  if (pendingRefresh) {
-    if (mockMode) seedMockBracket(state, { divisionId: state.divisionId })
-    else controller.onShow()
-  }
+  if (pendingRefresh) controller.onShow()
   pendingRefresh = true
 })
 
 onPullDownRefresh(async () => {
-  if (mockMode) {
-    uni.stopPullDownRefresh()
-    return
-  }
   await controller.onPullDownRefresh()
   uni.stopPullDownRefresh()
 })

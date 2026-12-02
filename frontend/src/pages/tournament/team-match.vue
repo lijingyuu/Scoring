@@ -180,20 +180,13 @@ import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import UiStatus from '@/components/ui/UiStatus.vue'
 import { showUiToast } from '@/composables/useUiToast'
 import { useTournamentTeamMatchController } from '@/features/tournament-team-match/controller'
-import {
-  mockSettleTeamMatch,
-  mockStartTeamItem,
-  seedMockTeamMatch,
-} from '@/pages/dev/mock-p7'
 import { teamItemActionLabel } from '@/pages/tournament/tournament-display'
-import { MOCK_ENABLED } from '@/utils/demo'
 import { pad2, statusLabel, statusTone } from '@/utils/display'
 import { toUserMessage } from '@/utils/user-message'
 
 const controller = useTournamentTeamMatchController()
 const { state } = controller
 
-const mockMode = MOCK_ENABLED
 const leftTeamName = computed(() => state.detail?.leftTeam?.name || '主队')
 const rightTeamName = computed(() => state.detail?.rightTeam?.name || '客队')
 const matchStatus = computed(() => Number(state.detail?.matchStatus || 0))
@@ -223,10 +216,6 @@ function goBack() {
 }
 
 function reload() {
-  if (mockMode) {
-    seedMockTeamMatch(state)
-    return
-  }
   controller.actions.retry()
 }
 
@@ -268,38 +257,14 @@ function handleItem(item) {
 }
 
 function editLineup() {
-  if (mockMode) {
-    uni.navigateTo({
-      url: '/pages/tournament/team-lineup?mock=1&tournamentId=' + encodeURIComponent(state.tournamentId)
-        + '&matchId=' + encodeURIComponent(state.matchId)
-        + '&divisionId=' + encodeURIComponent(state.divisionId),
-    })
-    return
-  }
   controller.actions.editLineup()
 }
 
 function openTeamRecord() {
-  if (mockMode) {
-    uni.navigateTo({ url: '/pages/tournament/team-record?mock=1&matchId=' + encodeURIComponent(state.matchId) })
-    return
-  }
   controller.actions.openTeamRecord()
 }
 
 async function startItem(item) {
-  if (mockMode) {
-    const result = mockStartTeamItem(state, item)
-    if (result.mode === 'record') {
-      openTeamRecord()
-      return
-    }
-    uni.navigateTo({
-      url: '/pages/scoreboard/index?mock=1&playerCount=' + Number(item.playerCount || 1)
-        + '&matchId=' + encodeURIComponent(item.childMatchId || state.matchId),
-    })
-    return
-  }
   await controller.actions.startItem(item)
 }
 
@@ -312,12 +277,6 @@ function declineEarlySettlement() {
 }
 
 async function acceptEarlySettlement() {
-  if (mockMode) {
-    mockSettleTeamMatch(state)
-    showUiToast('已结算')
-    openTeamRecord()
-    return
-  }
   await controller.actions.acceptEarlySettlement()
 }
 
@@ -337,24 +296,14 @@ function backFromLock() {
 let pendingRefresh = false
 
 onLoad((options = {}) => {
-  if (mockMode) {
-    seedMockTeamMatch(state, { relay: options?.relay === '1' })
-    return
-  }
   controller.onLoad(options)
 })
 
 onShow(() => {
-  if (pendingRefresh) {
-    if (mockMode) seedMockTeamMatch(state)
-    else controller.onShow()
-  }
+  if (pendingRefresh) controller.onShow()
   pendingRefresh = true
 })
 
 onBackPress(() => controller.onBackPress())
-
-onUnload(() => {
-  if (!mockMode) controller.actions.onUnload()
-})
+onUnload(() => controller.actions.onUnload())
 </script>

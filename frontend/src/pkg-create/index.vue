@@ -614,8 +614,6 @@ import {
   getRankingCriterionGroups,
 } from '@/utils/ranking-options'
 import { balancedRows } from '@/utils/balanced-rows'
-import { MOCK_ENABLED } from '@/utils/demo'
-import { mockCreateSuccess, seedMockBadminton } from '@/pkg-create/mock-create'
 import { pad2 } from '@/utils/report-display'
 
 const controller = useCreateBadmintonController()
@@ -629,8 +627,6 @@ const {
   rankingEnabled,
   badmintonRankingOptions,
 } = controller
-
-seedMockBadminton(state)
 
 const steps = ['基础', '赛制', '名单', '裁判']
 const step = ref(1)
@@ -985,32 +981,30 @@ function prevStep() {
 
 function nextStep() {
   localError.value = ''
-  if (!MOCK_ENABLED) {
-    if (step.value === 1 && !state.form.name.trim()) {
-      localError.value = '请输入赛事名称'
-      return
-    }
-    if (step.value === 3) {
-      if (isIndividual.value) {
-        if (divisionMode.value) {
-          for (const division of state.divisionDrafts) {
-            const entries = parsePlayerEntries(
-              division.playersText,
-              division.entryType === 'doubles' ? 2 : 1,
-            ).entries
-            if (entries.length < 2) {
-              localError.value = `${division.name || '未命名组别'} 至少需要 2 个参赛方`
-              return
-            }
+  if (step.value === 1 && !state.form.name.trim()) {
+    localError.value = '请输入赛事名称'
+    return
+  }
+  if (step.value === 3) {
+    if (isIndividual.value) {
+      if (divisionMode.value) {
+        for (const division of state.divisionDrafts) {
+          const entries = parsePlayerEntries(
+            division.playersText,
+            division.entryType === 'doubles' ? 2 : 1,
+          ).entries
+          if (entries.length < 2) {
+            localError.value = `${division.name || '未命名组别'} 至少需要 2 个参赛方`
+            return
           }
-        } else if (rosterCount.value < 2) {
-          localError.value = rosterDoubles.value ? '至少需要 2 组参赛组合' : '至少需要 2 名选手'
-          return
         }
-      } else if (state.form.teams.length < 2) {
-        localError.value = '至少需要 2 支队伍'
+      } else if (rosterCount.value < 2) {
+        localError.value = rosterDoubles.value ? '至少需要 2 组参赛组合' : '至少需要 2 名选手'
         return
       }
+    } else if (state.form.teams.length < 2) {
+      localError.value = '至少需要 2 支队伍'
+      return
     }
   }
   if (step.value >= 4) {
@@ -1023,10 +1017,6 @@ function nextStep() {
 async function submit() {
   if (state.submitting) return
   localError.value = ''
-  if (MOCK_ENABLED) {
-    mockCreateSuccess()
-    return
-  }
   const result = await controller.actions.createTournament()
   if (result?.ok === false) {
     const message = result.error || state.formError || '创建失败，请检查填写内容'
@@ -1040,10 +1030,6 @@ function goBack() {
 }
 
 onShow(() => {
-  if (MOCK_ENABLED) {
-    controller.actions.consumeCustomRankingResult()
-    return
-  }
   controller.onShow()
 })
 
