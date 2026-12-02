@@ -47,6 +47,51 @@
       <view class="me-section">
         <view class="me-section__head">
           <view>
+            <text class="eyebrow">MY EVENTS</text>
+            <text class="me-section__title display">我的赛事</text>
+          </view>
+          <text class="me-section__note">03</text>
+        </view>
+
+        <view class="me-menu">
+          <view class="me-row-lift lift">
+            <view class="me-row" hover-class="me-row--pressed" @tap="openArchive('favorites')">
+              <text class="me-row__code num">01</text>
+              <view class="me-row__body">
+                <text class="me-row__title">我的收藏</text>
+              </view>
+              <UiIcon name="star" :size="16" tone="muted" />
+              <text class="me-row__arrow">→</text>
+            </view>
+          </view>
+
+          <view class="me-row-lift lift">
+            <view class="me-row" hover-class="me-row--pressed" @tap="openArchive('created')">
+              <text class="me-row__code num">02</text>
+              <view class="me-row__body">
+                <text class="me-row__title">我的创建</text>
+              </view>
+              <UiIcon name="users" :size="16" tone="muted" />
+              <text class="me-row__arrow">→</text>
+            </view>
+          </view>
+
+          <view class="me-row-lift lift">
+            <view class="me-row" hover-class="me-row--pressed" @tap="openArchive('archived')">
+              <text class="me-row__code num">03</text>
+              <view class="me-row__body">
+                <text class="me-row__title">已归档比赛</text>
+              </view>
+              <UiIcon name="lock" :size="16" tone="muted" />
+              <text class="me-row__arrow">→</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="me-section">
+        <view class="me-section__head">
+          <view>
             <text class="eyebrow">TOOLS</text>
             <text class="me-section__title display">工具</text>
           </view>
@@ -198,6 +243,25 @@ async function runPrimary() {
   if (result && result.ok === false && result.error) {
     showUiToast(toUserMessage(result.error, '操作失败，请稍后重试'))
   }
+}
+
+function openArchive(type) {
+  if (mockMode.value) {
+    const url = type === 'archived'
+      ? '/pkg-archive/archived'
+      : '/pkg-archive/mine-list?type=' + type
+    uni.navigateTo({ url })
+    return
+  }
+  if (type === 'favorites') {
+    controller.actions.openFavorites()
+    return
+  }
+  if (type === 'created') {
+    controller.actions.openCreated()
+    return
+  }
+  controller.actions.openArchived()
 }
 
 function contactSupport() {

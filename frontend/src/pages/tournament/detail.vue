@@ -162,6 +162,7 @@
             <text class="role-card__title display">{{ roleTitle }}</text>
             <text class="role-card__desc">{{ roleDescription }}</text>
             <view class="role-card__actions">
+              <UiButton variant="paper" size="sm" @tap="goTeams">{{ rosterLabel }}</UiButton>
               <UiButton v-if="!isArchived" variant="accent" size="sm" @tap="openRefereeAuth">裁判验证</UiButton>
               <UiButton v-if="canArchive" variant="paper" size="sm" @tap="openArchive">归档比赛</UiButton>
               <UiButton v-if="canManageRefereeList" variant="paper" size="sm" @tap="toggleRefereeList">
@@ -414,6 +415,10 @@ const roleInitial = computed(() => {
   return '访'
 })
 
+const rosterLabel = computed(() => (
+  Number(detail.value?.participantType || 0) === 1 ? '队伍名单' : '选手名单'
+))
+
 const roleTitle = computed(() => {
   const info = detail.value || {}
   if (info.archived) return '赛事已归档'
@@ -503,6 +508,14 @@ function goBack() {
 function reload() {
   if (mockMode.value) return
   controller.actions.loadDetail()
+}
+
+function goTeams() {
+  if (mockMode.value && detail.value?.id) {
+    uni.navigateTo({ url: '/pkg-manage/teams?id=' + encodeURIComponent(detail.value.id) })
+    return
+  }
+  controller.actions.goTeams()
 }
 
 function groupClass(division) {
