@@ -118,13 +118,20 @@ npm run build:h5
 npm run build:mp-weixin
 ```
 
-另外检查：
+另外检查（P8/P9 新口径）：
 
 ```bash
-rg "<style|rpx|--theme-|show[A-Z]|Visible|activeTab" frontend/src
+rg "--theme-|show[A-Z]|Visible|activeTab" frontend/src
+rg "#d6ff3f|#b9e42c|#edffc0|#2f4bff|#1c33d6|#d9e0ff|#e33a0e|#ffd7ca" frontend/src --glob "!styles/tokens.css" --glob "!store/theme.js"
 ```
 
-命中项应仅为领域数据或必要注释，不应再出现旧视觉/旧交互实现。
+- 第一条命中应仅为页面本地 UI 开关（如 `lockVisible`）或领域数据，不得出现在 `features/**` 控制器与共享 store 里。
+- 第二条命中应为空：三强调色只在 `styles/tokens.css` 与 `store/theme.js` 维护。
+
+P8/P9 手动检查：
+
+- `pages/tournament/team-relay`：横屏三栏、段轨、`+1`、撤销、段末换边、结算、已结算终态；H5 竖屏出现横屏提示。
+- `pages/auth/pc-confirm`：PC 出码后扫码进入；loading/confirm/success/error 四态；失效票据只留回首页；确认成功后 PC 轮询拿到一次 token。
 
 ### 5.1 两条硬约束
 

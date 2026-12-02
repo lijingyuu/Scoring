@@ -47,7 +47,12 @@
       "path": "pages/tournament/team-lineup"
     },
     {
-      "path": "pages/tournament/team-relay"
+      "path": "pages/tournament/team-relay",
+      "style": {
+        "pageOrientation": "landscape",
+        "disableScroll": true,
+        "backgroundColor": "#0b0b0c"
+      }
     },
     {
       "path": "pages/scoreboard/index",
@@ -92,7 +97,12 @@
       }
     },
     {
-      "path": "pages/auth/pc-confirm"
+      "path": "pages/auth/pc-confirm",
+      "style": {
+        "backgroundColor": "#f2f2ec",
+        "backgroundColorTop": "#f2f2ec",
+        "backgroundColorBottom": "#f2f2ec"
+      }
     }
   ],
   "subPackages": [

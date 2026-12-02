@@ -1,5 +1,6 @@
 import { computed, reactive } from 'vue'
 import { request } from '@/utils/request'
+import { navigateHome } from '@/utils/back-navigation'
 import { authState, ensureAuth, fetchProfile } from '@/store/auth'
 
 // 小程序码 scene 固定为 32 位十六进制 ticket
@@ -20,7 +21,8 @@ export function useAuthPcConfirmController() {
   const nickname = computed(() => authState.profile?.nickname || authState.nickname || '')
 
   function goHome() {
-    uni.switchTab({ url: '/pages/index/index' })
+    // 项目已移除原生 tabBar，switchTab 必然失败；navigateHome 自带 reLaunch 兜底
+    navigateHome()
   }
 
   async function init() {
@@ -60,10 +62,12 @@ export function useAuthPcConfirmController() {
       await request('/api/v1/auth/pc/confirm', {
         method: 'POST',
         data: { ticket: state.ticket },
+        // 页面负责渲染失败原因，避免再叠一层全局 toast
+        silent: true,
       })
       state.phase = 'success'
       setTimeout(() => {
-        uni.switchTab({ url: '/pages/index/index' })
+        navigateHome()
       }, 2000)
       return { ok: true }
     } catch (error) {
