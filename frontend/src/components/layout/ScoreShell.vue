@@ -13,7 +13,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive } from 'vue'
 import ThemeSheet from '@/components/theme/ThemeSheet.vue'
 import UiToast from '@/components/ui/UiToast.vue'
 import { readCapsuleMetrics } from '@/composables/useCapsuleMetrics'
@@ -25,12 +25,33 @@ defineProps({
 
 const { state } = useTheme()
 
-const rootStyle = computed(() => {
-  const metrics = readCapsuleMetrics()
-  return {
-    '--status-bar-height': `${metrics.statusBarHeight}px`,
-    '--topbar-h': `${metrics.navBarHeight}px`,
-    '--capsule-safe-right': `${metrics.capsuleSafeRight}px`,
+const capsuleMetrics = reactive(readCapsuleMetrics())
+
+function refreshCapsuleMetrics() {
+  Object.assign(capsuleMetrics, readCapsuleMetrics())
+}
+
+const rootStyle = computed(() => ({
+  '--status-bar-height': `${capsuleMetrics.statusBarHeight}px`,
+  '--topbar-h': `${capsuleMetrics.navBarHeight}px`,
+  '--capsule-safe-right': `${capsuleMetrics.capsuleSafeRight}px`,
+}))
+
+onMounted(() => {
+  refreshCapsuleMetrics()
+  nextTick(refreshCapsuleMetrics)
+  try {
+    uni.onWindowResize(refreshCapsuleMetrics)
+  } catch (_) {
+    // noop
+  }
+})
+
+onUnmounted(() => {
+  try {
+    uni.offWindowResize(refreshCapsuleMetrics)
+  } catch (_) {
+    // noop
   }
 })
 </script>

@@ -14,12 +14,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive } from 'vue'
 import AppTabbar from './AppTabbar.vue'
 import NavigationProgress from './NavigationProgress.vue'
 import ThemeSheet from '@/components/theme/ThemeSheet.vue'
 import ProfileEditor from '@/components/profile/ProfileEditor.vue'
 import UiToast from '@/components/ui/UiToast.vue'
+import { readCapsuleMetrics } from '@/composables/useCapsuleMetrics'
 import { initTheme, useTheme } from '@/store/theme'
 
 const props = defineProps({
@@ -42,50 +43,35 @@ const contentClass = computed(() => ({
   'app--dock': props.padded && !!props.tabbar,
 }))
 
-let capsuleMetrics = null
+const capsuleMetrics = reactive(readCapsuleMetrics())
 
-function readCapsuleMetrics() {
-  if (capsuleMetrics) return capsuleMetrics
-  let statusBarHeight = 0
-  let windowWidth = 375
-  let navBarHeight = 44
-  let capsuleSafeRight = 0
-  try {
-    if (typeof uni !== 'undefined' && typeof uni.getSystemInfoSync === 'function') {
-      const info = uni.getSystemInfoSync()
-      statusBarHeight = Number(info.statusBarHeight || 0)
-      windowWidth = Number(info.windowWidth || info.screenWidth || 375)
-    }
-  } catch (_) {
-    statusBarHeight = 0
-  }
-  try {
-    if (typeof uni !== 'undefined' && typeof uni.getMenuButtonBoundingClientRect === 'function') {
-      const rect = uni.getMenuButtonBoundingClientRect()
-      if (rect && Number(rect.width) > 0) {
-        capsuleSafeRight = Math.max(0, windowWidth - Number(rect.left || 0) + 8)
-        const verticalGap = Math.max(0, Number(rect.top || 0) - statusBarHeight)
-        navBarHeight = Math.max(44, verticalGap * 2 + Number(rect.height || 32))
-      }
-    }
-  } catch (_) {
-    capsuleSafeRight = 0
-  }
-  capsuleMetrics = { statusBarHeight, windowWidth, navBarHeight, capsuleSafeRight }
-  return capsuleMetrics
+function refreshCapsuleMetrics() {
+  Object.assign(capsuleMetrics, readCapsuleMetrics())
 }
 
-const rootStyle = computed(() => {
-  const metrics = readCapsuleMetrics()
-  return {
-    '--status-bar-height': `${metrics.statusBarHeight}px`,
-    '--nav-bar-height': `${metrics.navBarHeight}px`,
-    '--topbar-h': `${metrics.navBarHeight}px`,
-    '--capsule-safe-right': `${metrics.capsuleSafeRight}px`,
-  }
-})
+const rootStyle = computed(() => ({
+  '--status-bar-height': `${capsuleMetrics.statusBarHeight}px`,
+  '--nav-bar-height': `${capsuleMetrics.navBarHeight}px`,
+  '--topbar-h': `${capsuleMetrics.navBarHeight}px`,
+  '--capsule-safe-right': `${capsuleMetrics.capsuleSafeRight}px`,
+}))
 
 onMounted(() => {
   initTheme()
+  refreshCapsuleMetrics()
+  nextTick(refreshCapsuleMetrics)
+  try {
+    uni.onWindowResize(refreshCapsuleMetrics)
+  } catch (_) {
+    // noop
+  }
+})
+
+onUnmounted(() => {
+  try {
+    uni.offWindowResize(refreshCapsuleMetrics)
+  } catch (_) {
+    // noop
+  }
 })
 </script>

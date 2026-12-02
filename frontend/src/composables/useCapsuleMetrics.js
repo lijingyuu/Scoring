@@ -41,5 +41,16 @@ export function readCapsuleMetrics() {
     capsuleSafeRight = 0
   }
 
+  if (
+    capsuleSafeRight <= 0
+    && typeof wx !== 'undefined'
+    && typeof window === 'undefined'
+    && typeof wx.getMenuButtonBoundingClientRect === 'function'
+  ) {
+    // 部分基础库/开发者工具在启动瞬间返回空胶囊坐标；给一个最小安全区，
+    // 避免右上角按钮压到胶囊下面。
+    capsuleSafeRight = 96
+  }
+
   return { statusBarHeight, navBarHeight, capsuleSafeRight }
 }
