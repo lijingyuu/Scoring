@@ -236,7 +236,7 @@
                 @tap="setFormat(option.value)"
               >
                 <text class="choice-card__title">{{ option.label }}</text>
-                <text class="choice-card__desc">{{ option.desc }}</text>
+                <text v-if="option.desc" class="choice-card__desc">{{ option.desc }}</text>
               </view>
             </view>
 
@@ -643,9 +643,9 @@ const teamEditorOpen = ref(false)
 const teamError = ref('')
 
 const tournamentOptions = [
-  { value: 0, label: '单败淘汰', desc: '一场定胜负，按签表推进' },
-  { value: 1, label: '小组 + 淘汰', desc: '先循环，再进入淘汰' },
-  { value: 2, label: '循环赛', desc: '按积分和排名规则决定名次' },
+  { value: 0, label: '单败淘汰', desc: '' },
+  { value: 1, label: '小组 + 淘汰', desc: '' },
+  { value: 2, label: '循环赛', desc: '' },
 ]
 
 const rosterText = computed({
