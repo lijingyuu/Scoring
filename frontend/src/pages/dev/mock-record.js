@@ -646,17 +646,17 @@ export function useDemoRelayRecordController() {
 
 /* ---------------- 排球 ---------------- */
 
-const VB_LEFT_ROTATION = [1, 2, 3, 4, 5, 6].map((slotIndex) => ({
+const VB_A_ROTATION = [1, 2, 3, 4, 5, 6].map((slotIndex) => ({
   slotIndex,
-  primaryJerseyNumber: String(slotIndex + 1),
+  primaryJerseyNumber: String(slotIndex),
   secondaryJerseyNumber: '',
   slashed: false,
 }))
 
-const VB_RIGHT_ROTATION = [1, 2, 3, 4, 5, 6].map((slotIndex) => ({
+const VB_B_ROTATION = [1, 2, 3, 4, 5, 6].map((slotIndex) => ({
   slotIndex,
-  primaryJerseyNumber: String(slotIndex + 7),
-  secondaryJerseyNumber: slotIndex === 1 ? '12' : '',
+  primaryJerseyNumber: String(slotIndex),
+  secondaryJerseyNumber: slotIndex === 1 ? '8' : '',
   slashed: slotIndex === 1,
 }))
 
@@ -696,38 +696,56 @@ export function useDemoVolleyballRecordController() {
         leftTeamName: '计算机学院',
         rightTeamName: '软件学院',
         teamSummaryText: 'A队：计算机学院 / B队：软件学院',
-        leftGameWins: 3,
+        leftGameWins: 2,
         rightGameWins: 1,
         scoreWinnerText: 'A队获胜',
-        scoreSummaryText: 'A队 3:1 B队，A队获胜',
+        scoreSummaryText: 'A队 2:1 B队，A队获胜',
         gameScores: [
           { gameNo: 1, leftScore: 25, rightScore: 21 },
           { gameNo: 2, leftScore: 22, rightScore: 25 },
           { gameNo: 3, leftScore: 25, rightScore: 19 },
-          { gameNo: 4, leftScore: 25, rightScore: 23 },
         ],
       },
       roster: {
-        leftRows: [[
-          { id: 'v1', name: '张伟', jerseyNumber: '1', captain: true, libero: false },
-          { id: 'v2', name: '王强', jerseyNumber: '2', captain: false, libero: false },
-          { id: 'v3', name: '陈晨', jerseyNumber: '3', captain: false, libero: false },
-          { id: 'v4', name: '孙悦', jerseyNumber: '4', captain: false, libero: false },
-          { id: 'v5', name: '周琳', jerseyNumber: '5', captain: false, libero: false },
-          { id: 'v6', name: '吴倩', jerseyNumber: '6', captain: false, libero: false },
-        ]],
-        rightRows: [[
-          { id: 'v7', name: '李四', jerseyNumber: '7', captain: true, libero: false },
-          { id: 'v8', name: '赵敏', jerseyNumber: '8', captain: false, libero: false },
-          { id: 'v9', name: '林一', jerseyNumber: '9', captain: false, libero: false },
-          { id: 'v10', name: '何佳', jerseyNumber: '10', captain: false, libero: false },
-          { id: 'v11', name: '徐乐', jerseyNumber: '11', captain: false, libero: false },
-          { id: 'v12', name: '马可', jerseyNumber: '12', captain: false, libero: false },
-        ]],
+        leftRows: [
+          [
+            { id: 'a1', name: '张伟', jerseyNumber: '1', captain: true, libero: false },
+            { id: 'a2', name: '王强', jerseyNumber: '2', captain: false, libero: false },
+            { id: 'a3', name: '陈晨', jerseyNumber: '3', captain: false, libero: false },
+            { id: 'a4', name: '孙悦', jerseyNumber: '4', captain: false, libero: false },
+            { id: 'a5', name: '周琳', jerseyNumber: '5', captain: false, libero: false },
+            { id: 'a6', name: '吴倩', jerseyNumber: '6', captain: false, libero: false },
+          ],
+          [
+            { id: 'a7', name: '郑爽', jerseyNumber: '7', captain: false, libero: false },
+            { id: 'a8', name: '冯磊', jerseyNumber: '8', captain: false, libero: false },
+            { id: 'a9', name: '蒋欣', jerseyNumber: '9', captain: false, libero: true },
+            { id: 'a10', name: '韩雪', jerseyNumber: '10', captain: false, libero: false },
+            { id: 'a11', name: '杨帆', jerseyNumber: '11', captain: false, libero: false },
+            { id: 'a12', name: '朱婷', jerseyNumber: '12', captain: false, libero: false },
+          ],
+          [
+            { id: 'a13', name: '许静', jerseyNumber: '13', captain: false, libero: false },
+            { id: 'a14', name: '何俊', jerseyNumber: '14', captain: false, libero: false },
+          ],
+        ],
+        rightRows: [
+          [
+            { id: 'b1', name: '李四', jerseyNumber: '1', captain: true, libero: false },
+            { id: 'b2', name: '赵敏', jerseyNumber: '2', captain: false, libero: false },
+            { id: 'b3', name: '林一', jerseyNumber: '3', captain: false, libero: false },
+            { id: 'b4', name: '何佳', jerseyNumber: '4', captain: false, libero: false },
+            { id: 'b5', name: '徐乐', jerseyNumber: '5', captain: false, libero: false },
+            { id: 'b6', name: '马可', jerseyNumber: '6', captain: false, libero: false },
+          ],
+          [
+            { id: 'b7', name: '高远', jerseyNumber: '7', captain: false, libero: false },
+            { id: 'b8', name: '罗云', jerseyNumber: '8', captain: false, libero: true },
+          ],
+        ],
       },
       coinTossBlocks: [
         { gameNo: 1, label: '第 1 局', text: '猜边结果：计算机学院发球，软件学院选边' },
-        { gameNo: 4, label: '第 4 局', text: '猜边结果：软件学院发球，计算机学院选边' },
       ],
       games: [
         {
@@ -736,8 +754,8 @@ export function useDemoVolleyballRecordController() {
           title: '第 1 局',
           leftTeamLabel: '计算机学院',
           rightTeamLabel: '软件学院',
-          leftRotationGrid: VB_LEFT_ROTATION,
-          rightRotationGrid: VB_RIGHT_ROTATION,
+          leftRotationGrid: VB_A_ROTATION,
+          rightRotationGrid: VB_B_ROTATION,
           timeoutLines: ['计算机学院暂停 8:7', '软件学院暂停 16:14'],
         },
         {
@@ -746,8 +764,8 @@ export function useDemoVolleyballRecordController() {
           title: '第 2 局',
           leftTeamLabel: '计算机学院',
           rightTeamLabel: '软件学院',
-          leftRotationGrid: VB_LEFT_ROTATION,
-          rightRotationGrid: VB_RIGHT_ROTATION,
+          leftRotationGrid: VB_A_ROTATION,
+          rightRotationGrid: VB_B_ROTATION,
           timeoutLines: ['软件学院暂停 12:10'],
         },
         {
@@ -756,18 +774,8 @@ export function useDemoVolleyballRecordController() {
           title: '第 3 局',
           leftTeamLabel: '计算机学院',
           rightTeamLabel: '软件学院',
-          leftRotationGrid: VB_LEFT_ROTATION,
-          rightRotationGrid: VB_RIGHT_ROTATION,
-          timeoutLines: [],
-        },
-        {
-          gameNo: 4,
-          played: true,
-          title: '第 4 局',
-          leftTeamLabel: '计算机学院',
-          rightTeamLabel: '软件学院',
-          leftRotationGrid: VB_LEFT_ROTATION,
-          rightRotationGrid: VB_RIGHT_ROTATION,
+          leftRotationGrid: VB_A_ROTATION,
+          rightRotationGrid: VB_B_ROTATION,
           timeoutLines: ['计算机学院暂停 22:21'],
         },
       ],
@@ -780,6 +788,29 @@ export function useDemoVolleyballRecordController() {
         assistantRefereeName: '赵敏',
       },
     },
+    lineupSnapshots: [
+      { gameNo: 1, serveSide: 'left' },
+      { gameNo: 2, serveSide: 'right' },
+      { gameNo: 3, serveSide: 'left' },
+    ],
+    events: [
+      {
+        eventSeq: 1,
+        eventType: 'side_switch',
+        gameNo: 2,
+        leftScore: 0,
+        rightScore: 0,
+        payloadJson: JSON.stringify({ reason: 'between_games', screenLeftParticipantSide: 'right' }),
+      },
+      {
+        eventSeq: 2,
+        eventType: 'side_switch',
+        gameNo: 3,
+        leftScore: 0,
+        rightScore: 0,
+        payloadJson: JSON.stringify({ reason: 'between_games', screenLeftParticipantSide: 'left' }),
+      },
+    ],
   })
 
   const authLoading = ref(false)

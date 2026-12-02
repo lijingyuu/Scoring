@@ -4,26 +4,14 @@
  * 只做字段选择、格式化和去重；不请求接口、不修改控制器状态、不生成任何缺失数据。
  * 空字段直接省略；同一字段只保留在最适合的位置。
  */
-import { cnNumber, pad2, scoreText } from '@/utils/report-display'
+import { cnNumber, scoreText } from '@/utils/report-display'
+import { buildGameStartSideMap, isSideSwappedForGame } from '@/utils/volleyball-sides'
 
 const EMPTY = '—'
 
 function clean(value) {
   if (value === null || value === undefined) return ''
   return typeof value === 'string' ? value.trim() : String(value).trim()
-}
-
-function infoRows(rows) {
-  const seen = new Set()
-  return rows
-    .map(([label, value]) => ({ label: clean(label), value: clean(value) }))
-    .filter((row) => row.label && row.value)
-    .filter((row) => {
-      const key = row.label + '|' + row.value
-      if (seen.has(key)) return false
-      seen.add(key)
-      return true
-    })
 }
 
 function memberText(members, withNumber = true) {
@@ -41,10 +29,11 @@ function memberText(members, withNumber = true) {
   return text || EMPTY
 }
 
-function sideLabel(side) {
-  if (side === 'left') return '左方'
-  if (side === 'right') return '右方'
-  return EMPTY
+function memberNames(members) {
+  return (Array.isArray(members) ? members : [])
+    .map((member) => clean(member?.name))
+    .filter(Boolean)
+    .join(' / ')
 }
 
 function sideName(value, fallback) {
@@ -67,11 +56,6 @@ function signature(role, image, name = '') {
     name: clean(name) === clean(role) ? '' : clean(name),
     image: clean(image),
   }
-}
-
-function table(title, columns, rows) {
-  if (!Array.isArray(rows) || !rows.length) return null
-  return { title, columns, rows }
 }
 
 function individualRuleText(rule = {}) {
@@ -102,16 +86,14 @@ function relayRuleText(record = {}) {
   return parts.join(' · ')
 }
 
-function volleyballFormatText(record = {}) {
-  const bestOf = Number(record.bestOf || 0)
-  const gamesToWin = Number(record.gamesToWin || (bestOf > 0 ? Math.ceil(bestOf / 2) : 0))
-  const pointsToWin = Number(record.pointsToWin || 0)
-  const decidingPoints = Number(record.decidingPointsToWin || 0)
-  const parts = []
-  if (bestOf > 0) parts.push(`${bestOf}局${gamesToWin || '—'}胜`)
-  if (pointsToWin > 0) parts.push(`${pointsToWin}分`)
-  if (decidingPoints > 0) parts.push(`决胜局${decidingPoints}分`)
-  return parts.join(' · ')
+function resolveWinnerSide(value, leftScore, rightScore) {
+  if (value === 'left' || value === 'right') return value
+  const left = Number(leftScore)
+  const right = Number(rightScore)
+  if (Number.isFinite(left) && Number.isFinite(right) && left !== right) {
+    return left > right ? 'left' : 'right'
+  }
+  return ''
 }
 
 function meta(dateText, leftName, rightName) {
@@ -137,47 +119,38 @@ export function buildIndividualReportModel(input = {}) {
     .filter((game) => Number(game?.gameNo || 0) > 0)
     .sort((left, right) => Number(left.gameNo) - Number(right.gameNo))
 
-  const gameTable = table(
-    '逐局比分',
-    [
-      { label: '局次', width: 100, align: 'center' },
-      { label: '左方', width: 320, align: 'center' },
-      { label: '右方', width: 320, align: 'center' },
-      { label: '胜方', width: 380, align: 'center' },
-    ],
-    games.map((game) => [
-      `第${game.gameNo}局`,
-      scoreText(game.leftScore),
-      scoreText(game.rightScore),
-      sideLabel(game.winnerSide),
-    ]),
-  )
+  const leftScore = input.leftGameWins ?? record.leftGameWins
+  const rightScore = input.rightGameWins ?? record.rightGameWins
+  const winnerSide = resolveWinnerSide(record.winnerSide, leftScore, rightScore)
+  const leftSub = isDoubles ? memberNames(record.left?.members) : ''
+  const rightSub = isDoubles ? memberNames(record.right?.members) : ''
 
   return {
     sport: '羽毛球',
-    title: clean(input.tournamentName) || clean(record.tournamentName) || '羽毛球个人赛',
-    subtitle: '羽毛球个人赛比赛记录表',
-    info: infoRows([
-      ['比赛阶段', input.stageText],
-      ['比赛日期', input.matchDateText],
-      ['比赛地点', input.tournamentInfo?.location],
-      ['比赛赛制', individualRuleText(input.rule || record)],
-    ]),
-    result: {
-      left: {
-        name: leftName,
-        sub: isDoubles ? memberText(record.left?.members, false) : '',
-      },
-      right: {
-        name: rightName,
-        sub: isDoubles ? memberText(record.right?.members, false) : '',
-      },
-      scoreLeft: scoreText(input.leftGameWins ?? record.leftGameWins),
-      scoreRight: scoreText(input.rightGameWins ?? record.rightGameWins),
-      scoreLabel: '总比分（局）',
-      winnerSide: record.winnerSide || '',
+    layout: 'badminton-v2',
+    variant: 'individual',
+    title: stripDivisionSuffix(input.tournamentName || record.tournamentName, record.divisionName)
+      || '羽毛球个人赛',
+    infoPairs: [
+      { label: '比赛时间', value: clean(input.matchDateText) },
+      { label: '比赛阶段', value: clean(input.stageText) },
+      { label: '比赛赛制', value: individualRuleText(input.rule || record) },
+    ].filter((pair) => pair.value),
+    match: {
+      leftText: leftName + (winnerSide === 'left' ? '（胜）' : ''),
+      rightText: rightName + (winnerSide === 'right' ? '（胜）' : ''),
+      leftSub,
+      rightSub,
+      leftScore: scoreText(leftScore),
+      rightScore: scoreText(rightScore),
     },
-    tables: [gameTable].filter(Boolean),
+    sets: games.map((game) => ({
+      gameNo: Number(game.gameNo),
+      leftScore: game.leftScore,
+      rightScore: game.rightScore,
+    })),
+    detailKind: '',
+    detailRows: [],
     signatures: signatureList([
       signature('左方选手', input.reportSignatures?.leftPlayer),
       signature('右方选手', input.reportSignatures?.rightPlayer),
@@ -195,45 +168,37 @@ export function buildTeamReportModel(input = {}) {
   const rightName = sideName(record.rightTeam?.name, 'B队')
   const items = Array.isArray(input.items) ? input.items : []
 
-  const itemTable = table(
-    '项目比分',
-    [
-      { label: '序号', width: 70, align: 'center' },
-      { label: '项目', width: 170, align: 'left' },
-      { label: '左方出场', width: 300, align: 'left' },
-      { label: '右方出场', width: 300, align: 'left' },
-      { label: '小局比分', width: 220, align: 'center' },
-      { label: '胜方', width: 60, align: 'center' },
-    ],
-    items.map((item) => [
-      pad2(item.displayOrder),
-      clean(item.itemName) || clean(item.itemCode) || EMPTY,
-      memberText(item.leftMembers),
-      memberText(item.rightMembers),
-      clean(item.childScoreDisplay) || EMPTY,
-      sideLabel(item.winnerSide),
-    ]),
-  )
+  const leftScore = input.leftTeamWins
+  const rightScore = input.rightTeamWins
+  const winnerSide = resolveWinnerSide(record.winnerSide, leftScore, rightScore)
 
   return {
     sport: '羽毛球',
-    title: clean(input.tournamentName) || '羽毛球团体赛',
-    subtitle: '羽毛球团体赛比赛记录表',
-    info: infoRows([
-      ['比赛阶段', input.stageText],
-      ['比赛日期', input.matchDateText],
-      ['比赛地点', input.tournamentInfo?.location],
-      ['团体赛制', teamTemplateText(input.teamMatchTemplate, items.length)],
-    ]),
-    result: {
-      left: { name: leftName, sub: '' },
-      right: { name: rightName, sub: '' },
-      scoreLeft: scoreText(input.leftTeamWins),
-      scoreRight: scoreText(input.rightTeamWins),
-      scoreLabel: '总比分（项）',
-      winnerSide: record.winnerSide || '',
+    layout: 'badminton-v2',
+    variant: 'team',
+    title: stripDivisionSuffix(input.tournamentName, record.divisionName) || '羽毛球团体赛',
+    infoPairs: [
+      { label: '比赛时间', value: clean(input.matchDateText) },
+      { label: '比赛阶段', value: clean(input.stageText) },
+      { label: '团体赛制', value: teamTemplateText(input.teamMatchTemplate, items.length) },
+    ].filter((pair) => pair.value),
+    match: {
+      leftText: `A队：${leftName}${winnerSide === 'left' ? '（胜）' : ''}`,
+      rightText: `B队：${rightName}${winnerSide === 'right' ? '（胜）' : ''}`,
+      leftSub: '',
+      rightSub: '',
+      leftScore: scoreText(leftScore),
+      rightScore: scoreText(rightScore),
     },
-    tables: [itemTable].filter(Boolean),
+    sets: [],
+    detailKind: 'team',
+    detailRows: items.map((item) => [
+      clean(item.itemName) || clean(item.itemCode) || `第${item.displayOrder}项`,
+      `A：${memberText(item.leftMembers)}`,
+      `B：${memberText(item.rightMembers)}`,
+      clean(item.childScoreDisplay) || EMPTY,
+      item.winnerSide === 'left' ? 'A胜' : item.winnerSide === 'right' ? 'B胜' : '',
+    ]),
     signatures: signatureList([
       signature('A队队长', input.reportSignatures?.leftCaptain),
       signature('B队队长', input.reportSignatures?.rightCaptain),
@@ -251,51 +216,48 @@ export function buildRelayReportModel(input = {}) {
   const rightName = sideName(record.rightTeam?.name, 'B队')
   const segments = Array.isArray(input.segments) ? input.segments : []
 
-  const segmentTable = table(
-    '分段比分',
-    [
-      { label: '赛段', width: 90, align: 'center' },
-      { label: '目标分', width: 70, align: 'center' },
-      { label: '累计比分', width: 120, align: 'center' },
-      { label: '本段净得分', width: 120, align: 'center' },
-      { label: '左方出场', width: 290, align: 'left' },
-      { label: '右方出场', width: 290, align: 'left' },
-      { label: '胜方', width: 140, align: 'center' },
-    ],
-    segments.map((segment) => {
-      const score = segment.score
-      const delta = segment.delta
-      return [
-        `第${cnNumber(segment.order)}赛段`,
-        scoreText(segment.target),
-        score ? `${scoreText(score.leftScore)} : ${scoreText(score.rightScore)}` : EMPTY,
-        delta ? `+${delta.left} / +${delta.right}` : EMPTY,
-        memberText(segment.leftMembers),
-        memberText(segment.rightMembers),
-        sideLabel(segment.winnerSide),
-      ]
-    }),
+  const leftScore = input.leftTotalScore
+  const rightScore = input.rightTotalScore
+  const winnerSide = resolveWinnerSide(
+    record.winnerSide || input.matchRecord?.winnerSide,
+    leftScore,
+    rightScore,
   )
 
   return {
     sport: '羽毛球',
-    title: clean(input.tournamentName) || '羽毛球接力追分赛',
-    subtitle: '羽毛球接力追分赛比赛记录表',
-    info: infoRows([
-      ['比赛阶段', input.stageText],
-      ['比赛日期', input.matchDateText],
-      ['比赛地点', input.tournamentInfo?.location],
-      ['比赛规则', relayRuleText(record)],
-    ]),
-    result: {
-      left: { name: leftName, sub: '' },
-      right: { name: rightName, sub: '' },
-      scoreLeft: scoreText(input.leftTotalScore),
-      scoreRight: scoreText(input.rightTotalScore),
-      scoreLabel: '最终累计比分',
-      winnerSide: record.winnerSide || input.matchRecord?.winnerSide || '',
+    layout: 'badminton-v2',
+    variant: 'relay',
+    title: stripDivisionSuffix(input.tournamentName, record.divisionName) || '羽毛球接力追分赛',
+    infoPairs: [
+      { label: '比赛时间', value: clean(input.matchDateText) },
+      { label: '比赛阶段', value: clean(input.stageText) },
+      { label: '比赛规则', value: relayRuleText(record) },
+    ].filter((pair) => pair.value),
+    match: {
+      leftText: `A队：${leftName}${winnerSide === 'left' ? '（胜）' : ''}`,
+      rightText: `B队：${rightName}${winnerSide === 'right' ? '（胜）' : ''}`,
+      leftSub: '',
+      rightSub: '',
+      leftScore: scoreText(leftScore),
+      rightScore: scoreText(rightScore),
     },
-    tables: [segmentTable].filter(Boolean),
+    sets: [],
+    detailKind: 'relay',
+    detailRows: segments.map((segment) => {
+      const score = segment.score
+      const delta = segment.delta
+      const target = Number(segment.target)
+      return [
+        `第${cnNumber(segment.order)}赛段`,
+        `目标 ${target > 0 ? target : EMPTY}`,
+        score ? `${scoreText(score.leftScore)}:${scoreText(score.rightScore)}` : EMPTY,
+        delta ? `+${delta.left}/+${delta.right}` : EMPTY,
+        `A：${memberText(segment.leftMembers)}`,
+        `B：${memberText(segment.rightMembers)}`,
+        segment.winnerSide === 'left' ? 'A胜' : segment.winnerSide === 'right' ? 'B胜' : '',
+      ]
+    }),
     signatures: signatureList([
       signature('A队队长', input.reportSignatures?.leftCaptain),
       signature('B队队长', input.reportSignatures?.rightCaptain),
@@ -307,58 +269,83 @@ export function buildRelayReportModel(input = {}) {
 
 /* ---------------- 排球 ---------------- */
 
-function rotationText(grid) {
+function rotationCells(grid) {
   const cells = Array.isArray(grid)
     ? [...grid].sort((left, right) => Number(left?.slotIndex || 0) - Number(right?.slotIndex || 0))
     : []
-  const numbers = []
-  for (let index = 0; index < 6; index += 1) {
+  return Array.from({ length: 6 }, (_, index) => {
     const cell = cells[index] || {}
-    const primary = clean(cell.primaryJerseyNumber) || EMPTY
+    const primary = clean(cell.primaryJerseyNumber)
     const secondary = clean(cell.secondaryJerseyNumber)
-    numbers.push(cell.slashed && secondary ? `${primary}/${secondary}` : primary)
-  }
-  return `${numbers.slice(0, 3).join(' ')} / ${numbers.slice(3).join(' ')}`
+    const slashed = !!cell.slashed && !!secondary
+    return { primary, secondary: slashed ? secondary : '', slashed }
+  })
 }
 
-function rosterCell(member) {
-  if (!member) return EMPTY
-  const number = clean(member.jerseyNumber)
-  const name = clean(member.name)
-  const marks = []
-  if (member.captain) marks.push('队长')
-  if (member.libero) marks.push('自由人')
-  const base = [number, name].filter(Boolean).join(' ')
-  if (!base) return EMPTY
-  return marks.length ? `${base}（${marks.join(' / ')}）` : base
-}
-
-function rosterRows(roster = {}) {
-  const rows = []
-  const append = (label, chunks) => {
-    const list = Array.isArray(chunks) ? chunks : []
-    if (!list.length) {
-      rows.push([label, ...Array(6).fill(EMPTY)])
-      return
-    }
-    list.forEach((chunk, index) => {
-      const cells = Array.isArray(chunk) ? chunk.slice(0, 6) : []
-      rows.push([
-        index === 0 ? label : '',
-        ...Array.from({ length: 6 }, (_, cellIndex) => rosterCell(cells[cellIndex])),
-      ])
+function rosterMembers(rows) {
+  const list = []
+  const seen = new Set()
+  const append = (chunks) => {
+    if (!Array.isArray(chunks)) return
+    chunks.forEach((chunk) => {
+      if (!Array.isArray(chunk)) return
+      chunk.forEach((member) => {
+        if (!member) return
+        const number = clean(member.jerseyNumber)
+        const name = clean(member.name)
+        if (!number && !name) return
+        const key = clean(member.id) || `${number}|${name}`
+        if (seen.has(key)) return
+        seen.add(key)
+        list.push({ number, name })
+      })
     })
   }
-  append('A队', roster.leftRows)
-  append('B队', roster.rightRows)
-  return rows
+  append(rows)
+  return list
 }
 
-function scoreWinnerSide(score) {
-  const left = Number(score?.leftScore)
-  const right = Number(score?.rightScore)
-  if (!Number.isFinite(left) || !Number.isFinite(right) || left === right) return ''
-  return left > right ? 'left' : 'right'
+function normalizeTimeoutLine(line, leftName, rightName) {
+  let text = clean(line).replace(/\s+[AB]队发球\s*$/, '').trim()
+  if (leftName && text.startsWith(leftName)) text = 'A队' + text.slice(leftName.length)
+  else if (rightName && text.startsWith(rightName)) text = 'B队' + text.slice(rightName.length)
+  return text.trim()
+}
+
+function serveTeamFromSide(side) {
+  const value = clean(side).toLowerCase()
+  if (value === 'left') return 'A'
+  if (value === 'right') return 'B'
+  return ''
+}
+
+function serveTeamFromText(text, leftName, rightName) {
+  const matched = /([^，,：:]+?)发球/.exec(clean(text))
+  if (!matched) return ''
+  const team = matched[1].replace(/^猜边结果\s*/, '').trim()
+  if (!team) return ''
+  if (team === leftName || team === 'A队' || team === 'A') return 'A'
+  if (team === rightName || team === 'B队' || team === 'B') return 'B'
+  return ''
+}
+
+/**
+ * 每局发球方：优先 lineupSnapshots.serveSide（left→A，right→B），
+ * 没有快照时退到猜边文案里的“X发球”，只保留 A/B，不输出整句猜边。
+ */
+function buildServeSideMap(snapshots, blocks, leftName, rightName) {
+  const map = new Map()
+  ;(Array.isArray(blocks) ? blocks : []).forEach((block) => {
+    const gameNo = Number(block?.gameNo || 0)
+    const team = serveTeamFromText(block?.text, leftName, rightName)
+    if (gameNo > 0 && team) map.set(gameNo, team)
+  })
+  ;(Array.isArray(snapshots) ? snapshots : []).forEach((snapshot) => {
+    const gameNo = Number(snapshot?.gameNo || 0)
+    const team = serveTeamFromSide(snapshot?.serveSide)
+    if (gameNo > 0 && team) map.set(gameNo, team)
+  })
+  return map
 }
 
 export function buildVolleyballReportModel(input = {}) {
@@ -370,93 +357,74 @@ export function buildVolleyballReportModel(input = {}) {
   const renderGames = Array.isArray(input.renderGames) ? input.renderGames : []
   const coinTossBlocks = Array.isArray(input.coinTossBlocks) ? input.coinTossBlocks : []
   const signatures = input.signatures || {}
-
-  const coinTossMap = {}
-  coinTossBlocks.forEach((block) => {
-    const gameNo = Number(block?.gameNo || 0)
-    if (gameNo > 0 && clean(block?.text)) coinTossMap[gameNo] = clean(block.text)
-  })
+  const serveByGame = buildServeSideMap(
+    input.lineupSnapshots,
+    coinTossBlocks,
+    leftName,
+    rightName,
+  )
 
   const matchType = clean(header.matchTypeLabel)
     || [clean(record.divisionName), record.roundNum ? `第${record.roundNum}轮` : ''].filter(Boolean).join(' · ')
     || '排球比赛'
 
-  const setTable = table(
-    '局分',
-    [
-      { label: '局次', width: 100, align: 'center' },
-      { label: '左方', width: 320, align: 'center' },
-      { label: '右方', width: 320, align: 'center' },
-      { label: '胜方', width: 380, align: 'center' },
-    ],
-    fixedScores.map((score, index) => {
-      const gameNo = Number(score?.gameNo || index + 1)
-      return [
-        `第${gameNo}局`,
-        scoreText(score?.leftScore),
-        scoreText(score?.rightScore),
-        sideLabel(scoreWinnerSide(score)),
-      ]
-    }),
-  )
+  const sets = fixedScores
+    .map((score, index) => ({
+      gameNo: Number(score?.gameNo || index + 1),
+      leftScore: score?.leftScore,
+      rightScore: score?.rightScore,
+    }))
+    .filter((set) => set.gameNo > 0)
+    .sort((left, right) => left.gameNo - right.gameNo)
 
-  const rosterTable = table(
-    '上场名单',
-    [
-      { label: '队伍', width: 124, align: 'center' },
-      ...Array.from({ length: 6 }, (_, index) => ({
-        label: `球员${index + 1}`,
-        width: 166,
-        align: 'left',
-      })),
-    ],
-    rosterRows(input.roster),
-  )
+  const startSideByGame = buildGameStartSideMap(record.events)
 
-  const detailTable = table(
-    '局内记录',
-    [
-      { label: '局次', width: 90, align: 'center' },
-      { label: '左方轮转', width: 330, align: 'center' },
-      { label: '右方轮转', width: 330, align: 'center' },
-      { label: '暂停 / 猜边', width: 370, align: 'left' },
-    ],
-    renderGames.map((game) => {
-      const gameNo = Number(game?.gameNo || 0)
-      const notes = [
-        ...(Array.isArray(game?.timeoutLines) ? game.timeoutLines : []),
-        coinTossMap[gameNo],
-      ].filter(Boolean)
-      return [
-        clean(game?.title) || (gameNo ? `第${gameNo}局` : EMPTY),
-        rotationText(game?.leftRotationGrid),
-        rotationText(game?.rightRotationGrid),
-        notes.length ? notes.join('\n') : EMPTY,
-      ]
-    }),
-  )
+  const games = renderGames
+    .map((game, index) => {
+      const gameNo = Number(game?.gameNo || index + 1)
+      const swapped = isSideSwappedForGame(startSideByGame, gameNo)
+      const notes = []
+      const serveTeam = serveByGame.get(gameNo)
+      if (serveTeam) notes.push(`${serveTeam}发球`)
+      ;(Array.isArray(game?.timeoutLines) ? game.timeoutLines : []).forEach((line) => {
+        const text = normalizeTimeoutLine(line, leftName, rightName)
+        if (text && !notes.includes(text)) notes.push(text)
+      })
+      return {
+        gameNo,
+        leftLabel: swapped ? 'B队' : 'A队',
+        rightLabel: swapped ? 'A队' : 'B队',
+        leftRotation: rotationCells(swapped ? game?.rightRotationGrid : game?.leftRotationGrid),
+        rightRotation: rotationCells(swapped ? game?.leftRotationGrid : game?.rightRotationGrid),
+        notes,
+      }
+    })
+    .filter((game) => game.gameNo > 0)
+    .sort((left, right) => left.gameNo - right.gameNo)
 
   return {
     sport: '排球',
+    layout: 'volleyball-v2',
     title: stripDivisionSuffix(header.tournamentName, record.divisionName)
       || stripDivisionSuffix(input.tournamentInfo?.name, record.divisionName)
       || '排球比赛',
-    subtitle: '排球比赛记录表',
-    info: infoRows([
-      ['比赛类型', matchType],
-      ['比赛时间', header.matchTimeText],
-      ['比赛地点', input.tournamentInfo?.location],
-      ['比赛局制', volleyballFormatText(record)],
-    ]),
-    result: {
-      left: { name: leftName, sub: '' },
-      right: { name: rightName, sub: '' },
-      scoreLeft: scoreText(header.leftGameWins),
-      scoreRight: scoreText(header.rightGameWins),
-      scoreLabel: '总比分（局）',
+    infoPairs: [
+      { label: '比赛时间', value: clean(header.matchTimeText) },
+      { label: '比赛类型', value: matchType },
+    ].filter((pair) => pair.value),
+    match: {
+      leftName,
+      rightName,
+      leftScore: scoreText(header.leftGameWins),
+      rightScore: scoreText(header.rightGameWins),
       winnerSide: record.winnerSide || '',
     },
-    tables: [setTable, rosterTable, detailTable].filter(Boolean),
+    sets,
+    rosters: {
+      left: { members: rosterMembers(input.roster?.leftRows) },
+      right: { members: rosterMembers(input.roster?.rightRows) },
+    },
+    games,
     signatures: signatureList([
       signature(signatures.aCaptainLabel || 'A队队长', input.signatureImages?.leftCaptain),
       signature(signatures.bCaptainLabel || 'B队队长', input.signatureImages?.rightCaptain),

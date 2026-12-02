@@ -92,7 +92,7 @@
 
                 <view class="rp-vb__courts">
                   <view class="rp-vb__court">
-                    <text class="rp-vb__team">{{ leftName }}</text>
+                    <text class="rp-vb__team">{{ game.leftTeamName }}</text>
                     <view class="rp-vb__grid">
                       <view
                         v-for="slot in game.leftRotationGrid"
@@ -107,7 +107,7 @@
                   </view>
 
                   <view class="rp-vb__court is-right">
-                    <text class="rp-vb__team">{{ rightName }}</text>
+                    <text class="rp-vb__team">{{ game.rightTeamName }}</text>
                     <view class="rp-vb__grid">
                       <view
                         v-for="slot in game.rightRotationGrid"
@@ -212,6 +212,7 @@ import { showUiToast } from '@/composables/useUiToast'
 import { openThemeSheet } from '@/store/theme'
 import { MOCK_ENABLED } from '@/utils/demo'
 import { buildVolleyballReportModel } from '@/utils/report-export/model'
+import { buildGameStartSideMap, isSideSwappedForGame } from '@/utils/volleyball-sides'
 import { toUserMessage } from '@/utils/user-message'
 import {
   gameLabel,
@@ -268,6 +269,7 @@ const {
   renderGames: renderGames.value,
   coinTossBlocks: coinTossBlocks.value,
   fixedScores: fixedScores.value,
+  lineupSnapshots: record.value?.lineupSnapshots,
   signatures: signatures.value,
   signatureImages: {
     leftCaptain: leftCaptainSignature.value,
@@ -356,16 +358,26 @@ const coinTossByGame = computed(() => {
   return map
 })
 
+const gameStartSideByGame = computed(() => buildGameStartSideMap(record.value?.events))
+
 const detailGames = computed(() => (
-  (renderGames.value || []).map((game) => ({
-    gameNo: game?.gameNo,
-    played: game?.played !== false,
-    title: game?.title || '',
-    coinToss: coinTossByGame.value[Number(game?.gameNo || 0)] || '',
-    leftRotationGrid: Array.isArray(game?.leftRotationGrid) ? game.leftRotationGrid : [],
-    rightRotationGrid: Array.isArray(game?.rightRotationGrid) ? game.rightRotationGrid : [],
-    timeoutLines: Array.isArray(game?.timeoutLines) ? game.timeoutLines.slice(0, 4) : [],
-  }))
+  (renderGames.value || []).map((game) => {
+    const gameNo = Number(game?.gameNo || 0)
+    const swapped = isSideSwappedForGame(gameStartSideByGame.value, gameNo)
+    const leftGrid = swapped ? game?.rightRotationGrid : game?.leftRotationGrid
+    const rightGrid = swapped ? game?.leftRotationGrid : game?.rightRotationGrid
+    return {
+      gameNo,
+      played: game?.played !== false,
+      title: game?.title || '',
+      coinToss: coinTossByGame.value[gameNo] || '',
+      leftTeamName: swapped ? rightName.value : leftName.value,
+      rightTeamName: swapped ? leftName.value : rightName.value,
+      leftRotationGrid: Array.isArray(leftGrid) ? leftGrid : [],
+      rightRotationGrid: Array.isArray(rightGrid) ? rightGrid : [],
+      timeoutLines: Array.isArray(game?.timeoutLines) ? game.timeoutLines.slice(0, 4) : [],
+    }
+  })
 ))
 
 const detailCount = computed(() => pad2(detailGames.value.length) + ' GAMES')

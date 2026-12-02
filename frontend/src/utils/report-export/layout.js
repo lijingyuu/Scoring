@@ -1,103 +1,44 @@
 /**
- * A4 正式比赛记录表：单页排版 + Canvas 绘制。
+ * A4 正式比赛记录表：单页排版 + Canvas 绘制（旧版通用版式）。
  *
  * 设计坐标固定 1240×1754（A4 150DPI）。内容先按 1:1 测量，超出可用高度时
  * 整体等比缩小并居中；不删行、不截断字段。
+ *
+ * 排球使用 layout-volleyball.js 的 v2 版式，由 model.layout 分流。
  */
 import { cnNumber } from '@/utils/report-display'
+import {
+  A4_WIDTH,
+  A4_HEIGHT,
+  PAGE_MARGIN,
+  CONTENT_WIDTH,
+  CONTENT_HEIGHT,
+  FOOTER_LINE_Y,
+  FOOTER_TEXT_Y,
+  INK,
+  MUTED,
+  LINE,
+  LIGHT_LINE,
+  HEADER_FILL,
+  LABEL_FILL,
+  setFont,
+  lineHeightFor,
+  wrapText,
+  drawLines,
+  drawCellText,
+} from './primitives'
+import { measureVolleyballReport, paintVolleyballReport } from './layout-volleyball'
+import { measureBadmintonReport, paintBadmintonReport } from './layout-badminton'
 
-export const A4_WIDTH = 1240
-export const A4_HEIGHT = 1754
-export const PAGE_MARGIN = 60
-export const CONTENT_WIDTH = A4_WIDTH - PAGE_MARGIN * 2
-export const CONTENT_HEIGHT = A4_HEIGHT - PAGE_MARGIN - 80
-export const FOOTER_LINE_Y = A4_HEIGHT - 70
-export const FOOTER_TEXT_Y = A4_HEIGHT - 44
-
-const SERIF = '"Songti SC", "SimSun", "Noto Serif SC", "Noto Serif CJK SC", serif'
-const NUMERIC = '"Times New Roman", "Songti SC", serif'
-const INK = '#111111'
-const MUTED = '#555555'
-const LINE = '#333333'
-const LIGHT_LINE = '#999999'
-const HEADER_FILL = '#f0f0f0'
-const LABEL_FILL = '#f7f7f7'
-
-function setFont(ctx, size, bold = false, numeric = false) {
-  const family = numeric ? NUMERIC : SERIF
-  const font = `${bold ? 'bold ' : ''}${size}px ${family}`
-  try {
-    ctx.setFontSize(size)
-  } catch (_) {
-    // noop
-  }
-  try {
-    ctx.font = font
-  } catch (_) {
-    // 旧基础库不支持 font 时至少保留字号
-  }
-}
-
-function lineHeightFor(size) {
-  return Math.round(size * 1.35)
-}
-
-function textWidth(ctx, text) {
-  try {
-    const metrics = ctx.measureText(String(text ?? ''))
-    return Number(metrics?.width || 0)
-  } catch (_) {
-    return String(text ?? '').length * 8
-  }
-}
-
-function wrapText(ctx, value, maxWidth) {
-  const text = String(value ?? '').replace(/\r/g, '')
-  const paragraphs = text.split('\n')
-  const lines = []
-  for (const paragraph of paragraphs) {
-    if (!paragraph) {
-      lines.push('')
-      continue
-    }
-    let current = ''
-    for (const char of paragraph) {
-      const next = current + char
-      if (current && textWidth(ctx, next) > maxWidth) {
-        lines.push(current)
-        current = char
-      } else {
-        current = next
-      }
-    }
-    if (current) lines.push(current)
-  }
-  return lines.length ? lines : ['']
-}
-
-function drawLines(ctx, lines, x, y, width, lineHeight, align, color) {
-  ctx.setFillStyle(color)
-  ctx.setTextBaseline('top')
-  ctx.setTextAlign(align === 'center' ? 'center' : align === 'right' ? 'right' : 'left')
-  const drawX = align === 'center' ? x + width / 2 : align === 'right' ? x + width : x
-  lines.forEach((line, index) => {
-    ctx.fillText(line, drawX, y + index * lineHeight)
-  })
-}
-
-function drawCellText(ctx, text, x, y, width, height, options = {}) {
-  const size = options.size || 16
-  const bold = options.bold === true
-  const numeric = options.numeric === true
-  const align = options.align || 'left'
-  const color = options.color || INK
-  setFont(ctx, size, bold, numeric)
-  const lines = wrapText(ctx, text, Math.max(10, width - 16))
-  const lineHeight = lineHeightFor(size)
-  const total = lines.length * lineHeight
-  const startY = y + Math.max(0, (height - total) / 2)
-  drawLines(ctx, lines, x + 8, startY, width - 16, lineHeight, align, color)
-}
+export {
+  A4_WIDTH,
+  A4_HEIGHT,
+  PAGE_MARGIN,
+  CONTENT_WIDTH,
+  CONTENT_HEIGHT,
+  FOOTER_LINE_Y,
+  FOOTER_TEXT_Y,
+} from './primitives'
 
 function drawSectionTitle(ctx, index, title, top, draw) {
   const height = 40
@@ -456,6 +397,8 @@ function drawContent(ctx, model, assets, draw) {
 }
 
 export function measureReport(ctx, model) {
+  if (model?.layout === 'volleyball-v2') return measureVolleyballReport(ctx, model)
+  if (model?.layout === 'badminton-v2') return measureBadmintonReport(ctx, model)
   return drawContent(ctx, model, new Map(), false)
 }
 
@@ -465,6 +408,9 @@ export function computeScale(contentHeight) {
 }
 
 export function paintReport(ctx, model, assets = new Map()) {
+  if (model?.layout === 'volleyball-v2') return paintVolleyballReport(ctx, model, assets)
+  if (model?.layout === 'badminton-v2') return paintBadmintonReport(ctx, model, assets)
+
   ctx.setFillStyle('#ffffff')
   ctx.fillRect(0, 0, A4_WIDTH, A4_HEIGHT)
 

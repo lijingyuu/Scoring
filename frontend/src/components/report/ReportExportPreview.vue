@@ -19,7 +19,6 @@
           class="rx-image"
           @tap="openFull"
         />
-        <text class="rx-hint">点击图片可放大查看；确认无误后再保存。</text>
       </scroll-view>
 
       <view class="rx-actions">
@@ -123,15 +122,6 @@ function openFull() {
   width: 100%;
   background: #ffffff;
   box-shadow: 0 6px 0 rgba(11, 11, 12, 0.16);
-}
-
-.rx-hint {
-  display: block;
-  margin-top: 12px;
-  font-size: 10px;
-  line-height: 1.6;
-  color: var(--muted);
-  text-align: center;
 }
 
 .rx-actions {

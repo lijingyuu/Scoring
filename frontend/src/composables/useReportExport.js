@@ -91,6 +91,7 @@ export function useReportExport(buildModel) {
       state: () => ({
         generating: generating.value,
         previewVisible: previewVisible.value,
+        previewPath: previewPath.value,
       }),
     }
     if (typeof globalThis !== 'undefined') globalThis.__REPORT_EXPORT_ACTION__ = hook
