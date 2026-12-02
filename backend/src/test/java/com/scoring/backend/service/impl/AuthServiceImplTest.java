@@ -9,6 +9,7 @@ import com.scoring.backend.domain.dto.RegisterReq;
 import com.scoring.backend.domain.entity.User;
 import com.scoring.backend.domain.vo.AuthLoginVO;
 import com.scoring.backend.mapper.UserMapper;
+import com.scoring.backend.security.DevIdentity;
 import com.scoring.backend.security.UnauthorizedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -117,14 +119,28 @@ class AuthServiceImplTest {
 
         assertNotNull(result);
         assertNotNull(result.getToken());
-        assertFalse(result.getProfileCompleted());
+        assertTrue(result.getProfileCompleted());
 
-        // Verify new user was inserted
+        // Dev 固定身份：不同 code 也落到同一 openid，且资料默认完成
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userMapper).insert(captor.capture());
         User inserted = captor.getValue();
-        assertEquals("mock_test-code-123", inserted.getOpenid());
-        assertFalse(inserted.getProfileCompleted());
+        assertEquals(DevIdentity.OPENID, inserted.getOpenid());
+        assertTrue(inserted.getProfileCompleted());
+        assertEquals(DevIdentity.NICKNAME, inserted.getNickname());
+    }
+
+    @Test
+    void loginWithCode_differentCodesInDev_shouldResolveSameOpenid() {
+        when(userMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+
+        service.loginWithCode("code-a");
+        service.loginWithCode("code-b");
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userMapper, times(2)).insert(captor.capture());
+        assertEquals(DevIdentity.OPENID, captor.getAllValues().get(0).getOpenid());
+        assertEquals(DevIdentity.OPENID, captor.getAllValues().get(1).getOpenid());
     }
 
     @Test

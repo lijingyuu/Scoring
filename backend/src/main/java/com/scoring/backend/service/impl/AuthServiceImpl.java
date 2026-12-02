@@ -20,6 +20,7 @@ import com.scoring.backend.domain.dto.RegisterReq;
 import com.scoring.backend.domain.entity.User;
 import com.scoring.backend.domain.vo.AuthLoginVO;
 import com.scoring.backend.mapper.UserMapper;
+import com.scoring.backend.security.DevIdentity;
 import com.scoring.backend.security.UnauthorizedException;
 import com.scoring.backend.service.AuthService;
 import org.springframework.core.env.Environment;
@@ -96,6 +97,7 @@ public class AuthServiceImpl implements AuthService {
             created.setNickname(null);
             created.setAvatarUrl(null);
             created.setProfileCompleted(false);
+            completeDevIdentity(created);
             try {
                 userMapper.insert(created);
                 user = created;
@@ -109,6 +111,9 @@ public class AuthServiceImpl implements AuthService {
                     throw ex;
                 }
             }
+        }
+        if (completeDevIdentity(user)) {
+            userMapper.updateById(user);
         }
         return buildLoginVO(user);
     }
@@ -246,12 +251,35 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
+    /**
+     * dev profile 未配置微信凭据时，固定落到同一调试用户；
+     * 生产 profile 仍然要求真实 AppID/Secret。
+     */
+    private boolean completeDevIdentity(User user) {
+        if (user == null || !environment.acceptsProfiles(Profiles.of("dev"))) return false;
+        if (!DevIdentity.OPENID.equals(user.getOpenid())) return false;
+        boolean changed = false;
+        if (!Boolean.TRUE.equals(user.getProfileCompleted())) {
+            user.setProfileCompleted(true);
+            changed = true;
+        }
+        if (StrUtil.isBlank(user.getNickname())) {
+            user.setNickname(DevIdentity.NICKNAME);
+            changed = true;
+        }
+        if (StrUtil.isBlank(user.getAvatarUrl()) && StrUtil.isNotBlank(DevIdentity.AVATAR_URL)) {
+            user.setAvatarUrl(DevIdentity.AVATAR_URL);
+            changed = true;
+        }
+        return changed;
+    }
+
     private String fetchOpenid(String code) {
         if (StrUtil.isBlank(wechatProperties.getAppId()) || StrUtil.isBlank(wechatProperties.getAppSecret())) {
             if (!environment.acceptsProfiles(Profiles.of("dev"))) {
                 throw new IllegalStateException("微信登录未配置");
             }
-            return "mock_" + code;
+            return DevIdentity.OPENID;
         }
         // code 由微信下发，可能含 +/&/= 等字符，不编码会截断查询串
         String url = "https://api.weixin.qq.com/sns/jscode2session"

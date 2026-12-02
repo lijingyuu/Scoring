@@ -33,8 +33,6 @@ import java.util.Date;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class DevMockAuthFilter extends OncePerRequestFilter {
 
-    private static final String MOCK_OPENID = "dev_mock_web_debug";
-
     private final UserMapper userMapper;
     private final AuthProperties authProperties;
 
@@ -57,22 +55,18 @@ public class DevMockAuthFilter extends OncePerRequestFilter {
     private synchronized void ensureMockUser() {
         if (initialized) return;
 
-        // 优先复用老用户，避免 creator 校验不通过
-        User user = userMapper.selectById("2060587136674361346");
-        if (user == null) {
-            user = userMapper.selectOne(
-                    new LambdaQueryWrapper<User>().eq(User::getOpenid, MOCK_OPENID));
-        }
+        User user = userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getOpenid, DevIdentity.OPENID));
 
         if (user == null) {
             user = new User();
-            user.setOpenid(MOCK_OPENID);
-            user.setNickname("Dev调试");
-            user.setAvatarUrl("https://mmbiz.qpic.cn/mmbiz/icTdbqWNOwNRna42FI242Lcia07jQodd2FJGIYQfG0LAJGFxM4FbnQP6yfMxBgJ0F3YRqJCJ1aPAK2dQagdusBZg/0");
+            user.setOpenid(DevIdentity.OPENID);
+            user.setNickname(DevIdentity.NICKNAME);
+            user.setAvatarUrl(StrUtil.blankToDefault(DevIdentity.AVATAR_URL, null));
             user.setProfileCompleted(true);
             userMapper.insert(user);
         } else if (!Boolean.TRUE.equals(user.getProfileCompleted())) {
-            user.setNickname(StrUtil.blankToDefault(user.getNickname(), "Dev调试"));
+            user.setNickname(StrUtil.blankToDefault(user.getNickname(), DevIdentity.NICKNAME));
             user.setProfileCompleted(true);
             userMapper.updateById(user);
         }
