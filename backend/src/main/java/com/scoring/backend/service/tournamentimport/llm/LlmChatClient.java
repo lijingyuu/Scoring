@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>profile 未配置（api-key 空）抛 {@link LlmNotConfiguredException}（消息带 profile 名），
  *       调用方提示「功能未开通」；未知 profile 名抛 {@link LlmClientException}（消息带已配置清单）。</li>
  * </ul>
- * 见 docs/plans/AI建赛-LLM选型spike.md（含百炼 compatible-mode 端点：base-url 保留路径段 + 斜杠归一化）。
+ * 设计取舍见 git 历史 docs/plans/AI建赛-LLM选型spike.md（含百炼 compatible-mode 端点：base-url 保留路径段 + 斜杠归一化）。
  */
 @Component
 public class LlmChatClient {

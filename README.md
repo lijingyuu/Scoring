@@ -59,35 +59,18 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
 └─ frontend/.env.example   # 前端环境变量模板（后端见 backend/local-env.example.ps1）
 ```
 
-## 文档索引
+## 文档
 
-| 文档 | 内容 | 何时读 |
-|---|---|---|
-| [`docs/README.md`](docs/README.md) | 文档总入口（主文档/手册/测试/方案/归档分类） | 第一次看文档 |
-| [`docs/架构.md`](docs/架构.md) | 目录规范与分层、路由、数据流、部署拓扑 | 写代码前 / 了解整体 |
-| [`docs/数据库.md`](docs/数据库.md) | 24 张表字段字典 + 枚举 + 表关系 | 写 SQL / 条件渲染 |
-| [`docs/业务规则.md`](docs/业务规则.md) | 状态机、赛制流转、排名/晋级算法 | 写计分/排表逻辑 |
-| [`docs/类图.md`](docs/类图.md) | 类依赖与模块结构 | 改接口/找调用链 |
-| [`docs/用例.md`](docs/用例.md) | 参与者画像、验收核对点、需求风险点 | 对齐需求/验收 |
-| [`docs/API接口.md`](docs/API接口.md) | 全部接口契约（入参/出参/鉴权/锁） | 写前后端对接 |
-| [`docs/界面设计.md`](docs/界面设计.md) | 设计系统与交互规范 | 写前端 UI |
- | [`docs/技术栈.md`](docs/技术栈.md) | 技术点在项目里怎么落地 | 复盘/掌握技术 |
- | [`docs/manuals/后台管理.md`](docs/manuals/后台管理.md) | admin-web 定位、功能、接口复用、路线 | 改 web/admin-web |
- | [`docs/manuals/页面清单.md`](docs/manuals/页面清单.md) | 小程序页面路由 ↔ 中文说明 | 找页面/改分享链接 |
- | [`docs/manuals/羽毛球裁判操作说明书.md`](docs/manuals/羽毛球裁判操作说明书.md) | 羽毛球执裁全流程操作手册 | 裁判培训/验收 UI |
- | [`docs/manuals/排球裁判操作说明书.md`](docs/manuals/排球裁判操作说明书.md) | 排球执裁全流程操作手册 | 裁判培训/验收 UI |
- | [`docs/modules/排球计分板.md`](docs/modules/排球计分板.md) | 排球记分板模块：架构、数据流、自由人/换人/换边规则、接口依赖 | 改排球记分板/状态机 |
- | [`docs/testing/测试策略.md`](docs/testing/测试策略.md) | 跑测命令、测试架构、已知问题、手动验收、线上混沌账号 | 写测试/验收 |
- | [`docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md`](docs/testing/羽毛球状态机与赛制全生命周期混沌测试指南.md) | 羽毛球混沌仿真与回放 | 改引擎/状态机后回归 |
- | [`docs/testing/排球状态机混沌测试与Agent接手指南.md`](docs/testing/排球状态机混沌测试与Agent接手指南.md) | 排球混沌仿真与回放 | 改排球状态机后回归 |
- | [`docs/testing/chaos-2026-排球引擎与夜间执行手册.md`](docs/testing/chaos-2026-排球引擎与夜间执行手册.md) | 排球 HTTP 混沌引擎：探针/场景/隔离实例/夜间 SOP | 跑 chaos-2026 / 部署第二实例 |
- | [`docs/testing/排球自由人绑定丢失事故复盘-20261102.md`](docs/testing/排球自由人绑定丢失事故复盘-20261102.md) | 生产事故根因、修复与回归用例 | 改排球自由人/跨设备恢复时读 |
- | [`docs/plans/手写签表改造方案.md`](docs/plans/手写签表改造方案.md) | 手写签表/手写分组（drawMode）契约与落地 | 改抽签/签表链路 |
- | [`docs/plans/组别层级改造方案.md`](docs/plans/组别层级改造方案.md) | 多组别层级（division）设计与兼容层 | 改创建/组别链路 |
- | [`docs/plans/裁判权限模型与收窄方案探讨.md`](docs/plans/裁判权限模型与收窄方案探讨.md) | 裁判权限现状、越权争议（§9-4）与 4 种演进方案 | 改裁判权限/赛制推进时读 |
- | [`docs/plans/羽毛球执裁链路对齐排球-事件上云与服务端恢复方案.md`](docs/plans/羽毛球执裁链路对齐排球-事件上云与服务端恢复方案.md) | 羽毛球事件上云与服务端恢复对齐排球（已落地 + 两轮对抗审查闭环） | 改羽毛球事件同步/恢复时读 |
- | [`docs/plans/README.md`](docs/plans/README.md) | 方案文档索引（活跃方案 + 归档说明） | 查方案 / 新写方案前 |
- | [`docs/archive/审查与修复记录.md`](docs/archive/审查与修复记录.md) | 审查归档：业务拍板、未采纳建议、遗留 backlog | 查历史决策/待办清单 |
+完整索引见 [docs/README.md](docs/README.md)。最常用：
+
+| 文档 | 内容 |
+|---|---|
+| [架构.md](docs/架构.md) | 目录规范与分层、路由、数据流、部署拓扑 |
+| [API接口.md](docs/API接口.md) | 全部接口契约（入参/出参/鉴权/锁） |
+| [业务规则.md](docs/业务规则.md) | 状态机、赛制流转、排名/晋级算法 |
+| [数据库.md](docs/数据库.md) | 24 张表字段字典、枚举、表关系 |
+| [页面清单.md](docs/manuals/页面清单.md) | 小程序 26 个路由 ↔ 职责 |
+| [测试策略.md](docs/testing/测试策略.md) | 跑测命令、测试架构、验收与已知问题 |
 
 ## 部署
 

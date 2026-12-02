@@ -29,7 +29,7 @@ scripts\dev-local.cmd mysql wx   # 后端：真实 MySQL + 真实微信登录（
 |---|---|---|---|
 | 配置需求 | 无需任何密钥/MySQL | `local-env.ps1` 填好真实密码 | 同左 |
 | 数据 | 内存库，重启后端即清零 | 持久化到 MySQL | 持久化到 MySQL |
-| 微信登录 | dev mock openid，首次登录需在小程序内补全资料 | **同样 mock openid**（脚本自动清空微信凭据，不调微信接口） | 真实 AppID/Secret，走微信侧校验 |
+| 微信登录 | dev 固定身份，资料已自动补全 | **同样固定 dev 身份**（脚本自动清空微信凭据，不调微信接口） | 真实 AppID/Secret，走微信侧校验 |
 
 ### 关于「invalid ip, not in whitelist」报错
 

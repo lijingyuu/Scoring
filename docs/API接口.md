@@ -1,6 +1,6 @@
 # 羽球/排球赛事记分系统 — 接口文档
 
-> 版本：v3 | 更新时间：2026-11-30（补充 V33 AI 导入链路） | 后端：Spring Boot 3.3.5 | 前端：uni-app (Vue 3)
+> 版本：v3.1 | 更新时间：2026-12-03（补齐组别端点总表；V33 AI 导入链路） | 后端：Spring Boot 3.3.5 | 前端：uni-app (Vue 3)
 
 ---
 
@@ -1844,71 +1844,6 @@ GET /api/v1/matches/{id}/lock-status  🔒
 
 ---
 
-## 附录 A：接口总览
-
-| # | 方法 | 路径 | 认证 | 说明 |
-|---|------|------|------|------|
-| 1 | `POST` | `/api/v1/auth/wechat-login` | 🔓 | 微信登录 |
-| 2 | `POST` | `/api/v1/auth/register` | 🔓 | 账号注册 |
-| 3 | `POST` | `/api/v1/auth/password-login` | 🔓 | 密码登录 |
-| 4 | `POST` | `/api/v1/auth/profile` | 🔒 | 完善个人信息 |
-| 5 | `GET` | `/api/v1/users/me` | 🔒 | 获取当前用户 |
-| 6 | `POST` | `/api/v1/auth/pc/qr-code` | 🔓 | 生成扫码登录小程序码 |
-| 7 | `GET` | `/api/v1/auth/pc/status` | 🔓 | 轮询扫码状态 |
-| 8 | `POST` | `/api/v1/auth/pc/scan` | 🔒 | 上报扫码（小程序） |
-| 9 | `POST` | `/api/v1/auth/pc/confirm` | 🔒 | 确认授权（小程序） |
-| 10 | `GET` | `/api/v1/tournaments` | 🔓 | 赛事列表（支持 keyword 搜索） |
-| 11 | `POST` | `/api/v1/tournaments` | 🔒 | 创建赛事 |
-| 12 | `GET` | `/api/v1/tournaments/{id}` | 🔓 | 赛事详情 |
-| 13 | `PUT` | `/api/v1/tournaments/{id}/archive` | 🔒 | 归档赛事 |
-| 14 | `PUT` | `/api/v1/tournaments/{id}/unarchive` | 🔒 | 取消归档 |
-| 15 | `POST` | `/api/v1/tournaments/{id}/favorite` | 🔒 | 收藏赛事 |
-| 16 | `DELETE` | `/api/v1/tournaments/{id}/favorite` | 🔒 | 取消收藏 |
-| 17 | `GET` | `/api/v1/tournaments/{id}/bracket` | 🔓 | 淘汰赛对阵表 |
-| 18 | `GET` | `/api/v1/tournaments/{id}/groups` | 🔓 | 小组赛数据 |
-| 19 | `GET` | `/api/v1/tournaments/{id}/group-standings` | 🔓 | 小组赛积分榜 |
-| 20 | `GET` | `/api/v1/tournaments/{id}/teams` | 🔓 | 队伍/队员数据（个人赛返回选手名单） |
-| 21 | `POST` | `/api/v1/tournaments/{id}/generate-knockout` | 🔒 | 生成淘汰赛（仅创建者或赛务管理员） |
-| 22 | `POST` | `/api/v1/tournaments/{id}/referee-auth` | 🔒 | 裁判密码授权 |
-| 23 | `GET` | `/api/v1/tournaments/{id}/referees` | 🔒 | 裁判授权列表（仅创建者或赛务管理员） |
-| 24 | `DELETE` | `/api/v1/tournaments/{id}/referees/{userId}` | 🔒 | 移除裁判授权 |
-| 25 | `POST` | `/api/v1/tournaments/{id}/referee-password` | 🔒 | 设置/更新裁判密码 |
-| 26 | `GET` | `/api/v1/tournaments/mine/favorites` | 🔒 | 我的收藏 |
-| 27 | `GET` | `/api/v1/tournaments/mine/created` | 🔒 | 我创建的赛事 |
-| 28 | `GET` | `/api/v1/tournaments/mine/archived` | 🔒 | 我的归档 |
-| 29 | `PUT` | `/api/v1/matches/{id}/score` | 🔒 | **已下线（2026-09-22）** 更新比赛分数——原旁路完赛通道，能力由 `finish` 覆盖，端点已删除（调用 404） |
-| 30 | `GET` | `/api/v1/matches/{id}/can-operate` | 🔒 | 校验比赛操作权限 |
-| 31 | `GET` | `/api/v1/matches/{id}/lineup-config?gameNo=<n>` | 🔓 | 获取阵容配置 |
-| 32 | `GET` | `/api/v1/matches/{id}/record` | 🔓 | 获取比赛记录 |
-| 33 | `GET` | `/api/v1/matches/{id}/team-lineup` | 🔓 | 获取团体赛阵容 |
-| 34 | `PUT` | `/api/v1/matches/{id}/team-lineup` | 🔒 | 保存团体赛阵容 |
-| 35 | `PUT` | `/api/v1/matches/{id}/team-items/{itemCode}/start` | 🔒 | 开始团体赛子比赛 |
-| 36 | `PUT` | `/api/v1/matches/{id}/team-match/settle` | 🔒 | 结算团体赛 |
-| 37 | `PUT` | `/api/v1/matches/{id}/lineup-config` | 🔒 | 保存阵容配置 |
-| 38 | `PUT` | `/api/v1/matches/{id}/report-meta` | 🔒 | 保存比赛报告元数据 |
-| 39 | `PUT` | `/api/v1/matches/{id}/events` | 🔒 | 批量保存比赛事件 |
-| 40 | `PUT` | `/api/v1/matches/{id}/finish` | 🔒 | 结束比赛 |
-| 41 | `PUT` | `/api/v1/matches/{id}/restart` | 🔒 | 重新开始比赛 |
-| 42 | `GET` | `/api/v1/tournaments/{id}/ranking-config` | 🔓 | 获取小组排名模板配置 |
-| 43 | `PUT` | `/api/v1/tournaments/{id}/ranking-config` | 🔒 | 保存小组排名模板配置 |
-| 44 | `PUT` | `/api/v1/tournaments/{id}/qualification-overrides` | 🔒 | 保存晋级资格覆盖（仅创建者或赛务管理员） |
-| 45 | `POST` | `/api/v1/tournaments/{id}/knockout-preview` | 🔒 | 生成淘汰赛预览（仅创建者或赛务管理员） |
-| 46 | `PUT` | `/api/v1/matches/{id}/report-seal` | 🔒 | 战报签章 |
-| 47 | `POST` | `/api/v1/matches/{id}/lock` | 🔒 | 获取比赛执裁锁 |
-| 48 | `POST` | `/api/v1/matches/{id}/heartbeat` | 🔒 | 执裁锁心跳续期 |
-| 49 | `POST` | `/api/v1/matches/{id}/release` | 🔒 | 释放比赛执裁锁 |
-| 50 | `PUT` | `/api/v1/tournaments/{id}/teams/{participantId}` | 🔒 | 创建者编辑队伍（改队名/追加队员）；个人赛未开赛改名 |
-| 51 | `POST` | `/api/v1/files/avatars` | 🔒 | 上传头像图片（multipart，字段名 `file`） |
-| 52 | `GET` | `/api/v1/matches/{id}/lock-status` | 🔒 | 只读探测执裁锁持有状态（不抢锁，供前端遮罩/顶替确认） |
-| 53 | `POST` | `/api/v1/tournament-import/jobs` | 🔒 | 上传秩序册（1~3 文件）创建 AI 解析任务（`consent=true`） |
-| 54 | `GET` | `/api/v1/tournament-import/jobs/{id}` | 🔒 | 轮询导入任务状态（完成时带 `draftId`） |
-| 55 | `GET` | `/api/v1/tournament-import/drafts` | 🔒 | 我的 AI 导入草稿列表 |
-| 56 | `GET` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 草稿详情（中间 Schema + 映射失败项） |
-| 57 | `PUT` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 复核页增量保存（整份中间 Schema 覆盖） |
-| 58 | `POST` | `/api/v1/tournament-import/drafts/{id}/submit` | 🔒 | 校验通过后提交建赛 |
-
----
-
 ## 9. 组别接口（V23 新增）
 
 > 组别（division）= 赛事下的子赛事（如"南京大学羽毛球新生杯"下的男单组/女单组/男双组）。每个赛事必有 ≥1 个组别。
@@ -2225,3 +2160,81 @@ POST /api/v1/tournament-import/drafts/{id}/submit  🔒
 **复核页注入（不进 draft）**：`teamMatchTemplate`、`refereePassword`、`adminRefereePassword`、`rankingTemplate`。
 
 ---
+
+## 附录 A：接口总览
+
+| # | 方法 | 路径 | 认证 | 说明 |
+|---|------|------|------|------|
+| 1 | `POST` | `/api/v1/auth/wechat-login` | 🔓 | 微信登录 |
+| 2 | `POST` | `/api/v1/auth/register` | 🔓 | 账号注册 |
+| 3 | `POST` | `/api/v1/auth/password-login` | 🔓 | 密码登录 |
+| 4 | `POST` | `/api/v1/auth/profile` | 🔒 | 完善个人信息 |
+| 5 | `GET` | `/api/v1/users/me` | 🔒 | 获取当前用户 |
+| 6 | `POST` | `/api/v1/auth/pc/qr-code` | 🔓 | 生成扫码登录小程序码 |
+| 7 | `GET` | `/api/v1/auth/pc/status` | 🔓 | 轮询扫码状态 |
+| 8 | `POST` | `/api/v1/auth/pc/scan` | 🔒 | 上报扫码（小程序） |
+| 9 | `POST` | `/api/v1/auth/pc/confirm` | 🔒 | 确认授权（小程序） |
+| 10 | `GET` | `/api/v1/tournaments` | 🔓 | 赛事列表（支持 keyword 搜索） |
+| 11 | `POST` | `/api/v1/tournaments` | 🔒 | 创建赛事 |
+| 12 | `GET` | `/api/v1/tournaments/{id}` | 🔓 | 赛事详情 |
+| 13 | `PUT` | `/api/v1/tournaments/{id}/archive` | 🔒 | 归档赛事 |
+| 14 | `PUT` | `/api/v1/tournaments/{id}/unarchive` | 🔒 | 取消归档 |
+| 15 | `POST` | `/api/v1/tournaments/{id}/favorite` | 🔒 | 收藏赛事 |
+| 16 | `DELETE` | `/api/v1/tournaments/{id}/favorite` | 🔒 | 取消收藏 |
+| 17 | `GET` | `/api/v1/tournaments/{id}/bracket` | 🔓 | 淘汰赛对阵表 |
+| 18 | `GET` | `/api/v1/tournaments/{id}/groups` | 🔓 | 小组赛数据 |
+| 19 | `GET` | `/api/v1/tournaments/{id}/group-standings` | 🔓 | 小组赛积分榜 |
+| 20 | `GET` | `/api/v1/tournaments/{id}/teams` | 🔓 | 队伍/队员数据（个人赛返回选手名单） |
+| 21 | `POST` | `/api/v1/tournaments/{id}/generate-knockout` | 🔒 | 生成淘汰赛（仅创建者或赛务管理员） |
+| 22 | `POST` | `/api/v1/tournaments/{id}/referee-auth` | 🔒 | 裁判密码授权 |
+| 23 | `GET` | `/api/v1/tournaments/{id}/referees` | 🔒 | 裁判授权列表（仅创建者或赛务管理员） |
+| 24 | `DELETE` | `/api/v1/tournaments/{id}/referees/{userId}` | 🔒 | 移除裁判授权 |
+| 25 | `POST` | `/api/v1/tournaments/{id}/referee-password` | 🔒 | 设置/更新裁判密码 |
+| 26 | `GET` | `/api/v1/tournaments/mine/favorites` | 🔒 | 我的收藏 |
+| 27 | `GET` | `/api/v1/tournaments/mine/created` | 🔒 | 我创建的赛事 |
+| 28 | `GET` | `/api/v1/tournaments/mine/archived` | 🔒 | 我的归档 |
+| 29 | `GET` | `/api/v1/tournaments/{id}/divisions` | 🔓 | 组别列表 |
+| 30 | `GET` | `/api/v1/tournaments/{id}/divisions/{divisionId}` | 🔓 | 组别详情 |
+| 31 | `GET` | `/api/v1/tournaments/{id}/divisions/{divisionId}/bracket` | 🔓 | 组别淘汰赛对阵表 |
+| 32 | `GET` | `/api/v1/tournaments/{id}/divisions/{divisionId}/groups` | 🔓 | 组别小组赛数据 |
+| 33 | `GET` | `/api/v1/tournaments/{id}/divisions/{divisionId}/group-standings` | 🔓 | 组别小组赛积分榜 |
+| 34 | `GET` | `/api/v1/tournaments/{id}/divisions/{divisionId}/ranking-config` | 🔓 | 获取组别排名模板配置 |
+| 35 | `PUT` | `/api/v1/tournaments/{id}/divisions/{divisionId}/ranking-config` | 🔒 | 保存组别排名模板配置 |
+| 36 | `PUT` | `/api/v1/tournaments/{id}/divisions/{divisionId}/qualification-overrides` | 🔒 | 保存组别晋级资格覆盖 |
+| 37 | `POST` | `/api/v1/tournaments/{id}/divisions/{divisionId}/knockout-preview` | 🔒 | 生成组别淘汰赛预览 |
+| 38 | `PUT` | `/api/v1/tournaments/{id}/divisions/{divisionId}/draw-slots` | 🔒 | 保存组别手写签位 |
+| 39 | `PUT` | `/api/v1/tournaments/{id}/divisions/{divisionId}/group-assignments` | 🔒 | 保存组别手写分组 |
+| 40 | `POST` | `/api/v1/tournaments/{id}/divisions/{divisionId}/generate-knockout` | 🔒 | 生成组别淘汰赛 |
+| 41 | `GET` | `/api/v1/matches/{id}/can-operate` | 🔒 | 校验比赛操作权限 |
+| 42 | `GET` | `/api/v1/matches/{id}/lineup-config?gameNo=<n>` | 🔓 | 获取阵容配置 |
+| 43 | `GET` | `/api/v1/matches/{id}/record` | 🔓 | 获取比赛记录 |
+| 44 | `GET` | `/api/v1/matches/{id}/team-lineup` | 🔓 | 获取团体赛阵容 |
+| 45 | `PUT` | `/api/v1/matches/{id}/team-lineup` | 🔒 | 保存团体赛阵容 |
+| 46 | `PUT` | `/api/v1/matches/{id}/team-items/{itemCode}/start` | 🔒 | 开始团体赛子比赛 |
+| 47 | `PUT` | `/api/v1/matches/{id}/team-match/settle` | 🔒 | 结算团体赛 |
+| 48 | `PUT` | `/api/v1/matches/{id}/lineup-config` | 🔒 | 保存阵容配置 |
+| 49 | `PUT` | `/api/v1/matches/{id}/report-meta` | 🔒 | 保存比赛报告元数据 |
+| 50 | `PUT` | `/api/v1/matches/{id}/events` | 🔒 | 批量保存比赛事件 |
+| 51 | `PUT` | `/api/v1/matches/{id}/finish` | 🔒 | 结束比赛 |
+| 52 | `PUT` | `/api/v1/matches/{id}/restart` | 🔒 | 重新开始比赛 |
+| 53 | `GET` | `/api/v1/tournaments/{id}/ranking-config` | 🔓 | 获取小组排名模板配置 |
+| 54 | `PUT` | `/api/v1/tournaments/{id}/ranking-config` | 🔒 | 保存小组排名模板配置 |
+| 55 | `PUT` | `/api/v1/tournaments/{id}/qualification-overrides` | 🔒 | 保存晋级资格覆盖（仅创建者或赛务管理员） |
+| 56 | `POST` | `/api/v1/tournaments/{id}/knockout-preview` | 🔒 | 生成淘汰赛预览（仅创建者或赛务管理员） |
+| 57 | `PUT` | `/api/v1/matches/{id}/report-seal` | 🔒 | 战报签章 |
+| 58 | `POST` | `/api/v1/matches/{id}/lock` | 🔒 | 获取比赛执裁锁 |
+| 59 | `POST` | `/api/v1/matches/{id}/heartbeat` | 🔒 | 执裁锁心跳续期 |
+| 60 | `POST` | `/api/v1/matches/{id}/release` | 🔒 | 释放比赛执裁锁 |
+| 61 | `PUT` | `/api/v1/tournaments/{id}/teams/{participantId}` | 🔒 | 创建者编辑队伍（改队名/追加队员）；个人赛未开赛改名 |
+| 62 | `POST` | `/api/v1/files/avatars` | 🔒 | 上传头像图片（multipart，字段名 `file`） |
+| 63 | `GET` | `/api/v1/matches/{id}/lock-status` | 🔒 | 只读探测执裁锁持有状态（不抢锁，供前端遮罩/顶替确认） |
+| 64 | `POST` | `/api/v1/tournament-import/jobs` | 🔒 | 上传秩序册（1~3 文件）创建 AI 解析任务（`consent=true`） |
+| 65 | `GET` | `/api/v1/tournament-import/jobs/{id}` | 🔒 | 轮询导入任务状态（完成时带 `draftId`） |
+| 66 | `GET` | `/api/v1/tournament-import/drafts` | 🔒 | 我的 AI 导入草稿列表 |
+| 67 | `GET` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 草稿详情（中间 Schema + 映射失败项） |
+| 68 | `PUT` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 复核页增量保存（整份中间 Schema 覆盖） |
+| 69 | `POST` | `/api/v1/tournament-import/drafts/{id}/submit` | 🔒 | 校验通过后提交建赛 |
+
+> 合计 **69 个生效端点**。
+> 已下线：`PUT /api/v1/matches/{id}/score`（2026-09-22，调用 404；能力由 `finish` 覆盖）。
+> 组别端点（29–40）的详细契约见 §9。

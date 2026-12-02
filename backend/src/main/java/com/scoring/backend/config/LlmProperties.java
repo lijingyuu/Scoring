@@ -21,7 +21,7 @@ import java.util.Map;
  * </ul>
  * <p>历史兼容：DB 列 model_gl/model_ds 与草稿 schema disagreements[].glm/ds 键名不改，
  * 语义=主力值/交叉值（见 TournamentImportJob、Draft.Disagreement Javadoc）。
- * 见 docs/plans/AI建赛-LLM选型spike.md §五。</p>
+ * 设计取舍见 git 历史 docs/plans/AI建赛-LLM选型spike.md §五（已归档）。</p>
  */
 @ConfigurationProperties(prefix = "llm")
 public class LlmProperties {

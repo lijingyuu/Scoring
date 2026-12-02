@@ -1,6 +1,6 @@
 // AI 一键建赛（tournament-import）草稿工具：中间 Schema v1.0 的读取、补录/确认/分歧落值、
 // 队长收敛、组别排除与 §8.5 阻断清单的本地即时预校验。
-// 口径对齐 docs/plans/AI秩序册一键建赛-中间Schema-v1.0.md §2/§5/§6.1/§8.4/§8.5；
+// 口径对齐 docs/API接口.md §11 与 docs/数据库.md §3.12（原 AI 导入中间 Schema 文档已归档，见 git 历史）§2/§5/§6.1/§8.4/§8.5；
 // 服务端提交时会复算全部校验（前端结果仅用于即时反馈，提交后以服务端 blockings 为准）。
 import { RANKING_CRITERION_VALUES } from './rankingOptions.js'
 

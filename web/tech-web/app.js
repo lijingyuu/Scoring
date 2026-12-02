@@ -639,7 +639,7 @@ const CLASSES = {
     badge: "Service · 手写编排", story: "手写签表与手写分组的重提交服务：draw-slots 全量替换首轮签位（原地 UPDATE、晋级链不动）、group-assignments 全删全建小组赛程、痕迹法守卫判定可否重排。577 行，类注释就是一部设计文档。",
     why: "「算法给起点、人做精修」能安全存在，全靠它把守卫、幂等、锁序、事务纪律一条条钉死。两条现成的 bug 故事（轮空坍缩误判、V29 重开卡死）都发生在它守的这道门上。",
     design: "上游：TournamentController<br>下游：RoundRobinEngine、TournamentAccessGuard + 7 个 Mapper",
-    files: ["backend/…/service/tournament/TournamentDrawService.java", "docs/plans/手写签表改造方案.md"],
+    files: ["backend/…/service/tournament/TournamentDrawService.java", "docs/archive/plans/手写签表改造方案.md"],
   },
   "rule-resolver": {
     name: "TournamentRuleResolver", layer: "Service", layerClass: "chip-service", lines: "110 行",

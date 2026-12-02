@@ -1,6 +1,7 @@
 # docs 文档入口
 
 > 本目录的组织原则：**主文档只写"现在的事实"；历史原因写归档；过程日志不进 git。**
+> 最后审阅：2026-12-03（链接、数量、方案状态与路由传参校准）。
 
 ## 主文档（改代码前先读）
 
@@ -33,8 +34,10 @@
 
 ## 方案与归档
 
-- [plans/README.md](plans/README.md)：活跃方案索引（手写签表、组别层级、裁判权限、羽毛球事件上云）。
+- [plans/README.md](plans/README.md)：活跃方案索引（当前无活跃方案）。
+- [archive/plans/README.md](archive/plans/README.md)：已落地设计（手写签表、组别层级、裁判权限、羽毛球事件上云）。
 - [archive/审查与修复记录.md](archive/审查与修复记录.md)：业务拍板、未采纳建议与未完成 backlog。
+- [assets/design/羽毛球场地俯视线图.html](assets/design/羽毛球场地俯视线图.html)：场地俯视线图。
 
 ## 维护规则
 
