@@ -36,5 +36,6 @@ onShow(() => {
 @import './styles/components.css';
 @import './styles/report.css';
 @import './styles/create.css';
+@import './styles/manage.css';
 @import './styles/states.css';
 </style>

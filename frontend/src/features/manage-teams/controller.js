@@ -10,8 +10,11 @@ export function useManageTeamsController() {
     teams: [],
     sportType: 0,
     participantType: 1,
+    teamMatchTemplate: 0,
     // 后端口径：/teams 的 canEdit 已含「未归档且（创建者或 ADMIN 授权）」
     canEdit: false,
+    tournamentStatus: 0,
+    started: false,
     loading: true,
     error: '',
   })
@@ -90,7 +93,10 @@ export function useManageTeamsController() {
       state.teams = Array.isArray(data?.teams) ? data.teams : []
       state.sportType = data?.sportType ?? detail?.sportType ?? 0
       state.participantType = data?.participantType ?? detail?.participantType ?? 1
+      state.teamMatchTemplate = data?.teamMatchTemplate ?? detail?.teamMatchTemplate ?? 0
       state.canEdit = !!data?.canEdit
+      state.tournamentStatus = Number(data?.tournamentStatus ?? detail?.status ?? 0)
+      state.started = !!data?.started
       return { ok: true }
     } catch (error) {
       state.error = error?.message || '加载队伍失败'
