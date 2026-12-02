@@ -646,6 +646,17 @@
   margin-top: 12px;
 }
 
+/* ---------- export canvas ---------- */
+
+.rp-export-canvas {
+  position: fixed;
+  top: 0;
+  left: -3000px;
+  width: 1240px;
+  height: 1754px;
+  pointer-events: none;
+}
+
 /* ---------- narrow screens ---------- */
 
 @media (max-width: 340px) {

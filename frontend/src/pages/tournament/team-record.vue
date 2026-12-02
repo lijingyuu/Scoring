@@ -91,9 +91,19 @@
             <text>战报状态 / <text class="dock-meta__strong">{{ stateLabel }}</text></text>
             <text>{{ stateHint }}</text>
           </template>
-          <button v-if="sealed" class="btn btn--accent" open-type="share">
-            <text class="btn__text">分享战报</text>
-          </button>
+          <template v-if="sealed">
+            <view
+              class="btn btn--accent"
+              :class="{ 'btn--disabled': exportGenerating }"
+              hover-class="btn--pressed"
+              @tap="generateTable"
+            >
+              <text class="btn__text">{{ exportGenerating ? '生成中...' : '生成表格' }}</text>
+            </view>
+            <button class="btn btn--paper" open-type="share">
+              <text class="btn__text">分享</text>
+            </button>
+          </template>
           <UiButton v-else variant="accent" :loading="primaryLoading" @tap="onPrimary">{{ primaryLabel }}</UiButton>
           <UiButton variant="paper" @tap="goBack">返回</UiButton>
         </AppDock>
@@ -110,6 +120,16 @@
           @seal-defer="deferSeal"
           @notice-close="dismissNotice"
         />
+
+        <ReportExportPreview
+          :visible="exportPreviewVisible"
+          :image-path="exportPreviewPath"
+          :saving="exportSaving"
+          @save="saveTableImage"
+          @close="closeExportPreview"
+        />
+
+        <canvas id="report-export" canvas-id="report-export" class="rp-export-canvas" />
       </template>
     </view>
   </AppShell>
@@ -122,6 +142,7 @@ import AppDock from '@/components/layout/AppDock.vue'
 import AppShell from '@/components/layout/AppShell.vue'
 import AppTopbar from '@/components/layout/AppTopbar.vue'
 import ReportHero from '@/components/report/ReportHero.vue'
+import ReportExportPreview from '@/components/report/ReportExportPreview.vue'
 import ReportOverlays from '@/components/report/ReportOverlays.vue'
 import SignatureList from '@/components/report/SignatureList.vue'
 import TeamItemList from '@/components/report/TeamItemList.vue'
@@ -131,8 +152,10 @@ import UiIcon from '@/components/ui/UiIcon.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { useTournamentTeamRecordController } from '@/features/tournament-team-record/controller'
 import { useDemoTeamRecordController } from '@/pages/dev/mock-record'
+import { useReportExport } from '@/composables/useReportExport'
 import { openThemeSheet } from '@/store/theme'
 import { MOCK_ENABLED } from '@/utils/demo'
+import { buildTeamReportModel } from '@/utils/report-export/model'
 import { toUserMessage } from '@/utils/user-message'
 import {
   pad2,
@@ -147,6 +170,27 @@ const controller = MOCK_ENABLED
   ? useDemoTeamRecordController()
   : useTournamentTeamRecordController()
 const state = reactive(controller.state)
+
+const {
+  generating: exportGenerating,
+  previewVisible: exportPreviewVisible,
+  previewPath: exportPreviewPath,
+  saving: exportSaving,
+  generate: generateTable,
+  save: saveTableImage,
+  close: closeExportPreview,
+} = useReportExport(() => buildTeamReportModel({
+  tournamentName: state.tournamentName,
+  tournamentInfo: state.tournamentInfo,
+  stageText: state.stageText,
+  matchDateText: state.matchDateText,
+  record: state.record,
+  items: state.sortedItems,
+  leftTeamWins: state.leftTeamWins,
+  rightTeamWins: state.rightTeamWins,
+  teamMatchTemplate: state.teamMatchTemplate,
+  reportSignatures: state.reportSignatures,
+}))
 
 const leftName = computed(() => state.record?.leftTeam?.name || 'A队')
 const rightName = computed(() => state.record?.rightTeam?.name || 'B队')

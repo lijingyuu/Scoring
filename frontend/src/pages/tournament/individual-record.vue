@@ -94,9 +94,19 @@
             <text>战报状态 / <text class="dock-meta__strong">{{ stateLabel }}</text></text>
             <text>{{ stateHint }}</text>
           </template>
-          <button v-if="sealed" class="btn btn--accent" open-type="share">
-            <text class="btn__text">分享战报</text>
-          </button>
+          <template v-if="sealed">
+            <view
+              class="btn btn--accent"
+              :class="{ 'btn--disabled': exportGenerating }"
+              hover-class="btn--pressed"
+              @tap="generateTable"
+            >
+              <text class="btn__text">{{ exportGenerating ? '生成中...' : '生成表格' }}</text>
+            </view>
+            <button class="btn btn--paper" open-type="share">
+              <text class="btn__text">分享</text>
+            </button>
+          </template>
           <UiButton v-else variant="accent" :loading="primaryLoading" @tap="onPrimary">{{ primaryLabel }}</UiButton>
           <UiButton variant="paper" @tap="goBack">返回</UiButton>
         </AppDock>
@@ -116,6 +126,16 @@
           @seal-defer="deferSeal"
           @notice-close="dismissNotice"
         />
+
+        <ReportExportPreview
+          :visible="exportPreviewVisible"
+          :image-path="exportPreviewPath"
+          :saving="exportSaving"
+          @save="saveTableImage"
+          @close="closeExportPreview"
+        />
+
+        <canvas id="report-export" canvas-id="report-export" class="rp-export-canvas" />
       </template>
     </view>
   </AppShell>
@@ -129,6 +149,7 @@ import AppShell from '@/components/layout/AppShell.vue'
 import AppTopbar from '@/components/layout/AppTopbar.vue'
 import GameScoreList from '@/components/report/GameScoreList.vue'
 import ReportHero from '@/components/report/ReportHero.vue'
+import ReportExportPreview from '@/components/report/ReportExportPreview.vue'
 import ReportOverlays from '@/components/report/ReportOverlays.vue'
 import SignatureList from '@/components/report/SignatureList.vue'
 import UiButton from '@/components/ui/UiButton.vue'
@@ -137,8 +158,10 @@ import UiIcon from '@/components/ui/UiIcon.vue'
 import UiSkeleton from '@/components/ui/UiSkeleton.vue'
 import { useTournamentIndividualRecordController } from '@/features/tournament-individual-record/controller'
 import { useDemoIndividualRecordController } from '@/pages/dev/mock-record'
+import { useReportExport } from '@/composables/useReportExport'
 import { openThemeSheet } from '@/store/theme'
 import { MOCK_ENABLED } from '@/utils/demo'
+import { buildIndividualReportModel } from '@/utils/report-export/model'
 import { toUserMessage } from '@/utils/user-message'
 import {
   gameLabel,
@@ -152,6 +175,28 @@ const controller = MOCK_ENABLED
   ? useDemoIndividualRecordController()
   : useTournamentIndividualRecordController()
 const state = reactive(controller.state)
+
+const {
+  generating: exportGenerating,
+  previewVisible: exportPreviewVisible,
+  previewPath: exportPreviewPath,
+  saving: exportSaving,
+  generate: generateTable,
+  save: saveTableImage,
+  close: closeExportPreview,
+} = useReportExport(() => buildIndividualReportModel({
+  tournamentName: state.tournamentName,
+  tournamentInfo: state.tournamentInfo,
+  stageText: state.stageText,
+  matchDateText: state.matchDateText,
+  record: state.record,
+  rule: state.rule,
+  gameScores: state.gameScores,
+  leftGameWins: state.leftGameWins,
+  rightGameWins: state.rightGameWins,
+  reportSignatures: state.reportSignatures,
+  participantMembers: controller.actions.participantMembers,
+}))
 
 const leftName = computed(() => state.record?.left?.name || '左方选手')
 const rightName = computed(() => state.record?.right?.name || '右方选手')
