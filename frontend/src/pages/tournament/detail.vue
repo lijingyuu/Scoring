@@ -115,8 +115,8 @@
             <view
               class="group-card"
               :class="groupClass(division)"
-              :hover-class="mockMode ? 'group-card--pressed' : 'none'"
-              @tap="openDemoScoreboard(division)"
+              hover-class="group-card--pressed"
+              @tap="openDivisionSchedule(division)"
             >
               <view class="group-code">
                 <text class="group-code__main num">{{ divisionCode(division, index) }}</text>
@@ -138,7 +138,7 @@
                   <text class="group-count">
                     <text class="group-count__num num">{{ division.playerCount || 0 }}</text> 位参赛
                   </text>
-                  <text class="group-state" :class="{ 'is-cta': mockMode }">{{ mockMode ? demoEntryLabel : groupStateText(division) }}</text>
+                  <text class="group-state is-cta">{{ groupStateText(division) }} →</text>
                 </view>
               </view>
             </view>
@@ -280,7 +280,7 @@ import { showUiToast } from '@/composables/useUiToast'
 import { finishRouteProgress } from '@/composables/useRouteProgress'
 import { useTournamentDetailController } from '@/features/tournament-detail/controller'
 import { mockDetail, mockReferees, mockVolleyballDetail } from '@/pages/dev/mock-data'
-import { syncMockFavorite } from '@/pkg-archive/mock-archive'
+import { syncMockFavorite } from '@/pages/dev/mock-archive'
 import { resolveDetailDemoMode } from '@/utils/demo'
 import { toUserMessage } from '@/utils/user-message'
 import {
@@ -326,9 +326,6 @@ const adminPassword = ref('')
 const mockAuthLoading = ref(false)
 
 const detail = computed(() => (mockMode.value ? mockDetailState : state.detail))
-const demoEntryLabel = computed(() => (
-  Number(detail.value?.sportType) === 1 ? '进入阵容 →' : '进入记分 →'
-))
 const loading = computed(() => (mockMode.value ? false : state.loading))
 const errorText = computed(() => (
   mockMode.value ? '' : toUserMessage(state.error, '赛事详情加载失败')
@@ -580,16 +577,17 @@ function groupStateText(division) {
 }
 
 /** 样张构建里从组别卡直接进入记分板/阵容，用于无后端验收。 */
-function openDemoScoreboard(division) {
-  if (!mockMode.value) return
-  if (Number(detail.value?.sportType) === 1) {
-    uni.navigateTo({ url: '/pages/volleyball/lineup' })
+function openDivisionSchedule(division) {
+  if (!detail.value?.id) return
+  if (mockMode.value) {
+    const tournamentType = Number(division?.tournamentType ?? detail.value?.tournamentType ?? 0)
+    const route = tournamentType === 0 ? '/pages/tournament/bracket' : '/pages/tournament/groups'
+    let url = route + '?id=' + encodeURIComponent(detail.value.id)
+    if (division?.divisionId) url += '&divisionId=' + encodeURIComponent(division.divisionId)
+    uni.navigateTo({ url })
     return
   }
-  const singles = /单打/.test(String(division?.name || ''))
-  uni.navigateTo({
-    url: '/pages/scoreboard/index?playerCount=' + (singles ? 1 : 2),
-  })
+  controller.actions.goDivision(division)
 }
 
 function openRefereeAuth() {

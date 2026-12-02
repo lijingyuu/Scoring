@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mockToggleFavorite, mockUnarchive } from './mock-archive'
+import { mockToggleFavorite, mockUnarchive } from '@/pages/dev/mock-archive'
 
 describe('mock archive actions', () => {
   it('收藏取消后从收藏列表移除', () => {
