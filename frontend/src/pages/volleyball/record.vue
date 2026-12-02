@@ -532,7 +532,7 @@ function deferSeal() {
 .rp-vb__slot {
   position: relative;
   display: flex;
-  min-height: 38px;
+  min-height: 42px;
   align-items: center;
   justify-content: center;
   gap: 2px;
@@ -552,29 +552,29 @@ function deferSeal() {
 
 .rp-vb__slot.is-slashed .rp-vb__num {
   position: absolute;
-  top: 3px;
-  left: 6px;
-  font-size: 14px;
+  top: 4px;
+  left: 7px;
+  font-size: 18px;
 }
 
 .rp-vb__slot.is-slashed .rp-vb__sub {
   position: absolute;
-  right: 6px;
-  bottom: 3px;
-  font-size: 11px;
+  right: 7px;
+  bottom: 4px;
+  font-size: 18px;
   color: var(--text);
-  opacity: 0.7;
 }
 
 .rp-vb__num {
-  font-size: 14px;
+  font-size: 18px;
   line-height: 1;
   color: var(--text);
 }
 
 .rp-vb__sub {
-  font-size: 11px;
-  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+  color: var(--text);
 }
 
 .rp-vb__timeouts {

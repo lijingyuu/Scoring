@@ -4,6 +4,7 @@
 
 .rp {
   min-height: 100vh;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
 }
 
 /* ---------- hero ---------- */

@@ -78,6 +78,7 @@
             </view>
             <SignatureList
               :items="signatureItems"
+              date-label="日期"
               :date-text="state.matchDateText"
               :date-hint="dateHint"
               @sign="onSign"

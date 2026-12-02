@@ -58,7 +58,7 @@ import { signatureBadge } from '@/utils/report-display'
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
-  dateLabel: { type: String, default: '日期' },
+  dateLabel: { type: String, default: '' },
   dateText: { type: String, default: '' },
   dateHint: { type: String, default: '确认后锁定，不可修改' },
   dateLocked: { type: Boolean, default: false },
