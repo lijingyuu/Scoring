@@ -37,5 +37,6 @@ onShow(() => {
 @import './styles/report.css';
 @import './styles/create.css';
 @import './styles/manage.css';
+@import './styles/tournament.css';
 @import './styles/states.css';
 </style>

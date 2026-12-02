@@ -72,10 +72,24 @@
       "path": "pages/volleyball/record"
     },
     {
-      "path": "pages/tournament/bracket"
+      "path": "pages/tournament/bracket",
+      "style": {
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark",
+        "backgroundColor": "#f2f2ec",
+        "backgroundColorTop": "#f2f2ec",
+        "backgroundColorBottom": "#f2f2ec"
+      }
     },
     {
-      "path": "pages/tournament/groups"
+      "path": "pages/tournament/groups",
+      "style": {
+        "enablePullDownRefresh": true,
+        "backgroundTextStyle": "dark",
+        "backgroundColor": "#f2f2ec",
+        "backgroundColorTop": "#f2f2ec",
+        "backgroundColorBottom": "#f2f2ec"
+      }
     },
     {
       "path": "pages/auth/pc-confirm"
