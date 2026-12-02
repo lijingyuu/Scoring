@@ -9,6 +9,7 @@ import {
   hasScoreProgress,
   getMaxRecoveredEventSeq,
   findLatestRuntimeSnapshot,
+  hasCompleteLineupConfig,
   shouldAutoResumeScoreboard,
   shouldUseLocalRecoveryCache,
   computeRecoveredGameNo,
@@ -805,3 +806,13 @@ describe('buildRecoveredCacheFromRecord: game-entry rebuild without current-game
     expect(shouldSeedEntryDraftFromRemoteConfig(cache, 3)).toBe(false)
   })
 })
+
+ describe('hasCompleteLineupConfig', () => {
+  it('only treats both six-player courts as complete', () => {
+    const court = ['a', 'b', 'c', 'd', 'e', 'f']
+    expect(hasCompleteLineupConfig({ config: { left: { court }, right: { court } } })).toBe(true)
+    expect(hasCompleteLineupConfig({ config: { left: { court }, right: { court: ['a', '', 'c', 'd', 'e', 'f'] } } })).toBe(false)
+    expect(hasCompleteLineupConfig({ config: { left: { court }, right: {} } })).toBe(false)
+  })
+})
+

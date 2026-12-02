@@ -38,6 +38,7 @@ import {
   computeRecoveredGameNo,
   getMaxRecoveredEventSeq,
   hasSavedProgress,
+  hasCompleteLineupConfig,
   shouldAutoResumeScoreboard,
   shouldSeedEntryDraftFromRemoteConfig,
   shouldUseLocalRecoveryCache,
@@ -1098,6 +1099,15 @@ export function useVolleyballLineupController() {
         lineupResponse,
         requestedGameNo,
       )
+      const remoteGameNo = Number(lineupResponse?.gameNo)
+      const remoteLineupComplete = hasCompleteLineupConfig(lineupResponse)
+        && (
+          Number.isInteger(remoteGameNo)
+            ? remoteGameNo === Number(requestedGameNo)
+            : Number(requestedGameNo) === 1
+        )
+      const canAutoResume = !preventAutoResume.value
+        && (shouldResumeScoreboard || remoteLineupComplete)
       const serverMaxEventSeq = getMaxRecoveredEventSeq(data)
       recoveredState.lastSyncedEventSeq = Math.max(
         Number(recoveredState.lastSyncedEventSeq || 0),
@@ -1107,7 +1117,7 @@ export function useVolleyballLineupController() {
         Number(recoveredState.nextEventSeq || 1),
         serverMaxEventSeq + 1,
       )
-      if (shouldResumeScoreboard) {
+      if (canAutoResume) {
         recoveredState.lineupReady = true
       }
       if (!isReadOnly.value && !shouldUseCachedState && progressExists && !resumeNoticeShown.value) {
@@ -1117,7 +1127,7 @@ export function useVolleyballLineupController() {
       saveMatchState(matchId.value, recoveredState)
       applyDraftFromState(recoveredState)
       draftPersistenceReady.value = true
-      if (shouldResumeScoreboard && !isReadOnly.value) {
+      if (canAutoResume && !isReadOnly.value) {
         await goToScoreboard()
       }
     } catch (error) {

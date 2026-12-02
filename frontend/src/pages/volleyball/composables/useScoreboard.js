@@ -1876,6 +1876,7 @@ export function useScoreboard() {
         ...pageQuery.value,
         serveSide: nextServeSide,
         lockToken: sessionLockToken.value,
+        resumeFromScoreboard: '1',
       }),
     })
   }
@@ -2125,7 +2126,7 @@ export function useScoreboard() {
       if (!matchId.value) {
         clearMatchState(matchId.value)
         uni.redirectTo({
-          url: buildLineupUrl(pageQuery.value),
+          url: buildLineupUrl({ ...pageQuery.value, resumeFromScoreboard: '1' }),
         })
         return
       }
@@ -2138,7 +2139,7 @@ export function useScoreboard() {
         clearMatchState(matchId.value)
         clearMatchLockToken(matchId.value)
         uni.redirectTo({
-          url: buildLineupUrl(pageQuery.value),
+          url: buildLineupUrl({ ...pageQuery.value, resumeFromScoreboard: '1' }),
         })
       } catch (_) {
         // request helper already handles toast

@@ -236,6 +236,18 @@ function buildRecoveredMatchEvents(record) {
   }).filter((item) => item.seq > 0 && item.type)
 }
 
+/** 服务端按局配置是否已保存完整首发（双方 6 个位置都有人）。 */
+export function hasCompleteLineupConfig(lineupResponse) {
+  const config = lineupResponse?.config;
+  const isComplete = (teamConfig) => {
+    const court = teamConfig?.court;
+    return Array.isArray(court)
+      && court.length >= 6
+      && court.slice(0, 6).every((memberId) => !!memberId);
+  };
+  return isComplete(config?.left) && isComplete(config?.right);
+}
+
 function shouldAutoResumeScoreboard(record, cached, gameNo, shouldUseCachedState, preventAutoResume = false) {
   if (preventAutoResume) return false;
   return (shouldUseCachedState && cached?.lineupReady)
