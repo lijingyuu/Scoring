@@ -429,7 +429,7 @@ public class ExtractionOrchestrator {
                     divisions.add(d);
                 }
             }
-            indexEntities(entityIndex, divisions.size(), i -> wrappedValue(divisions.get(i).getName()));
+            EntityResolver.indexEntities(entityIndex, divisions.size(), i -> wrappedValue(divisions.get(i).getName()));
         } else {
             draft.setTeams(teams);
             if (recon.teams != null) {
@@ -445,9 +445,9 @@ public class ExtractionOrchestrator {
             }
             draft.setDrawMode(stripConfidence(recon.drawMode));
             draft.setGroups(stripConfidence(recon.groups));
-            indexEntities(entityIndex, teams.size(), i -> wrappedValue(teams.get(i).getName()));
+            EntityResolver.indexEntities(entityIndex, teams.size(), i -> wrappedValue(teams.get(i).getName()));
         }
-        List<String> entityNames = entityDisplayNames(entityIndex, formA ? divisions : teams);
+        List<String> entityNames = EntityResolver.entityDisplayNames(entityIndex, formA ? divisions : teams);
         // 名册归属别名索引（A2 回退用）：强归一化名 → 实体下标列表，歧义项保留全量列表以便「宁缺勿乱归」判定
         Map<String, List<Integer>> aliasIndex = aliasIndexOf(entityIndex);
         // job18：白名单为空有两种截然不同的成因，必须区分对待（见 anonymousUniqueEntity 注释）
@@ -697,14 +697,14 @@ public class ExtractionOrchestrator {
         public RosterSeg {
             int size = lines == null ? 0 : lines.size();
             if (lineRefs == null || lineRefs.size() != size) {
-                lineRefs = repeatRef(ref, size);
+                lineRefs = RosterSegmenter.repeatRef(ref, size);
             }
             int contextSize = contextLines == null ? 0 : contextLines.size();
             if (contextLines == null) {
                 contextLines = List.of();
             }
             if (contextRefs == null || contextRefs.size() != contextSize) {
-                contextRefs = repeatRef(ref, contextSize);
+                contextRefs = RosterSegmenter.repeatRef(ref, contextSize);
             }
         }
 
@@ -747,41 +747,15 @@ public class ExtractionOrchestrator {
                 sb.append("上下文结束，以下才是本段数据行：\n");
             } else {
                 for (int i = 0; i < contextLines.size(); i++) {
-                    sb.append(contextLocPrefix(source, contextRefs.get(i), fileIndex))
+                    sb.append(RosterSegmenter.contextLocPrefix(source, contextRefs.get(i), fileIndex))
                       .append(' ').append(contextLines.get(i)).append('\n');
                 }
             }
             for (String line : lines) {
-                sb.append(locPrefix(source, ref, sheet, fileIndex)).append(' ').append(line).append('\n');
+                sb.append(RosterSegmenter.locPrefix(source, ref, sheet, fileIndex)).append(' ').append(line).append('\n');
             }
             return sb.toString();
         }
-    }
-
-    /** 续段表头上下文的行标注：保留 source/ref（真实行号）但<b>不写 sheet</b>，避免与数据行指纹混淆 */
-    private static String contextLocPrefix(String source, Object ref, Integer fileIndex) {
-        StringBuilder sb = new StringBuilder("[");
-        if (fileIndex != null) {
-            sb.append("file=").append(fileIndex).append(',');
-        }
-        sb.append("source=").append(source).append(",ref=").append(ref).append(",context=header]");
-        return sb.toString();
-    }
-
-    private static String locPrefix(String source, Object ref, String sheet) {
-        return locPrefix(source, ref, sheet, null);
-    }
-
-    private static String locPrefix(String source, Object ref, String sheet, Integer fileIndex) {
-        StringBuilder sb = new StringBuilder("[");
-        if (fileIndex != null) {
-            sb.append("file=").append(fileIndex).append(',');
-        }
-        sb.append("source=").append(source).append(",ref=").append(ref);
-        if (sheet != null && !sheet.isBlank()) {
-            sb.append(",sheet=").append(sheet);
-        }
-        return sb.append(']').toString();
     }
 
     /**
@@ -857,7 +831,7 @@ public class ExtractionOrchestrator {
         int seq = 0;
         // job8 A（性能）：先扫一遍单元判定是否存在 Excel 名册行；有则 PDF 页分片整批不入组
         // （规程/秩序册 PDF 页无球员，旧行为逐页白跑一次名册抽取，约占多文件 job 一半调用）。
-        boolean hasExcelRoster = hasExcelRosterRow(doc);
+        boolean hasExcelRoster = RosterSegmenter.hasExcelRosterRow(doc);
         int skippedPdfPages = 0;
         // Ring3c/d：节级组别+单位状态（段级入口态，跨页传播）；fileIndex 变更即重置（跨文件不传播）
         boolean propagationOn = groupSuffixes != null && !groupSuffixes.isEmpty();
@@ -870,7 +844,7 @@ public class ExtractionOrchestrator {
             String source = u.getSource();
             String prefix = u.getFileIndex() == null ? "" : "文件" + u.getFileIndex() + "：";
             if (DocumentParseService.SOURCE_PAGE.equals(source)) {
-                List<String> lines = nonBlankLines(u.getText());
+                List<String> lines = RosterSegmenter.nonBlankLines(u.getText());
                 if (lines.isEmpty()) {
                     continue;
                 }
@@ -886,9 +860,9 @@ public class ExtractionOrchestrator {
                 if (u.getText().isBlank()) {
                     continue;
                 }
-                if (isExcelRosterRow(doc, u)) {
+                if (RosterSegmenter.isExcelRosterRow(doc, u)) {
                     String sheet = u.getSheet() == null ? "" : u.getSheet();
-                    RosterGroup group = groups.computeIfAbsent("row|" + groupKey(u.getFileIndex(), sheet), k ->
+                    RosterGroup group = groups.computeIfAbsent("row|" + RosterSegmenter.groupKey(u.getFileIndex(), sheet), k ->
                             new RosterGroup(prefix + "sheet:" + (sheet.isBlank() ? "（默认）" : sheet),
                                     DocumentParseService.SOURCE_ROW, u.getRef(),
                                     sheet.isBlank() ? null : sheet, u.getFileIndex(), u.getFileName(), null));
@@ -901,8 +875,8 @@ public class ExtractionOrchestrator {
                     group.addLine(u.getRef(), u.getText()); // F2：行文本与真实段落序号配对入组
                 }
             } else if (DocumentParseService.SOURCE_SHEET.equals(source)
-                    && docTypeOf(doc, u.getFileIndex()) == ParsedDocument.DocType.DOCX) {
-                List<String> lines = nonBlankLines(u.getText());
+                    && RosterSegmenter.docTypeOf(doc, u.getFileIndex()) == ParsedDocument.DocType.DOCX) {
+                List<String> lines = RosterSegmenter.nonBlankLines(u.getText());
                 if (lines.isEmpty()) {
                     continue;
                 }
@@ -1004,30 +978,7 @@ public class ExtractionOrchestrator {
             return hit.equals(bare) ? hit : null;
         }
         // 全等（任意长度均无歧义）或尾锚包含（组别在行尾的真实标题形态，含 r1🟡1 数字/冒号闸）
-        return hit.equals(normalized) || suffixAnchorsTail(normalized, hit) ? hit : null;
-    }
-
-    /**
-     * 后缀末端落在行尾 {@value #SECTION_TITLE_TAIL_CHARS} 字窗口内（装饰后缀「组/名单/赛」容忍度）。
-     * 审查 r1🟡1 廉价闸：全行含冒号 ⇒ label/value 行（「胜者:甲组男子」「甲组男子:9:00」）拒；
-     * 后缀末端之后的尾部窗口含 ASCII 数字 ⇒ 页脚/序号注记（「甲组男子第12页」）拒。
-     * 真实标题「…锦标赛甲组女子组」「甲组男子组名单」无冒号/尾部数字 ⇒ 不受影响。
-     */
-    private static boolean suffixAnchorsTail(String normalized, String suffix) {
-        if (normalized.indexOf(':') >= 0) {
-            return false;
-        }
-        int end = normalized.lastIndexOf(suffix) + suffix.length();
-        if (end < normalized.length() - SECTION_TITLE_TAIL_CHARS) {
-            return false;
-        }
-        for (int i = end; i < normalized.length(); i++) {
-            char c = normalized.charAt(i);
-            if (c >= '0' && c <= '9') {
-                return false;
-            }
-        }
-        return true;
+        return hit.equals(normalized) || RosterSegmenter.suffixAnchorsTail(normalized, hit) ? hit : null;
     }
 
     /**
@@ -1142,24 +1093,6 @@ public class ExtractionOrchestrator {
         return out;
     }
 
-    /**
-     * 文档内是否存在「会入名册分片」的 Excel 名册行（job8 A 的 PDF 跳过开关）。
-     *
-     * <p>判定与主循环的 Excel 行入组条件逐字对齐：{@code source=row} 且文本非空白且
-     * {@link #isExcelRosterRow}；只有空行 Excel（入不了组）不会误触跳过，保证 PDF 名册行为不缩水。
-     * 单文件 PDF/DOCX（无 Excel 行）恒为 false ⇒ 分片序列与旧实现逐字节一致。</p>
-     */
-    private static boolean hasExcelRosterRow(ParsedDocument doc) {
-        for (ParsedDocument.Unit u : doc.getUnits()) {
-            if (DocumentParseService.SOURCE_ROW.equals(u.getSource())
-                    && u.getText() != null && !u.getText().isBlank()
-                    && isExcelRosterRow(doc, u)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** 名册分组累加器：同一分片组（Excel sheet / DOCX 段落文件组 / PDF 单页 / DOCX 表格区）的行集合与元信息 */
     private static final class RosterGroup {
 
@@ -1194,32 +1127,6 @@ public class ExtractionOrchestrator {
             lines.add(text);
             refs.add(ref);
         }
-    }
-
-    /**
-     * 单元所属源文件的 docType：多文件合并取 {@code files[fileIndex]}（parseMulti 逐文件明细），
-     * 单文件（fileIndex=null 或无 files 明细）取顶层 docType ⇒ 单文件行为与旧实现一致。
-     */
-    static ParsedDocument.DocType docTypeOf(ParsedDocument doc, Integer fileIndex) {
-        if (fileIndex != null && doc.getFiles() != null
-                && fileIndex >= 0 && fileIndex < doc.getFiles().size()) {
-            ParsedDocument.DocType type = doc.getFiles().get(fileIndex).getDocType();
-            if (type != null) {
-                return type;
-            }
-        }
-        return doc.getDocType();
-    }
-
-    /** Excel 名册行判定：row 单元带非空 sheet，或所属文件 docType=EXCEL（分片路由与规则映射输入裁剪共用） */
-    private static boolean isExcelRosterRow(ParsedDocument doc, ParsedDocument.Unit u) {
-        return (u.getSheet() != null && !u.getSheet().isBlank())
-                || docTypeOf(doc, u.getFileIndex()) == ParsedDocument.DocType.EXCEL;
-    }
-
-    /** Excel 分组键：fileIndex 前缀 + sheet（单文件 fileIndex=null 时纯 sheet） */
-    private static String groupKey(Integer fileIndex, String sheet) {
-        return (fileIndex == null ? "" : fileIndex + "\u0001") + sheet;
     }
 
     private void chunkLines(String label, String source, Object ref, String sheet,
@@ -1272,7 +1179,7 @@ public class ExtractionOrchestrator {
         for (int from = 0; from < lines.size(); from += ROSTER_SEGMENT_MAX_LINES) {
             int to = Math.min(from + ROSTER_SEGMENT_MAX_LINES, lines.size());
             List<String> part = lines.subList(from, to);
-            List<Object> partRefs = paired ? new ArrayList<>(refs.subList(from, to)) : repeatRef(ref, part.size());
+            List<Object> partRefs = paired ? new ArrayList<>(refs.subList(from, to)) : RosterSegmenter.repeatRef(ref, part.size());
             int first = from + 1;
             int last = from + part.size();
             String segLabel = label + " 第" + first + "-" + last + "行";
@@ -1284,7 +1191,7 @@ public class ExtractionOrchestrator {
                 contextLines = new ArrayList<>(lines.subList(0, contextTo));
                 contextRefs = paired
                         ? new ArrayList<>(refs.subList(0, contextTo))
-                        : new ArrayList<>(repeatRef(ref, contextTo));
+                        : new ArrayList<>(RosterSegmenter.repeatRef(ref, contextTo));
             }
             if (propagate) {
                 // 段级入口态注入：段内自身命中的字段不注入（行已在数据内，避免冗余/矛盾）
@@ -1330,25 +1237,6 @@ public class ExtractionOrchestrator {
                 }
             }
         }
-    }
-
-    /** 逐行 ref 回落：全部取片段级 ref（= F2 前的组级粒度） */
-    private static List<Object> repeatRef(Object ref, int size) {
-        List<Object> refs = new ArrayList<>(Math.max(0, size));
-        for (int i = 0; i < size; i++) {
-            refs.add(ref);
-        }
-        return refs;
-    }
-
-    private static List<String> nonBlankLines(String text) {
-        List<String> lines = new ArrayList<>();
-        for (String line : text.split("\r?\n")) {
-            if (!line.isBlank()) {
-                lines.add(line.trim());
-            }
-        }
-        return lines;
     }
 
     /**
@@ -1405,8 +1293,8 @@ public class ExtractionOrchestrator {
                     appendUnit(b, u);
                 }
             } else if (DocumentParseService.SOURCE_PAGE.equals(u.getSource()) && u.getText() != null) {
-                for (String line : nonBlankLines(u.getText())) {
-                    b.append(locPrefix("page", u.getRef(), null, u.getFileIndex()))
+                for (String line : RosterSegmenter.nonBlankLines(u.getText())) {
+                    b.append(RosterSegmenter.locPrefix("page", u.getRef(), null, u.getFileIndex()))
                       .append(' ').append(line).append('\n');
                 }
             }
@@ -1826,7 +1714,7 @@ public class ExtractionOrchestrator {
             return;
         }
         // 审查 W2：去重键已经 normalize 相等 ⇒ name 的 raw 差异（空白/全半角）不构成冲突，跳过防假阳性
-        if (!"name".equals(field) && !sameValue(prev.getValue(), later.getValue())) {
+        if (!"name".equals(field) && !EntityResolver.sameValue(prev.getValue(), later.getValue())) {
             failures.add("重叠区同名" + kind + "「" + entityName + "」字段 " + field
                     + " 不一致（保留先出现的值），请核对");
         }
@@ -1869,7 +1757,7 @@ public class ExtractionOrchestrator {
                 sb.append(", ");
             }
             Draft.DivisionDraft d = divisions.get(i);
-            sb.append(i).append(':').append(displayName(d.getName())).append('=');
+            sb.append(i).append(':').append(EntityResolver.displayName(d.getName())).append('=');
             Integer pc = wrappedValue(d.getPlayerCount());
             sb.append(pc == null ? "null" : pc);
         }
@@ -1912,7 +1800,7 @@ public class ExtractionOrchestrator {
             if (u.getText() == null || u.getText().isBlank()) {
                 continue;
             }
-            if (DocumentParseService.SOURCE_ROW.equals(u.getSource()) && isExcelRosterRow(doc, u)) {
+            if (DocumentParseService.SOURCE_ROW.equals(u.getSource()) && RosterSegmenter.isExcelRosterRow(doc, u)) {
                 skipped++;
                 continue;
             }
@@ -1949,11 +1837,11 @@ public class ExtractionOrchestrator {
 
     private static void appendUnit(StringBuilder sb, ParsedDocument.Unit u) {
         if (DocumentParseService.SOURCE_PAGE.equals(u.getSource())) {
-            for (String line : nonBlankLines(u.getText())) {
-                sb.append(locPrefix("page", u.getRef(), null, u.getFileIndex())).append(' ').append(line).append('\n');
+            for (String line : RosterSegmenter.nonBlankLines(u.getText())) {
+                sb.append(RosterSegmenter.locPrefix("page", u.getRef(), null, u.getFileIndex())).append(' ').append(line).append('\n');
             }
         } else {
-            sb.append(locPrefix(u.getSource(), u.getRef(), u.getSheet(), u.getFileIndex())).append(' ')
+            sb.append(RosterSegmenter.locPrefix(u.getSource(), u.getRef(), u.getSheet(), u.getFileIndex())).append(' ')
               .append(u.getText().trim()).append('\n');
         }
     }
@@ -2342,7 +2230,7 @@ public class ExtractionOrchestrator {
     /** 单组规则映射（局部 failures/disagreements/downgrades，不触碰共享容器） */
     private RuleMappingCall callRuleMapping(int index, Draft.DivisionDraft division, boolean relay,
                                             String ruleText, String fullText, boolean crossEnabled) {
-        String scope = "组别「" + displayName(division.getName()) + "」";
+        String scope = "组别「" + EntityResolver.displayName(division.getName()) + "」";
         List<String> failures = new ArrayList<>();
         List<Draft.Disagreement> disagreements = new ArrayList<>();
         Set<String> downgrades = new HashSet<>();
@@ -2944,14 +2832,7 @@ public class ExtractionOrchestrator {
 
     /** 骨架是否「只有一个实体且它无名称」（匿名唯一归并判定；formA 传 divisions、formB 传 teams） */
     static boolean isUnnamedSingleSkeleton(List<?> entities) {
-        return entities != null && entities.size() == 1 && !hasEntityName(entities.get(0));
-    }
-
-    /** 骨架实体是否带可展示名称（与 {@link #entityDisplayNames} 的 null/blank 过滤口径一致） */
-    private static boolean hasEntityName(Object entity) {
-        String name = entity instanceof Draft.DivisionDraft d ? wrappedValue(d.getName())
-                : entity instanceof Draft.TeamDraft t ? wrappedValue(t.getName()) : null;
-        return name != null && !name.isBlank();
+        return entities != null && entities.size() == 1 && !EntityResolver.hasEntityName(entities.get(0));
     }
 
     /** 实体归属命中：命中下标 + 命中策略（exact/alias/sheet-composite/unique-prefix/unique-contained/anonymous-unique） */
@@ -2969,7 +2850,7 @@ public class ExtractionOrchestrator {
     static Map<String, List<Integer>> aliasIndexOf(Map<String, List<Integer>> entityIndex) {
         Map<String, List<Integer>> aliasIndex = new LinkedHashMap<>();
         entityIndex.forEach((normalized, indexes) -> {
-            List<Integer> bucket = aliasIndex.computeIfAbsent(compact(normalized), k -> new ArrayList<>());
+            List<Integer> bucket = aliasIndex.computeIfAbsent(EntityResolver.compact(normalized), k -> new ArrayList<>());
             bucket.addAll(indexes);
         });
         return aliasIndex;
@@ -3012,14 +2893,14 @@ public class ExtractionOrchestrator {
             }
             return null;
         }
-        String key = compact(rawName);
+        String key = EntityResolver.compact(rawName);
         if (key.length() < 2) {
             return null; // 单字（或只剩修饰符）不足以判定唯一性
         }
         List<Integer> candidates = aliasIndex.get(key);
         String strategy = "alias";
         if (candidates == null && segSheet != null) {
-            String sheetKey = compact(segSheet);
+            String sheetKey = EntityResolver.compact(segSheet);
             if (!sheetKey.isEmpty()) {
                 candidates = aliasIndex.get(sheetKey + key);
                 strategy = "sheet-composite";
@@ -3030,7 +2911,7 @@ public class ExtractionOrchestrator {
                 return null; // 同一强归一化名命中多个实体⇒歧义
             }
             Integer index = candidates.get(0);
-            return new EntityHit(index, strategy, entityDisplayName(entityIndex, index, rawName));
+            return new EntityHit(index, strategy, EntityResolver.entityDisplayName(entityIndex, index, rawName));
         }
         int prefixHits = 0;
         Integer prefixHit = null;
@@ -3050,62 +2931,18 @@ public class ExtractionOrchestrator {
             }
         }
         if (prefixHits == 1 && containedHits == 0) {
-            return new EntityHit(prefixHit, "unique-prefix", entityDisplayName(entityIndex, prefixHit, rawName));
+            return new EntityHit(prefixHit, "unique-prefix", EntityResolver.entityDisplayName(entityIndex, prefixHit, rawName));
         }
         if (containedHits == 1 && prefixHits == 0) {
-            return new EntityHit(containedHit, "unique-contained", entityDisplayName(entityIndex, containedHit, rawName));
+            return new EntityHit(containedHit, "unique-contained", EntityResolver.entityDisplayName(entityIndex, containedHit, rawName));
         }
         return null; // 歧义（双向多命中 / 多命中互斥）⇒ 宁记归属失败
     }
 
-    /** 命中实体在勘探骨架中的展示名（仅用于日志；entityIndex 反查失败时回退到片段名） */
-    private static String entityDisplayName(Map<String, List<Integer>> entityIndex, Integer index, String fallback) {
-        for (Map.Entry<String, List<Integer>> e : entityIndex.entrySet()) {
-            if (e.getValue().contains(index)) {
-                return e.getKey();
-            }
-        }
-        return fallback;
-    }
-
     /** normalize 基础上再剔除的分隔/修饰符（队名写法差异常见来源） */
-    private static final String SEPARATOR_CHARS = "-_~/\\.()[]、,:;·•～（）【】，：；。—－「」『』";
-
-    /** normalize 基础上再剔除分隔/修饰符，使「安邦-球队 1」≈「安邦球队1」 */
-    static String compact(String s) {
-        String base = normalize(s);
-        StringBuilder sb = new StringBuilder(base.length());
-        for (int i = 0; i < base.length(); i++) {
-            char c = base.charAt(i);
-            if (SEPARATOR_CHARS.indexOf(c) < 0) {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
-    }
+    static final String SEPARATOR_CHARS = "-_~/\\.()[]、,:;·•～（）【】，：；。—－「」『』";
 
     // ---------- d. DS 交叉校验 ----------
-
-    /** 归一化比对：数字按数值、字符串去空白 + 全半角统一（DraftValidator.normalize 同口径） */
-    private static boolean sameValue(Object a, Object b) {
-        if (a == null && b == null) {
-            return true;
-        }
-        if (a == null || b == null) {
-            return false;
-        }
-        if (a instanceof Number na && b instanceof Number nb) {
-            return na.longValue() == nb.longValue();
-        }
-        if (a instanceof Boolean ba && b instanceof Boolean bb) {
-            return ba.equals(bb);
-        }
-        return DraftValidator.normalize(String.valueOf(a)).equals(DraftValidator.normalize(String.valueOf(b)));
-    }
-
-    private static String disp(Object v) {
-        return v == null ? null : String.valueOf(v);
-    }
 
     private void addDisagreement(List<Draft.Disagreement> disagreements, String path, Object glm, Object ds) {
         for (Draft.Disagreement existing : disagreements) {
@@ -3115,8 +2952,8 @@ public class ExtractionOrchestrator {
         }
         Draft.Disagreement d = new Draft.Disagreement();
         d.setPath(path);
-        d.setGlm(disp(glm));
-        d.setDs(disp(ds));
+        d.setGlm(EntityResolver.disp(glm));
+        d.setDs(EntityResolver.disp(ds));
         d.setResolution(null); // 复核页人工裁决后回填
         disagreements.add(d);
     }
@@ -3125,7 +2962,7 @@ public class ExtractionOrchestrator {
                                    List<Draft.Disagreement> disagreements, Set<String> downgrades) {
         Object gv = glm == null ? null : glm.getValue();
         Object dv = ds == null ? null : ds.getValue();
-        if (!sameValue(gv, dv)) {
+        if (!EntityResolver.sameValue(gv, dv)) {
             addDisagreement(disagreements, path, gv, dv);
             downgrades.add(path);
         }
@@ -3137,7 +2974,7 @@ public class ExtractionOrchestrator {
         if (rm == null || dsRm == null) {
             return;
         }
-        if (!sameValue(rm.getStatus(), dsRm.getStatus())) {
+        if (!EntityResolver.sameValue(rm.getStatus(), dsRm.getStatus())) {
             addDisagreement(disagreements, rmPath + ".status", rm.getStatus(), dsRm.getStatus());
         }
         crossCheckWrapped(rmPath + ".tournamentType", rm.getTournamentType(), dsRm.getTournamentType(), disagreements, downgrades);
@@ -3157,7 +2994,7 @@ public class ExtractionOrchestrator {
         for (int i = 0; i < g.size(); i++) {
             RoundRuleView gi = g.get(i);
             RoundRuleView di = d.get(i);
-            if (!sameValue(gi.stageType, di.stageType) || !sameValue(gi.roundNum, di.roundNum)) {
+            if (!EntityResolver.sameValue(gi.stageType, di.stageType) || !EntityResolver.sameValue(gi.roundNum, di.roundNum)) {
                 addDisagreement(disagreements, rmPath + ".roundRules[" + i + "]",
                         gi.stageType + ":" + gi.roundNum, di.stageType + ":" + di.roundNum);
                 continue;
@@ -3205,7 +3042,7 @@ public class ExtractionOrchestrator {
     }
 
     private void checkRuleField(String path, Object g, Object d, List<Draft.Disagreement> disagreements) {
-        if (!sameValue(g, d)) {
+        if (!EntityResolver.sameValue(g, d)) {
             addDisagreement(disagreements, path, g, d);
         }
     }
@@ -3265,7 +3102,7 @@ public class ExtractionOrchestrator {
                     List<String> gMembers = gm.get(j).getMembers() == null ? List.of() : gm.get(j).getMembers();
                     List<String> dMembers = dm.get(j).getMembers() == null ? List.of() : dm.get(j).getMembers();
                     for (int k = 0; k < Math.min(gMembers.size(), dMembers.size()); k++) {
-                        if (!sameValue(gMembers.get(k), dMembers.get(k))) {
+                        if (!EntityResolver.sameValue(gMembers.get(k), dMembers.get(k))) {
                             addDisagreement(disagreements, pp + ".members[" + k + "]", gMembers.get(k), dMembers.get(k));
                         }
                     }
@@ -3561,40 +3398,6 @@ public class ExtractionOrchestrator {
         return t;
     }
 
-    /**
-     * 实体名归一化索引：一个归一化名可对应多个骨架下标（同名两队/两组）。
-     * 旧实现 {@code putIfAbsent} 只保留首下标 ⇒ 同名第二实体永远命中不到、名册被灌进第一实体。
-     */
-    private static void indexEntities(Map<String, List<Integer>> entityIndex, int size,
-                                      java.util.function.IntFunction<String> nameOf) {
-        for (int i = 0; i < size; i++) {
-            String name = nameOf.apply(i);
-            if (name != null && !name.isBlank()) {
-                entityIndex.computeIfAbsent(normalize(name), k -> new ArrayList<>()).add(i);
-            }
-        }
-    }
-
-    private static List<String> entityDisplayNames(Map<String, List<Integer>> entityIndex, List<?> entities) {
-        List<String> names = new ArrayList<>();
-        entities.forEach(e -> {
-            String n = e instanceof Draft.DivisionDraft d ? wrappedValue(d.getName())
-                    : e instanceof Draft.TeamDraft t ? wrappedValue(t.getName()) : null;
-            if (n != null && !n.isBlank()) {
-                names.add(n);
-            }
-        });
-        if (names.isEmpty()) {
-            names.addAll(entityIndex.keySet());
-        }
-        return names;
-    }
-
-    private static String displayName(Draft.Wrapped<String> w) {
-        String v = wrappedValue(w);
-        return v == null || v.isBlank() ? "未命名" : v;
-    }
-
     private static String firstQuote(List<Draft.Evidence> evidence, String fallback) {
         if (evidence != null && !evidence.isEmpty() && evidence.get(0) != null
                 && evidence.get(0).getQuote() != null) {
@@ -3621,11 +3424,11 @@ public class ExtractionOrchestrator {
         return w == null ? null : w.getEvidence();
     }
 
-    private static String normalize(String s) {
+    static String normalize(String s) {
         return DraftValidator.normalize(s == null ? "" : s);
     }
 
-    private static <T> T wrappedValue(Draft.Wrapped<T> w) {
+    static <T> T wrappedValue(Draft.Wrapped<T> w) {
         return w == null ? null : w.getValue();
     }
 }
