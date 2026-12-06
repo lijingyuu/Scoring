@@ -1,0 +1,337 @@
+{
+  "draft" : {
+    "crossCheck" : {
+      "disagreements" : [ ]
+    },
+    "divisions" : [ {
+      "drawMode" : null,
+      "excluded" : null,
+      "groups" : null,
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "第一组别：男子单打",
+          "ref" : 3,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : "男子单打"
+      },
+      "playerCount" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "男子单打",
+          "ref" : 3,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : 1
+      },
+      "players" : [ {
+        "members" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "1 张三",
+            "ref" : 3,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "张三"
+        },
+        "seed" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 1
+        }
+      }, {
+        "members" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "2 李四",
+            "ref" : 3,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "李四"
+        },
+        "seed" : {
+          "confidence" : null,
+          "evidence" : null,
+          "value" : null
+        }
+      }, {
+        "members" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "3 王五",
+            "ref" : 3,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "王五"
+        },
+        "seed" : {
+          "confidence" : null,
+          "evidence" : null,
+          "value" : null
+        }
+      }, {
+        "members" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "4 赵六",
+            "ref" : 3,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "赵六"
+        },
+        "seed" : {
+          "confidence" : null,
+          "evidence" : null,
+          "value" : null
+        }
+      } ],
+      "ruleMapping" : {
+        "drawMode" : null,
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "小组单循环后取前两名进行淘汰赛",
+          "ref" : 2,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "groups" : null,
+        "knockoutRounds" : null,
+        "knockoutSlots" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 4
+        },
+        "qualifiersPerGroup" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 2
+        },
+        "rankingPriorities" : null,
+        "roundRobinRounds" : null,
+        "roundRules" : [ ],
+        "rule" : {
+          "bestOf" : 3,
+          "capPoint" : 30,
+          "decidingPointsToWin" : null,
+          "enableDeuce" : true,
+          "forceFullGames" : false,
+          "gamesToWin" : 2,
+          "pointsToWin" : 21
+        },
+        "status" : "OK",
+        "thirdPlaceEnabled" : null,
+        "tournamentType" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 1
+        },
+        "unmappableReasons" : null
+      }
+    }, {
+      "drawMode" : null,
+      "excluded" : null,
+      "groups" : null,
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "第二组别：男子双打",
+          "ref" : 4,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : "男子双打"
+      },
+      "playerCount" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "双打比赛，每对两名队员",
+          "ref" : 4,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : 2
+      },
+      "players" : [ {
+        "members" : [ "张三", "李四" ],
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "张三 / 李四",
+            "ref" : 4,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "张三/李四"
+        },
+        "seed" : {
+          "confidence" : null,
+          "evidence" : null,
+          "value" : null
+        }
+      }, {
+        "members" : [ "王五", "赵六" ],
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "王五 / 赵六",
+            "ref" : 4,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "王五/赵六"
+        },
+        "seed" : {
+          "confidence" : null,
+          "evidence" : null,
+          "value" : null
+        }
+      }, {
+        "members" : [ "孙七", "周八" ],
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "孙七 / 周八",
+            "ref" : 4,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "孙七/周八"
+        },
+        "seed" : {
+          "confidence" : null,
+          "evidence" : null,
+          "value" : null
+        }
+      } ],
+      "ruleMapping" : {
+        "drawMode" : null,
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "双打采用单淘汰制，一局 21 分定胜负",
+          "ref" : 2,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "groups" : null,
+        "knockoutRounds" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 2
+        },
+        "knockoutSlots" : null,
+        "qualifiersPerGroup" : null,
+        "rankingPriorities" : null,
+        "roundRobinRounds" : null,
+        "roundRules" : [ ],
+        "rule" : {
+          "bestOf" : 1,
+          "capPoint" : 30,
+          "decidingPointsToWin" : null,
+          "enableDeuce" : true,
+          "forceFullGames" : false,
+          "gamesToWin" : 1,
+          "pointsToWin" : 21
+        },
+        "status" : "OK",
+        "thirdPlaceEnabled" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "tournamentType" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 0
+        },
+        "unmappableReasons" : null
+      }
+    } ],
+    "drawMode" : null,
+    "extractionFailures" : null,
+    "groups" : null,
+    "meta" : {
+      "docType" : "PDF_TEXT",
+      "fileHash" : "sha256:fake-a",
+      "fileName" : "示例-春季羽毛球赛秩序册.pdf",
+      "files" : null,
+      "pageCount" : 4
+    },
+    "participantType" : {
+      "confidence" : "high",
+      "evidence" : [ {
+        "file" : null,
+        "quote" : "设男子单打、男子双打两个组别",
+        "ref" : 1,
+        "sheet" : null,
+        "source" : "page"
+      } ],
+      "value" : 0
+    },
+    "ruleMapping" : null,
+    "schemaVersion" : 1,
+    "sportType" : {
+      "confidence" : "high",
+      "evidence" : [ {
+        "file" : null,
+        "quote" : "2026 年春季教职工羽毛球赛竞赛规程",
+        "ref" : 1,
+        "sheet" : null,
+        "source" : "page"
+      } ],
+      "value" : 0
+    },
+    "stats" : {
+      "disagreementCount" : 0,
+      "lowConfidenceCount" : 0,
+      "nullCount" : 6
+    },
+    "teams" : null,
+    "tournament" : {
+      "location" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "比赛地点：学校体育馆",
+          "ref" : 2,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : "学校体育馆"
+      },
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "2026 年春季教职工羽毛球赛",
+          "ref" : 1,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : "2026 年春季教职工羽毛球赛"
+      }
+    }
+  },
+  "failures" : [ ]
+}

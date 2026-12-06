@@ -1,0 +1,460 @@
+{
+  "draft" : {
+    "crossCheck" : {
+      "disagreements" : [ ]
+    },
+    "divisions" : null,
+    "drawMode" : null,
+    "extractionFailures" : null,
+    "groups" : null,
+    "meta" : {
+      "docType" : "EXCEL",
+      "fileHash" : "sha256:fake-b",
+      "fileName" : "示例-排球联赛名册.xlsx",
+      "files" : null,
+      "pageCount" : 0
+    },
+    "participantType" : {
+      "confidence" : "high",
+      "evidence" : [ {
+        "file" : null,
+        "quote" : "各队报名名单",
+        "ref" : "名册",
+        "sheet" : null,
+        "source" : "sheet"
+      } ],
+      "value" : 1
+    },
+    "ruleMapping" : {
+      "drawMode" : null,
+      "evidence" : [ {
+        "file" : null,
+        "quote" : "采用单循环积分制",
+        "ref" : "规程",
+        "sheet" : null,
+        "source" : "sheet"
+      } ],
+      "groups" : null,
+      "knockoutRounds" : null,
+      "knockoutSlots" : null,
+      "qualifiersPerGroup" : null,
+      "rankingPriorities" : {
+        "confidence" : null,
+        "evidence" : null,
+        "value" : null
+      },
+      "roundRobinRounds" : {
+        "confidence" : "high",
+        "evidence" : null,
+        "value" : 1
+      },
+      "roundRules" : [ ],
+      "rule" : {
+        "bestOf" : 5,
+        "capPoint" : 99,
+        "decidingPointsToWin" : 15,
+        "enableDeuce" : true,
+        "forceFullGames" : false,
+        "gamesToWin" : 3,
+        "pointsToWin" : 25
+      },
+      "status" : "OK",
+      "thirdPlaceEnabled" : {
+        "confidence" : null,
+        "evidence" : null,
+        "value" : null
+      },
+      "tournamentType" : {
+        "confidence" : "high",
+        "evidence" : null,
+        "value" : 2
+      },
+      "unmappableReasons" : null
+    },
+    "schemaVersion" : 1,
+    "sportType" : {
+      "confidence" : "high",
+      "evidence" : [ {
+        "file" : null,
+        "quote" : "2026 排球联赛",
+        "ref" : "规程",
+        "sheet" : null,
+        "source" : "sheet"
+      } ],
+      "value" : 1
+    },
+    "stats" : {
+      "disagreementCount" : 0,
+      "lowConfidenceCount" : 0,
+      "nullCount" : 2
+    },
+    "teams" : [ {
+      "members" : [ {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : true
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 1
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "1 张三 主攻 队长",
+            "ref" : 3,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "张三"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 2
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : true
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "2 李四 自由人",
+            "ref" : 4,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "李四"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 3
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "3 王五 副攻",
+            "ref" : 5,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "王五"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 4
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "4 赵六 二传",
+            "ref" : 6,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "赵六"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 5
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "5 孙七 接应",
+            "ref" : 7,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "孙七"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 6
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "6 周八 主攻",
+            "ref" : 8,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "周八"
+        }
+      } ],
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "甲队",
+          "ref" : 2,
+          "sheet" : null,
+          "source" : "row"
+        } ],
+        "value" : "甲队"
+      },
+      "seed" : null
+    }, {
+      "members" : [ {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : true
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 7
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "7 钱一 主攻 队长",
+            "ref" : 10,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "钱一"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 8
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "8 吴二 副攻",
+            "ref" : 11,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "吴二"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 9
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "9 郑三 二传",
+            "ref" : 12,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "郑三"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 10
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "10 冯四 接应",
+            "ref" : 13,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "冯四"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 11
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "11 陈五 主攻",
+            "ref" : 14,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "陈五"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 12
+        },
+        "libero" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : true
+        },
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "12 褚六 自由人",
+            "ref" : 15,
+            "sheet" : "名册",
+            "source" : "row"
+          } ],
+          "value" : "褚六"
+        }
+      } ],
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "乙队",
+          "ref" : 9,
+          "sheet" : null,
+          "source" : "row"
+        } ],
+        "value" : "乙队"
+      },
+      "seed" : null
+    } ],
+    "tournament" : {
+      "location" : null,
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "2026 排球联赛",
+          "ref" : "规程",
+          "sheet" : null,
+          "source" : "sheet"
+        } ],
+        "value" : "2026 排球联赛"
+      }
+    }
+  },
+  "failures" : [ ]
+}
