@@ -48,7 +48,7 @@ public class TeamMatchServiceImpl implements TeamMatchService {
     private static final int TEMPLATE_SUDIRMAN_5 = 1;
     private static final int TEMPLATE_RELAY = 2;
     private static final int TEMPLATE_CUSTOM = 3;
-    // 阶段常量统一见 common/MatchStages（随触碰迁移，未全量替换以控制 diff）
+    // 阶段常量统一见 domain/MatchStages（随触碰迁移，未全量替换以控制 diff）
 
     private static final List<TemplateItem> SUDIRMAN_ITEMS = List.of(
             new TemplateItem(1, "MS", "\u7537\u5355", 1),
