@@ -268,6 +268,58 @@ final class RosterEvidence {
                 : found;
     }
 
+    /** 名册片段 evidence 确定性后置纠正（Schema §3 规则 5 + job8 F2）——A4a 自编排器原样抽入。
+     *
+     * <ol>
+     *   <li><b>file</b>：多文件片段 ⇒ 覆写 evidence.file = 片段源文件下标（模型已填也以实际片段来源为准）；
+     *       单文件（fileIndex=null）不触碰 file，既有锚定键完全不变；</li>
+     *   <li><b>ref</b>（job8 F2）：仅对 {@code source="row"} 的 evidence，在<b>本片段的行集合</b>里按归一化
+     *       包含唯一定位 quote 的真实行 ⇒ 确定性覆写 ref 为该行的真实 ref；0 命中或多行歧义
+     *       ⇒ <b>保留原值</b>，让锚定 miss 如实报警（绝不猜）。</li>
+     * </ol>
+     *
+     * <p>纠正范围严格限于模型实际看到的这一段（≤{@value ExtractionOrchestrator#ROSTER_SEGMENT_MAX_LINES} 行）：quote 只能出自
+     * 本段，段外命中一律视为歧义。PDF {@code page} / DOCX 表格区 {@code sheet} 源的 evidence 不改：
+     * 它们的锚定单元（整页/整表区）与组级 ref 天然同粒度，逐行改写反而会把锚定键改歪。</p>
+     *
+     * <p>单文件（fileIndex=null）旧实现在此直接 return，现在仍执行 ref 纠正（单文件 Excel 名册同样有
+     * 组级 ref 粒度问题）；file 不触碰 ⇒ 行为差异只在 ref。</p>
+     */
+    static void tagRosterEvidence(Object roster, ExtractionOrchestrator.RosterSeg seg) {
+        if (roster == null || seg == null) {
+            return;
+        }
+        if (roster instanceof SegmentJson.RosterFormA formA && formA.divisions != null) {
+            for (SegmentJson.DivisionEntry d : formA.divisions) {
+                if (d == null || d.players == null) {
+                    continue;
+                }
+                for (Draft.PlayerDraft p : d.players) {
+                    if (p == null) {
+                        continue;
+                    }
+                    RosterEvidence.tagEvidenceField(p.getName(), seg);
+                    RosterEvidence.tagEvidenceField(p.getSeed(), seg);
+                }
+            }
+        } else if (roster instanceof SegmentJson.RosterFormB formB && formB.teams != null) {
+            for (SegmentJson.TeamEntry t : formB.teams) {
+                if (t == null || t.members == null) {
+                    continue;
+                }
+                for (Draft.TeamMemberDraft m : t.members) {
+                    if (m == null) {
+                        continue;
+                    }
+                    RosterEvidence.tagEvidenceField(m.getName(), seg);
+                    RosterEvidence.tagEvidenceField(m.getJerseyNumber(), seg);
+                    RosterEvidence.tagEvidenceField(m.getLibero(), seg);
+                    RosterEvidence.tagEvidenceField(m.getCaptain(), seg);
+                }
+            }
+        }
+    }
+
     private static void tagEvidence(Draft.Wrapped<?> wrapped, Integer fileIndex) {
         if (wrapped == null || wrapped.getEvidence() == null) {
             return;

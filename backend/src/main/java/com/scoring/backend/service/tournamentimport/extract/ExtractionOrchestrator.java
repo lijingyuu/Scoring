@@ -354,7 +354,7 @@ public class ExtractionOrchestrator {
         // ---- a. 勘探（主力模型；长文档按 ≤8000 字符/片分片勘探后按文档顺序合并骨架） ----
         // C 板 job14 修复：旧实现把整篇摘要硬截断到 8000 字符，只覆盖前几页 ⇒ 骨架欠抽 ⇒
         // 名册白名单缺组 ⇒ 其余页静默返回空 divisions。现全文切分、每片一次勘探、合并去重。
-        List<String> summaryBlocks = docSummaryBlocks(doc);
+        List<String> summaryBlocks = DocText.docSummaryBlocks(doc);
         String fullSummary = joinBlocks(summaryBlocks);
         List<ReconChunk> reconChunks = chunkSummary(fullSummary);
         int docChars = 0;
@@ -477,12 +477,12 @@ public class ExtractionOrchestrator {
         // ---- b. 规则映射（每组别/顶层 1 次；relay 确定性预检仅限羽毛球团体语境，
         //      勘探结果 sportType/participantType 未定时不短路，交由规则映射 LLM 按原文判断） ----
         int callsBeforeRule = llmCalls.get();
-        String fullText = fullDocText(doc);
+        String fullText = DocText.fullDocText(doc);
         // job6 B1：规则映射输入另走一份裁剪过的文本（剔除 Excel 名册行），不影响勘探/名册输入
-        String ruleText = ruleMappingText(doc);
+        String ruleText = DocText.ruleMappingText(doc);
         boolean relayShortCircuit = formB
                 && Integer.valueOf(0).equals(wrappedValue(draft.getSportType()))
-                && containsRelay(doc);
+                && RuleMappingSupport.containsRelay(doc);
         if (formA) {
             // C 板 job14 修复：逐组规则映射相互独立 ⇒ 复用名册并行执行器（同一 roster-parallelism 旋钮），
             // 结果按组别下标保序归并（并行 == 串行，与名册 b 修复的段序归并同一确定性口径）。
@@ -499,7 +499,7 @@ public class ExtractionOrchestrator {
             draft.setRuleMapping(rm);
         }
         int ruleCalls = llmCalls.get() - callsBeforeRule;
-        applyManualDrawModePolicy(draft, formA, failures);
+        RuleMappingSupport.applyManualDrawModePolicy(draft, formA, failures);
 
         // ---- c. 名册抽取（分片 ≤10 行/段） ----
         // b（性能方案）：调用阶段可跨段并行（只做「LLM 调用 + 结构校验重试 + F2 后置纠正」，
@@ -508,7 +508,7 @@ public class ExtractionOrchestrator {
         int callsBeforeRoster = llmCalls.get();
         Set<Integer> rosterMentioned = new HashSet<>();
         // Ring3c/d：形态 B 才传消歧后缀集+单位前缀集（形态 A divisions 名无消歧后缀 ⇒ 空集=功能关闭）
-        List<RosterSeg> segments = rosterSegments(doc,
+        List<RosterSeg> segments = RosterSegmenter.rosterSegments(doc,
                 formB ? RosterEvidence.rosterGroupSuffixes(entityNames) : Set.of(),
                 formB ? RosterEvidence.rosterUnitPrefixes(entityNames) : Set.of());
         for (RosterCall call : callRosterSegments(segments, formA, entityNames, entityCount, crossEnabled)) {
@@ -518,7 +518,7 @@ public class ExtractionOrchestrator {
             }
             RosterSeg seg = call.seg();
             RosterEvidence.collectMentionedEntities(formA, call.glm(), seg.sheet(), entityIndex, aliasIndex, rosterMentioned);
-            MergeOutcome merged = mergeRoster(formA, call.glm(), entityIndex, aliasIndex, seg.sheet(),
+            MergeOutcome merged = RosterMerger.mergeRoster(formA, call.glm(), entityIndex, aliasIndex, seg.sheet(),
                     divisions, teams, failures, dedupSuppressed);
             log.info("名册分片[{}] 来源={} sheet={} 行数={} 返回实体={} 归并人数={} 归属失败={} 累计failures={}",
                     seg.label(), seg.source(), seg.sheet(), seg.lines().size(),
@@ -659,19 +659,6 @@ public class ExtractionOrchestrator {
                 "LLM 调用次数超过单任务上限 " + maxLlmCalls + "，导入中止（LLM_QUOTA）");
     }
 
-    /**
-     * 名册响应解析器。{@code anonymousUnique} = 本次任务的「匿名唯一实体」模式（job18），
-     * 只影响 {@code teams[].name} / {@code divisions[].name} 能否为 null（见 {@link SegmentJson}）；
-     * 命名路径仍走旧校验、错误文案逐字不变。
-     */
-    private JsonParser<Object> rosterParser(boolean formA, boolean anonymousUnique) {
-        return formA
-                ? raw -> SegmentJson.parse(raw, SegmentJson.RosterFormA.class,
-                r -> SegmentJson.validateRosterFormA(r, anonymousUnique))
-                : raw -> SegmentJson.parse(raw, SegmentJson.RosterFormB.class,
-                r -> SegmentJson.validateRosterFormB(r, anonymousUnique));
-    }
-
     // ---------- 文本切片 ----------
 
     /**
@@ -758,170 +745,19 @@ public class ExtractionOrchestrator {
         }
     }
 
-    /**
-     * 名册分片（确定性，模型无关）：<b>按解析单元自身来源路由</b>，不依赖顶层 docType（job6 A1 修复）。
-     *
-     * <p>路由规则（unit.source → 分片策略）：</p>
-     * <ul>
-     *   <li>{@code page}（PDF）→ 逐页文本按行 ≤10 行/段；<b>例外（job8 A 性能修复）</b>：文档内
-     *       存在会入组的 Excel 名册行时，PDF 页分片整批跳过——规程/秩序册 PDF 页正文不含球员，
-     *       旧行为为每一页白跑一次名册抽取，约占多文件 job 一半的名册调用；</li>
-     *   <li>{@code row} 且属 Excel（带非空 sheet，或所属文件 docType=EXCEL）→ 按
-     *       (fileIndex, sheet) 分组后 ≤10 行/段（组键/标签与既有 EXCEL 分支逐字一致）；</li>
-     *   <li>{@code row} 且无 sheet（DOCX 段落）→ 按 fileIndex 聚合 ≤10 行/段；</li>
-     *   <li>{@code sheet} 且所属文件 docType=DOCX（表格聚合区，伪 sheet）→ 逐单元按行 ≤10 行/段；
-     *       Excel 的 sheet 头区不入名册分片（与既有 EXCEL 分支一致，也避免多耗 LLM 配额）。</li>
-     * </ul>
-     *
-     * <p>顶层 docType 在多文件合并时只取第一个文件的类型（DocumentParseService.parseMulti），
-     * 故 PDF+Excel 混传时旧实现只会走 PDF 分支、Excel 名册行整批丢失（job6「成员全空」主因）；
-     * 改为按单元自身来源路由后两类单元都会被处理。</p>
-     *
-     * <p>回归红线：分组按「组内首个单元的出现顺序」定序，而解析层单元本身按文件顺序产出，
-     * 故<b>单文件 EXCEL / 单文件 PDF / 单文件 DOCX 的分片序列与旧实现完全一致</b>
-     * （组键、标签、ref、sheet、≤10 行/段语义均不变）——PDF 跳过只在「同一文档另有 Excel
-     * 名册行」时生效，单文件 PDF 永远不命中该条件。</p>
-     *
-     * <p>已知边界（A 有意取舍）：若 PDF 本身也含名册页且同批又传了 Excel 名册，PDF 名册页
-     * 不再入名册分片，那部分成员缺失由既有的「实体零成员」failures 兑底报人工核对；
-     * 当前真实样本（安邦秩序册 PDF + 名单 XLSX）PDF 无球员，不命中此边界。</p>
-     *
-     * <p>解析层没有"队伍→行区间"的可靠映射，故以解析单元为分片原子、由 prompt 内给出已知
-     * 队伍/组别名要求归属——等效实现"单请求 ≤10 行"的精度目标（实施方案 §6 拆分初衷）。</p>
-     */
-    List<RosterSeg> rosterSegments(ParsedDocument doc) {
-        return rosterSegments(doc, Set.of(), Set.of());
+    /** 兼容桩：实现已抽至 {@link RosterSegmenter}（冻结测试以实例/类名直接引用本名）。 */
+    static List<RosterSeg> rosterSegments(ParsedDocument doc) {
+        return RosterSegmenter.rosterSegments(doc);
     }
 
-    /** 兼容重载：无单位前缀集（Ring3d 单位注入关闭，仅组别传播，行为同 v6 段级入口态） */
-    List<RosterSeg> rosterSegments(ParsedDocument doc, Set<String> groupSuffixes) {
-        return rosterSegments(doc, groupSuffixes, Set.of());
+    /** 兼容重载桩：无单位前缀集（实现已抽至 {@link RosterSegmenter}）。 */
+    static List<RosterSeg> rosterSegments(ParsedDocument doc, Set<String> groupSuffixes) {
+        return RosterSegmenter.rosterSegments(doc, groupSuffixes);
     }
 
-    /**
-     * ② Ring3c（v6）+ Ring3d（v7）：节级组别标题 + 单位名状态化传播（段级入口态）。
-     *
-     * <p>根因（job104 gd2020）：多组别秩序册的组别标题（「甲组男子」等）只出现在<b>节首页</b>；节内
-     * 续页页首 3 行上下文=队名/球员行，无组别信息 ⇒ 模型按 Ring3b 指引「片段与上下文均无法确定
-     * 组别时跳过」合规跳过（134/147 段空跳，members 28）。页级 F3 上下文治标不治本。</p>
-     *
-     * <p>Ring3d 证明件修正（job125）：gd2020 续页真正缺的是<b>单位名</b>（「深圳市」在上一页 p21，
-     * 续页 p22 只有组别标题行在数据内）——模型构造消歧名 {@code {单位}（{组别}）} 缺单位 ⇒ 仍跳过
-     * （members 72/427，空跳 133/139）。故同时传播单位名：白名单=骨架消歧名括号前单位前缀
-     * （{@link #rosterUnitPrefixes}），裸单位行归一化全等命中更新 {@code currentUnit}。</p>
-     *
-     * <p><b>段级入口态</b>（v7 细化，替代 v6 页级末次生效）：状态机随名册段切片逐段推进——每段注入
-     * <b>该段起点处</b>的单位/组别状态（「当前单位：X」「当前组别：Y」，单位行在前），段内命中的
-     * 标题/单位行更新状态供后续段携带（跨页连续）。<b>含命中的段不注入对应字段</b>（标题/单位行本就
-     * 在该段数据行内，注入既冗余又可能与段内新标题矛盾）——纯续页段才注入，消除多组别同页的错注入。
-     * 注入行随既有 PDF 禁抽块渲染，不占 ≤10 数据行预算。</p>
-     *
-     * <p><b>保守化闸</b>：① 组别后缀集为空（形态 A / 单组别无消歧名）⇒ 功能自动关闭，segments 与
-     * 现状逐字节一致；② 只作用 PDF 页组（Excel/DOCX row 组 F3 上下文字节不动）；③ 注入行走上下文
-     * 机制（不计数据行预算、不参与锚定）；④ <b>跨源文件重置</b>（fileIndex 变更即清空单位+组别状态）；
-     * ⑤ 单位前缀集空 ⇒ 仅组别传播（单位注入关闭）；⑥ 标题歧义闸（多后缀同现/括号闸/尾锚）见
-     * {@link #matchSectionTitle}，单位裸行全等或固定装饰剥一层全等命中（{@link #matchUnitLine}，宁缺勿错）。</p>
-     *
-     * @param groupSuffixes 骨架消歧名组别后缀集（normalize 后半角括号内容）；空集=功能关闭
-     * @param unitPrefixes  骨架消歧名单位前缀集（normalize 后括号前部分）；空集=单位注入关闭
-     */
-    List<RosterSeg> rosterSegments(ParsedDocument doc, Set<String> groupSuffixes, Set<String> unitPrefixes) {
-        List<RosterSeg> out = new ArrayList<>();
-        Map<String, RosterGroup> groups = new LinkedHashMap<>();
-        int seq = 0;
-        // job8 A（性能）：先扫一遍单元判定是否存在 Excel 名册行；有则 PDF 页分片整批不入组
-        // （规程/秩序册 PDF 页无球员，旧行为逐页白跑一次名册抽取，约占多文件 job 一半调用）。
-        boolean hasExcelRoster = RosterSegmenter.hasExcelRosterRow(doc);
-        int skippedPdfPages = 0;
-        // Ring3c/d：节级组别+单位状态（段级入口态，跨页传播）；fileIndex 变更即重置（跨文件不传播）
-        boolean propagationOn = groupSuffixes != null && !groupSuffixes.isEmpty();
-        SectionState state = propagationOn
-                ? new SectionState(groupSuffixes, unitPrefixes == null ? Set.of() : unitPrefixes) : null;
-        for (ParsedDocument.Unit u : doc.getUnits()) {
-            if (u.getText() == null) {
-                continue;
-            }
-            String source = u.getSource();
-            String prefix = u.getFileIndex() == null ? "" : "文件" + u.getFileIndex() + "：";
-            if (DocumentParseService.SOURCE_PAGE.equals(source)) {
-                List<String> lines = RosterSegmenter.nonBlankLines(u.getText());
-                if (lines.isEmpty()) {
-                    continue;
-                }
-                if (hasExcelRoster) {
-                    // 本来会成为一个 PDF 页分片（空页不算），计数后跳过
-                    skippedPdfPages++;
-                    continue;
-                }
-                groups.put("page#" + (seq++), new RosterGroup(prefix + "第" + u.getRef() + "页",
-                        DocumentParseService.SOURCE_PAGE, u.getRef(), null,
-                        u.getFileIndex(), u.getFileName(), lines));
-            } else if (DocumentParseService.SOURCE_ROW.equals(source)) {
-                if (u.getText().isBlank()) {
-                    continue;
-                }
-                if (RosterSegmenter.isExcelRosterRow(doc, u)) {
-                    String sheet = u.getSheet() == null ? "" : u.getSheet();
-                    RosterGroup group = groups.computeIfAbsent("row|" + RosterSegmenter.groupKey(u.getFileIndex(), sheet), k ->
-                            new RosterGroup(prefix + "sheet:" + (sheet.isBlank() ? "（默认）" : sheet),
-                                    DocumentParseService.SOURCE_ROW, u.getRef(),
-                                    sheet.isBlank() ? null : sheet, u.getFileIndex(), u.getFileName(), null));
-                    group.addLine(u.getRef(), u.getText()); // F2：行文本与真实行号配对入组
-                } else {
-                    // DOCX 段落（无 sheet 概念）：按源文件聚合，单文件 fileIndex=null 时与既有单组一致
-                    RosterGroup group = groups.computeIfAbsent("para#" + u.getFileIndex(), k ->
-                            new RosterGroup(prefix + "段落", DocumentParseService.SOURCE_ROW, u.getRef(),
-                                    null, u.getFileIndex(), u.getFileName(), null));
-                    group.addLine(u.getRef(), u.getText()); // F2：行文本与真实段落序号配对入组
-                }
-            } else if (DocumentParseService.SOURCE_SHEET.equals(source)
-                    && RosterSegmenter.docTypeOf(doc, u.getFileIndex()) == ParsedDocument.DocType.DOCX) {
-                List<String> lines = RosterSegmenter.nonBlankLines(u.getText());
-                if (lines.isEmpty()) {
-                    continue;
-                }
-                groups.put("sheet#" + (seq++), new RosterGroup(prefix + "表格区",
-                        DocumentParseService.SOURCE_SHEET, u.getRef(), null,
-                        u.getFileIndex(), u.getFileName(), lines));
-            }
-        }
-        for (RosterGroup group : groups.values()) {
-            // Ring3c/d：仅 PDF 页组携带传播状态（row/sheet 组传 null ⇒ F3 渲染字节不动）
-            SectionState segState = state != null && DocumentParseService.SOURCE_PAGE.equals(group.source)
-                    ? state : null;
-            chunkLines(group.label, group.source, group.ref, group.sheet, group.lines, group.refs,
-                    group.fileIndex, group.fileName, segState, out);
-        }
-        if (skippedPdfPages > 0) {
-            log.info("[名册分片] 同一文档含 Excel 名册行 ⇒ 跳过 {} 个 PDF 页分片（省等量名册抽取调用），"
-                    + "保留分片 {} 段", skippedPdfPages, out.size());
-        }
-        if (propagationOn) {
-            long injected = out.stream().filter(s -> DocumentParseService.SOURCE_PAGE.equals(s.source())
-                    && s.contextLines().stream().anyMatch(l ->
-                            l.startsWith(SECTION_HEADER_PREFIX) || l.startsWith(SECTION_UNIT_PREFIX))).count();
-            // r1🟡2 实证加固：落注入原文（distinct 单位/组别），gd2020 重跑核对是否落在组别/单位词汇域
-            Set<String> injectedUnits = new LinkedHashSet<>();
-            Set<String> injectedHeaders = new LinkedHashSet<>();
-            for (RosterSeg s : out) {
-                if (!DocumentParseService.SOURCE_PAGE.equals(s.source())) {
-                    continue;
-                }
-                for (String l : s.contextLines()) {
-                    if (l.startsWith(SECTION_UNIT_PREFIX)) {
-                        injectedUnits.add(l.substring(SECTION_UNIT_PREFIX.length()));
-                    } else if (l.startsWith(SECTION_HEADER_PREFIX)) {
-                        injectedHeaders.add(l.substring(SECTION_HEADER_PREFIX.length()));
-                    }
-                }
-            }
-            log.info("[名册分片] Ring3d 节级组别+单位传播：组别后缀 {} 个 / 单位前缀 {} 个，注入 {} / {} 个 PDF 页段"
-                            + "；注入单位={} 注入组别={}",
-                    groupSuffixes.size(), state.unitPrefixes.size(), injected,
-                    out.stream().filter(s -> DocumentParseService.SOURCE_PAGE.equals(s.source())).count(),
-                    injectedUnits, injectedHeaders);
-        }
-        return out;
+    /** 兼容桩（段级入口态全参入口）：实现已抽至 {@link RosterSegmenter}。 */
+    static List<RosterSeg> rosterSegments(ParsedDocument doc, Set<String> groupSuffixes, Set<String> unitPrefixes) {
+        return RosterSegmenter.rosterSegments(doc, groupSuffixes, unitPrefixes);
     }
 
     /** Ring3c：节级组别标题行判定（审查 r1 加固 + r2 尾锚）。 */
@@ -934,24 +770,6 @@ public class ExtractionOrchestrator {
         return RosterEvidence.matchUnitLine(line, unitPrefixes);
     }
 
-    /**
-     * Ring3c/d：PDF 页名册段传播状态（段级入口态，跨页连续；fileIndex 变更重置）。
-     * 白名单集随状态对象携带，供 {@link #chunkLines} 逐段命中扫描与注入判定复用。
-     */
-    private static final class SectionState {
-        private final Set<String> groupSuffixes;
-        private final Set<String> unitPrefixes;
-        private String header;
-        private String unit;
-        private Integer fileIndex;
-        private String fileName;
-
-        private SectionState(Set<String> groupSuffixes, Set<String> unitPrefixes) {
-            this.groupSuffixes = groupSuffixes;
-            this.unitPrefixes = unitPrefixes;
-        }
-    }
-
     /** Ring3c：合并骨架 teams 消歧名 {@code {单位}（{组别}）} 的组别后缀集（normalize 口径：全角括号已转半角、空白已剔除）。 */
     static Set<String> rosterGroupSuffixes(List<String> teamNames) {
         return RosterEvidence.rosterGroupSuffixes(teamNames);
@@ -962,216 +780,14 @@ public class ExtractionOrchestrator {
         return RosterEvidence.rosterUnitPrefixes(teamNames);
     }
 
-    /** 名册分组累加器：同一分片组（Excel sheet / DOCX 段落文件组 / PDF 单页 / DOCX 表格区）的行集合与元信息 */
-    private static final class RosterGroup {
-
-        private final String label;
-        private final String source;
-        private final Object ref;
-        private final String sheet;
-        private final Integer fileIndex;
-        private final String fileName;
-        private final List<String> lines = new ArrayList<>();
-        /** 与 {@link #lines} 一一对应的逐行真实解析 ref（job8 F2：Excel 行号 / DOCX 段落序号 / 页内各行沿用页 ref） */
-        private final List<Object> refs = new ArrayList<>();
-
-        private RosterGroup(String label, String source, Object ref, String sheet, Integer fileIndex,
-                            String fileName, List<String> initialLines) {
-            this.label = label;
-            this.source = source;
-            this.ref = ref;
-            this.sheet = sheet;
-            this.fileIndex = fileIndex;
-            this.fileName = fileName;
-            if (initialLines != null) {
-                // PDF 页 / DOCX 表格区：锚定单元就是整页/整表区，单元内每个文本行都沿用该单元 ref
-                for (String line : initialLines) {
-                    addLine(ref, line);
-                }
-            }
-        }
-
-        /** 追加一行：文本与其真实 ref 必须同步增长，否则切片后的配对会错位 */
-        private void addLine(Object ref, String text) {
-            lines.add(text);
-            refs.add(ref);
-        }
+    /** 兼容桩：实现已抽至 {@link DocText}（冻结测试以实例/类名直接引用本名）。 */
+    static String docSummary(ParsedDocument doc) {
+        return DocText.docSummary(doc);
     }
 
-    private void chunkLines(String label, String source, Object ref, String sheet,
-                            List<String> lines, List<RosterSeg> out) {
-        chunkLines(label, source, ref, sheet, lines, null, null, null, out);
-    }
-
-    /** 兼容重载：无节级传播（Ring3c/d 注入关闭，行为与 v5 时代逐字节一致） */
-    private void chunkLines(String label, String source, Object ref, String sheet, List<String> lines,
-                            List<Object> refs, Integer fileIndex, String fileName, List<RosterSeg> out) {
-        chunkLines(label, source, ref, sheet, lines, refs, fileIndex, fileName, null, out);
-    }
-
-    /**
-     * 组 → 片段切片（≤{@link #ROSTER_SEGMENT_MAX_LINES} 行/段），行文本与真实 ref 同步切片。
-     *
-     * <p>job8 F2：片段级 ref 取<b>段内首行</b>的真实 ref（旧值为「整组首行」，第 2 段以后全部指到
-     * 第一行）；单段组的取值与旧实现一致。每行的真实 ref 随片段带走（{@code lineRefs}），
-     * 供 {@link #tagRosterEvidence} 做 quote→真实行 的确定性纠正。</p>
-     *
-     * <p>F3：<b>{@code source=row} 组（Excel sheet / DOCX 段落）</b>的第 2+ 段前置该组前
-     * {@link #ROSTER_CONTEXT_HEADER_LINES} 行作为表头上下文（行文本与真实 ref 成对），不占数据行预算；
-     * 第 1 段本就含这些行 ⇒ 不重复携带。② Ring3b（v4）：<b>PDF 页组（{@code source=page}）</b>
-     * 第 2+ 段同样携带页首 {@value #ROSTER_CONTEXT_HEADER_LINES} 行上下文——多组别秩序册的组别标题
-     * 通常在页首，缺上下文时名册模型无法构造消歧队名 ⇒ 整段静默跳过（job81）。
-     * DOCX 表格区（{@code source=sheet}）行为不变。</p>
-     *
-     * <p>② Ring3c/d（v7）：{@code state} 非 null 时（仅 PDF 页组）按<b>段级入口态</b>注入——每段
-     * 上下文首置该段起点处的「当前单位：X」（{@link #SECTION_UNIT_PREFIX}）/「当前组别：Y」
-     * （{@link #SECTION_HEADER_PREFIX}，单位行在前）；<b>段内自身命中单位/标题行的字段不注入</b>
-     * （行已在该段数据内，注入冗余且可能与段内新标题矛盾），纯续页段才注入。段发射后按行序扫描
-     * 命中更新状态供后续段携带（跨页连续）；fileIndex 变更重置。注入行不占数据行预算、ref 取组级
-     * 页 ref（page 上下文渲染不显示 ref）。row/sheet 组 {@code state} 恒 null ⇒ 渲染字节不动。</p>
-     */
-    private void chunkLines(String label, String source, Object ref, String sheet, List<String> lines,
-                            List<Object> refs, Integer fileIndex, String fileName, SectionState state,
-                            List<RosterSeg> out) {
-        boolean paired = refs != null && refs.size() == lines.size();
-        boolean rowGroup = DocumentParseService.SOURCE_ROW.equals(source);
-        boolean pageGroup = DocumentParseService.SOURCE_PAGE.equals(source);
-        boolean propagate = state != null && pageGroup;
-        // 文件边界重置（r1🟢2：fileIndex 或 fileName 任一变更即重置——防 fileIndex=null 异常路径静默跨文件传播）
-        if (propagate && (!Objects.equals(fileIndex, state.fileIndex)
-                || !Objects.equals(fileName, state.fileName))) {
-            state.header = null; // 文件边界：上一文件的节组别/单位不得带进新文件
-            state.unit = null;
-            state.fileIndex = fileIndex;
-            state.fileName = fileName;
-        }
-        for (int from = 0; from < lines.size(); from += ROSTER_SEGMENT_MAX_LINES) {
-            int to = Math.min(from + ROSTER_SEGMENT_MAX_LINES, lines.size());
-            List<String> part = lines.subList(from, to);
-            List<Object> partRefs = paired ? new ArrayList<>(refs.subList(from, to)) : RosterSegmenter.repeatRef(ref, part.size());
-            int first = from + 1;
-            int last = from + part.size();
-            String segLabel = label + " 第" + first + "-" + last + "行";
-            Object segRef = partRefs.isEmpty() ? ref : partRefs.get(0);
-            List<String> contextLines = null;
-            List<Object> contextRefs = null;
-            if ((rowGroup || pageGroup) && from > 0) {
-                int contextTo = Math.min(ROSTER_CONTEXT_HEADER_LINES, lines.size());
-                contextLines = new ArrayList<>(lines.subList(0, contextTo));
-                contextRefs = paired
-                        ? new ArrayList<>(refs.subList(0, contextTo))
-                        : new ArrayList<>(RosterSegmenter.repeatRef(ref, contextTo));
-            }
-            if (propagate) {
-                // 段级入口态注入：段内自身命中的字段不注入（行已在数据内，避免冗余/矛盾）
-                boolean segHasUnitHit = false;
-                boolean segHasGroupHit = false;
-                for (String line : part) {
-                    if (!segHasUnitHit && RosterEvidence.matchUnitLine(line, state.unitPrefixes) != null) {
-                        segHasUnitHit = true;
-                    }
-                    if (!segHasGroupHit && RosterEvidence.matchSectionTitle(line, state.groupSuffixes) != null) {
-                        segHasGroupHit = true;
-                    }
-                }
-                List<String> inject = new ArrayList<>(2);
-                if (!segHasUnitHit && state.unit != null) {
-                    inject.add(SECTION_UNIT_PREFIX + state.unit);
-                }
-                if (!segHasGroupHit && state.header != null) {
-                    inject.add(SECTION_HEADER_PREFIX + state.header);
-                }
-                for (int i = inject.size() - 1; i >= 0; i--) {
-                    if (contextLines == null) {
-                        contextLines = new ArrayList<>();
-                        contextRefs = new ArrayList<>();
-                    }
-                    contextLines.add(0, inject.get(i));
-                    contextRefs.add(0, ref);
-                }
-            }
-            out.add(new RosterSeg(segLabel, source, segRef, sheet, new ArrayList<>(part), fileIndex, fileName,
-                    partRefs, contextLines, contextRefs));
-            if (propagate) {
-                // 段发射后按行序更新状态：段内标题/单位行供后续段（含跨页）携带
-                for (String line : part) {
-                    String unitHit = RosterEvidence.matchUnitLine(line, state.unitPrefixes);
-                    if (unitHit != null) {
-                        state.unit = unitHit;
-                    }
-                    String titleHit = RosterEvidence.matchSectionTitle(line, state.groupSuffixes);
-                    if (titleHit != null) {
-                        state.header = titleHit;
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * 勘探摘要（v2 单片语义，<b>字节级不变</b>）：各 sheet/表头区全量 + 每 sheet 前 3 行 +
-     * PDF 各页全部非空行，带位置标注；超 8000 字符按单元块截断。
-     *
-     * <p>长文档不再依赖本方法的截断产物：{@link #reconChunks} 用未截断的 {@link #docSummaryBlocks}
-     * 切分全文。小文档（≤8000）两路径产物逐字节一致。</p>
-     */
-    String docSummary(ParsedDocument doc) {
-        StringBuilder sb = new StringBuilder();
-        for (String block : docSummaryBlocks(doc)) {
-            sb.append(block);
-            if (sb.length() > RECON_SUMMARY_MAX_CHARS) {
-                sb.append("…（摘要截断）");
-                break;
-            }
-        }
-        return sb.toString();
-    }
-
-    /**
-     * 勘探摘要的完整逐单元文本块（未截断，每块以 {@code \n} 结尾、可含多行）。
-     *
-     * <p>顺序与 {@link #docSummary} 旧实现逐字一致：① 全部 {@code sheet} 单元 →
-     * ② 按 unit 顺序的每 sheet 前 3 行 / PDF 各页全行（含多文件分节标题）。</p>
-     */
-    List<String> docSummaryBlocks(ParsedDocument doc) {
-        List<String> blocks = new ArrayList<>();
-        // ① sheet 头区全量（与旧 appendUnits 完全同构）
-        Integer lastFile = null;
-        for (ParsedDocument.Unit u : doc.getUnits()) {
-            if (DocumentParseService.SOURCE_SHEET.equals(u.getSource())
-                    && u.getText() != null && !u.getText().isBlank()) {
-                StringBuilder b = new StringBuilder();
-                appendFileHeader(b, u, lastFile);
-                lastFile = u.getFileIndex();
-                appendUnit(b, u);
-                blocks.add(b.toString());
-            }
-        }
-        // ② 每 sheet 前 3 行 + PDF 各页全部非空行
-        Map<String, Integer> rowCount = new HashMap<>();
-        lastFile = null;
-        for (ParsedDocument.Unit u : doc.getUnits()) {
-            StringBuilder b = new StringBuilder();
-            appendFileHeader(b, u, lastFile);
-            lastFile = u.getFileIndex();
-            if (DocumentParseService.SOURCE_ROW.equals(u.getSource()) && u.getText() != null && !u.getText().isBlank()) {
-                String sheet = (u.getFileIndex() == null ? "" : u.getFileIndex() + "\u0001")
-                        + (u.getSheet() == null ? "" : u.getSheet());
-                int seen = rowCount.merge(sheet, 1, Integer::sum);
-                if (seen <= 3) {
-                    appendUnit(b, u);
-                }
-            } else if (DocumentParseService.SOURCE_PAGE.equals(u.getSource()) && u.getText() != null) {
-                for (String line : RosterSegmenter.nonBlankLines(u.getText())) {
-                    b.append(RosterSegmenter.locPrefix("page", u.getRef(), null, u.getFileIndex()))
-                      .append(' ').append(line).append('\n');
-                }
-            }
-            if (b.length() > 0) {
-                blocks.add(b.toString());
-            }
-        }
-        return blocks;
+    /** 兼容桩：实现已抽至 {@link DocText}。 */
+    static List<String> docSummaryBlocks(ParsedDocument doc) {
+        return DocText.docSummaryBlocks(doc);
     }
 
     private static String joinBlocks(List<String> blocks) {
@@ -1223,86 +839,14 @@ public class ExtractionOrchestrator {
         return quote == null || quote.isBlank() ? fallback : quote;
     }
 
-    /** 规则映射输入：全文档文本（带位置标注 + 多文件分节），超长截断 */
-    String fullDocText(ParsedDocument doc) {
-        StringBuilder sb = new StringBuilder();
-        Integer lastFile = null;
-        for (ParsedDocument.Unit u : doc.getUnits()) {
-            if (u.getText() == null || u.getText().isBlank()) {
-                continue;
-            }
-            appendFileHeader(sb, u, lastFile);
-            lastFile = u.getFileIndex();
-            appendUnit(sb, u);
-            if (sb.length() > FULL_TEXT_MAX_CHARS) {
-                sb.append("…（文档截断）");
-                break;
-            }
-        }
-        return sb.toString();
+    /** 兼容桩：实现已抽至 {@link DocText}（冻结测试以实例/类名直接引用本名）。 */
+    static String fullDocText(ParsedDocument doc) {
+        return DocText.fullDocText(doc);
     }
 
-    /**
-     * 规则映射输入（job6 B1）：与 {@link #fullDocText} 同构，但<b>剔除 Excel 名册行</b>
-     * （{@code source=row} 且带 sheet / 所属文件 docType=EXCEL）——88 行球员名单与赛制规则无关，
-     * 却占了规则映射 prompt 的 27.7% 字符（实测 3304/11932），拉高非流式长生成的超时风险。
-     *
-     * <p>保留：PDF page 文本、<b>Excel sheet 头区单元</b>（规则常写在 sheet 头部）、DOCX 段落
-     * （row 且无 sheet）。只影响规则映射任务，<b>不改勘探 docSummary / 名册 rosterSegments 的输入</b>；
-     * 单文件 PDF/DOCX 的输出与 {@link #fullDocText} 逐字节一致。</p>
-     */
-    String ruleMappingText(ParsedDocument doc) {
-        StringBuilder sb = new StringBuilder();
-        Integer lastFile = null;
-        int skipped = 0;
-        for (ParsedDocument.Unit u : doc.getUnits()) {
-            if (u.getText() == null || u.getText().isBlank()) {
-                continue;
-            }
-            if (DocumentParseService.SOURCE_ROW.equals(u.getSource()) && RosterSegmenter.isExcelRosterRow(doc, u)) {
-                skipped++;
-                continue;
-            }
-            appendFileHeader(sb, u, lastFile);
-            lastFile = u.getFileIndex();
-            appendUnit(sb, u);
-            if (sb.length() > FULL_TEXT_MAX_CHARS) {
-                sb.append("…（文档截断）");
-                break;
-            }
-        }
-        log.debug("规则映射输入裁剪：跳过 Excel 名册行 {} 条，输出 {} 字符", skipped, sb.length());
-        return sb.toString();
-    }
-
-    private void appendUnits(StringBuilder sb, ParsedDocument doc, java.util.function.Predicate<ParsedDocument.Unit> filter) {
-        Integer lastFile = null;
-        for (ParsedDocument.Unit u : doc.getUnits()) {
-            if (filter.test(u) && u.getText() != null && !u.getText().isBlank()) {
-                appendFileHeader(sb, u, lastFile);
-                lastFile = u.getFileIndex();
-                appendUnit(sb, u);
-            }
-        }
-    }
-
-    /** 多文件分节标注：[文件0: 规程.pdf]（单文件 fileIndex=null 时不输出，行为不变） */
-    private static void appendFileHeader(StringBuilder sb, ParsedDocument.Unit u, Integer lastFile) {
-        if (u.getFileIndex() != null && !u.getFileIndex().equals(lastFile)) {
-            sb.append("[文件").append(u.getFileIndex()).append(": ")
-              .append(u.getFileName()).append("]\n");
-        }
-    }
-
-    private static void appendUnit(StringBuilder sb, ParsedDocument.Unit u) {
-        if (DocumentParseService.SOURCE_PAGE.equals(u.getSource())) {
-            for (String line : RosterSegmenter.nonBlankLines(u.getText())) {
-                sb.append(RosterSegmenter.locPrefix("page", u.getRef(), null, u.getFileIndex())).append(' ').append(line).append('\n');
-            }
-        } else {
-            sb.append(RosterSegmenter.locPrefix(u.getSource(), u.getRef(), u.getSheet(), u.getFileIndex())).append(' ')
-              .append(u.getText().trim()).append('\n');
-        }
+    /** 兼容桩：实现已抽至 {@link DocText}（冻结测试以实例/类名直接引用本名）。 */
+    static String ruleMappingText(ParsedDocument doc) {
+        return DocText.ruleMappingText(doc);
     }
 
     // ---------- b. 规则映射 ----------
@@ -1314,7 +858,7 @@ public class ExtractionOrchestrator {
         if (relay) {
             log.info("规则映射短路（relay 确定性 UNMAPPABLE，不调模型）：scope={} 证据源文本 {} 字符",
                     scope, relayText == null ? 0 : relayText.length());
-            return relayUnmappable(relayText); // §6.2.1：relay 一律 UNMAPPABLE，确定性判定仍用全量文本定位关键词
+            return RuleMappingSupport.relayUnmappable(relayText); // §6.2.1：relay 一律 UNMAPPABLE，确定性判定仍用全量文本定位关键词
         }
         List<ChatMessage> msgs = prompts.ruleMappingMessages(ruleText, scope);
         long startNanos = System.nanoTime();
@@ -1331,7 +875,7 @@ public class ExtractionOrchestrator {
         }
         log.info("规则映射完成：scope={} status={} 耗时 {}ms",
                 scope, rm.getStatus(), (System.nanoTime() - startNanos) / 1_000_000);
-        sanitizeRuleMapping(rm);
+        RuleMappingSupport.sanitizeRuleMapping(rm);
         if (crossEnabled) {
             Draft.RuleMappingDraft dsRm = callLlmJson(crosscheckName, msgs,
                     raw -> SegmentJson.parse(raw, Draft.RuleMappingDraft.class, SegmentJson::validateRuleMapping),
@@ -1339,107 +883,6 @@ public class ExtractionOrchestrator {
             crossCheckRuleMapping(rmPath, rm, dsRm, disagreements, downgrades);
         }
         return rm;
-    }
-
-    /** relay 确定性 UNMAPPABLE：定位首个含关键词的解析单元作 evidence 与原因原文 */
-    private Draft.RuleMappingDraft relayUnmappable(String fullText) {
-        String hitLine = null;
-        String keyword = null;
-        for (String line : fullText.split("\n")) {
-            for (String k : RELAY_KEYWORDS) {
-                if (line.contains(k)) {
-                    hitLine = line.trim();
-                    keyword = k;
-                    break;
-                }
-            }
-            if (hitLine != null) {
-                break;
-            }
-        }
-        String rawText = hitLine == null ? "" : hitLine;
-        if (rawText.startsWith("[source=")) {
-            int close = rawText.indexOf(']');
-            if (close >= 0) {
-                rawText = rawText.substring(close + 1).trim();
-            }
-        }
-        if (rawText.length() > 100) {
-            rawText = rawText.substring(0, 100);
-        }
-
-        Draft.RuleMappingDraft rm = new Draft.RuleMappingDraft();
-        rm.setStatus("UNMAPPABLE");
-        Draft.UnmappableReason reason = new Draft.UnmappableReason();
-        reason.setRawText(rawText);
-        reason.setField("teamMatchTemplate");
-        reason.setNearestSuggestion("接力/追分赛制（关键词「" + keyword + "」）引擎不支持，请改用人工建赛");
-        rm.setUnmappableReasons(new ArrayList<>(List.of(reason)));
-        return rm;
-    }
-
-    /** status 域收敛：≠OK 必须有 unmappableReasons（缺则补通用原因）；抹掉模型自报的 confidence */
-    private void sanitizeRuleMapping(Draft.RuleMappingDraft rm) {
-        if (!"OK".equals(rm.getStatus())
-                && (rm.getUnmappableReasons() == null || rm.getUnmappableReasons().isEmpty())) {
-            Draft.UnmappableReason reason = new Draft.UnmappableReason();
-            reason.setRawText("");
-            reason.setField("赛制");
-            reason.setNearestSuggestion("规则映射需人工确认后重试或人工建赛");
-            rm.setUnmappableReasons(new ArrayList<>(List.of(reason)));
-        }
-        if (rm.getUnmappableReasons() != null) {
-            rm.setUnmappableReasons(new ArrayList<>(rm.getUnmappableReasons()));
-        }
-        rm.setTournamentType(stripConfidence(rm.getTournamentType()));
-        rm.setKnockoutSlots(stripConfidence(rm.getKnockoutSlots()));
-        rm.setKnockoutRounds(stripConfidence(rm.getKnockoutRounds()));
-        rm.setQualifiersPerGroup(stripConfidence(rm.getQualifiersPerGroup()));
-        rm.setRoundRobinRounds(stripConfidence(rm.getRoundRobinRounds()));
-        rm.setRankingPriorities(stripConfidence(rm.getRankingPriorities()));
-        rm.setThirdPlaceEnabled(stripConfidence(rm.getThirdPlaceEnabled()));
-        rm.setDrawMode(stripConfidence(rm.getDrawMode()));
-        rm.setGroups(stripConfidence(rm.getGroups()));
-        if (rm.getRoundRules() != null) {
-            rm.setRoundRules(new ArrayList<>(rm.getRoundRules().stream().filter(java.util.Objects::nonNull).toList()));
-        }
-    }
-
-    /** §6.2.3：drawMode="manual"（手写签表）不在 P1 Schema ⇒ 置空 + 所属映射 UNMAPPABLE */
-    private void applyManualDrawModePolicy(Draft draft, boolean formA, List<String> failures) {
-        List<Draft.Wrapped<String>> modes = new ArrayList<>();
-        List<Draft.RuleMappingDraft> owners = new ArrayList<>();
-        if (formA && draft.getDivisions() != null) {
-            for (Draft.DivisionDraft d : draft.getDivisions()) {
-                modes.add(d.getDrawMode());
-                owners.add(d.getRuleMapping());
-            }
-        } else if (!formA) {
-            modes.add(draft.getDrawMode());
-            owners.add(draft.getRuleMapping());
-        }
-        for (int i = 0; i < modes.size(); i++) {
-            Draft.Wrapped<String> mode = modes.get(i);
-            if (mode == null || mode.getValue() == null || !"manual".equals(mode.getValue().trim())) {
-                continue;
-            }
-            Draft.RuleMappingDraft rm = i < owners.size() ? owners.get(i) : null;
-            if (rm != null && "OK".equals(rm.getStatus())) {
-                rm.setStatus("UNMAPPABLE");
-                Draft.UnmappableReason reason = new Draft.UnmappableReason();
-                reason.setRawText(firstQuote(mode.getEvidence(), "drawMode=manual"));
-                reason.setField("drawMode");
-                reason.setNearestSuggestion("预排签表（手写签表）不在一键建赛范围，请改用既有手写签表功能");
-                if (rm.getUnmappableReasons() == null) {
-                    rm.setUnmappableReasons(new ArrayList<>());
-                }
-                rm.getUnmappableReasons().add(reason);
-            }
-            mode.setValue(null);
-            mode.setConfidence(null);
-            mode.setEvidence(null);
-            failures.add("检测到手写签表（drawMode=manual），已置空并要求人工处理");
-        }
     }
 
     /**
@@ -1800,16 +1243,16 @@ public class ExtractionOrchestrator {
         List<ChatMessage> msgs = prompts.rosterMessages(formA, entityNames, entityCount, seg);
         String label = "名册抽取（" + seg.label() + "）";
         List<String> glmFailures = new ArrayList<>();
-        Object glm = callLlmJson(primaryName, msgs, rosterParser(formA, anonymousUnique), label, glmFailures);
+        Object glm = callLlmJson(primaryName, msgs, RosterSegmenter.rosterParser(formA, anonymousUnique), label, glmFailures);
         List<String> dsFailures = new ArrayList<>();
         Object ds = null;
         if (glm != null) {
-            tagRosterEvidence(glm, seg);
+            RosterEvidence.tagRosterEvidence(glm, seg);
             if (crossEnabled) {
-                ds = callLlmJson(crosscheckName, msgs, rosterParser(formA, anonymousUnique),
+                ds = callLlmJson(crosscheckName, msgs, RosterSegmenter.rosterParser(formA, anonymousUnique),
                         "交叉校验" + label, dsFailures);
                 if (ds != null) {
-                    tagRosterEvidence(ds, seg);
+                    RosterEvidence.tagRosterEvidence(ds, seg);
                 }
             }
         }
@@ -1834,59 +1277,6 @@ public class ExtractionOrchestrator {
         };
     }
 
-    /**
-     * 名册片段的 evidence 确定性后置纠正（Schema §3 规则 5 + job8 F2）：
-     *
-     * <ol>
-     *   <li><b>file</b>：多文件片段 ⇒ 覆写 evidence.file = 片段源文件下标（模型已填也以实际片段来源为准）；
-     *       单文件（fileIndex=null）不触碰 file，既有锚定键完全不变；</li>
-     *   <li><b>ref</b>（job8 F2）：仅对 {@code source="row"} 的 evidence，在<b>本片段的行集合</b>里按归一化
-     *       包含唯一定位 quote 的真实行 ⇒ 确定性覆写 ref 为该行的真实 ref；0 命中或多行歧义
-     *       ⇒ <b>保留原值</b>，让锚定 miss 如实报警（绝不猜）。</li>
-     * </ol>
-     *
-     * <p>纠正范围严格限于模型实际看到的这一段（≤{@value #ROSTER_SEGMENT_MAX_LINES} 行）：quote 只能出自
-     * 本段，段外命中一律视为歧义。PDF {@code page} / DOCX 表格区 {@code sheet} 源的 evidence 不改：
-     * 它们的锚定单元（整页/整表区）与组级 ref 天然同粒度，逐行改写反而会把锚定键改歪。</p>
-     *
-     * <p>单文件（fileIndex=null）旧实现在此直接 return，现在仍执行 ref 纠正（单文件 Excel 名册同样有
-     * 组级 ref 粒度问题）；file 不触碰 ⇒ 行为差异只在 ref。</p>
-     */
-    private void tagRosterEvidence(Object roster, RosterSeg seg) {
-        if (roster == null || seg == null) {
-            return;
-        }
-        if (roster instanceof SegmentJson.RosterFormA formA && formA.divisions != null) {
-            for (SegmentJson.DivisionEntry d : formA.divisions) {
-                if (d == null || d.players == null) {
-                    continue;
-                }
-                for (Draft.PlayerDraft p : d.players) {
-                    if (p == null) {
-                        continue;
-                    }
-                    RosterEvidence.tagEvidenceField(p.getName(), seg);
-                    RosterEvidence.tagEvidenceField(p.getSeed(), seg);
-                }
-            }
-        } else if (roster instanceof SegmentJson.RosterFormB formB && formB.teams != null) {
-            for (SegmentJson.TeamEntry t : formB.teams) {
-                if (t == null || t.members == null) {
-                    continue;
-                }
-                for (Draft.TeamMemberDraft m : t.members) {
-                    if (m == null) {
-                        continue;
-                    }
-                    RosterEvidence.tagEvidenceField(m.getName(), seg);
-                    RosterEvidence.tagEvidenceField(m.getJerseyNumber(), seg);
-                    RosterEvidence.tagEvidenceField(m.getLibero(), seg);
-                    RosterEvidence.tagEvidenceField(m.getCaptain(), seg);
-                }
-            }
-        }
-    }
-
     /** 在本片段的行集合里按「归一化包含」唯一定位 quote 的真实 ref（job8 F2，确定性、非猜测）。 */
     static Object locateRowRef(RosterSeg seg, String quote, Object currentRef) {
         return RosterEvidence.locateRowRef(seg, quote, currentRef);
@@ -1903,108 +1293,13 @@ public class ExtractionOrchestrator {
         RosterDedup.normalizeSinglesMembers(formA, divisions);
     }
 
-    /**
-     * 名册归并：按实体名归入勘探骨架。<b>精确匹配优先</b>；未命中时走 {@link #resolveEntity}
-     * 的保守别名/后缀回退（A2）；回退仍有歧义 ⇒ 宁可记「名单归属失败」也不乱归。
-     *
-     * <p><b>匿名唯一实体回退（job18）</b>：骨架只有一个实体且该实体无名称（文档通篇未给队名/组别名）
-     * ⇒ {@code entityIndex}/{@code aliasIndex} 对它天然无索引，{@link #resolveEntity} 必然 miss（白名单也
-     * 因此为空）。此时名册条目无论 {@code name} 为 null 还是模型给的任意值，均按<b>下标 0</b> 归并，
-     * 避免整张名单被判归属失败。该映射只由不行变的骨架决定 ⇒ <b>确定性</b>，不影喨并行段序归并
-     * （并行结果与串行逐字段一致）。多实体场景（命名或部分命名）归并逻辑零改动。</p>
-     */
-    @SuppressWarnings("unchecked")
-    MergeOutcome mergeRoster(boolean formA, Object roster, Map<String, List<Integer>> entityIndex,
-                                     Map<String, List<Integer>> aliasIndex, String segSheet,
-                                     List<Draft.DivisionDraft> divisions, List<Draft.TeamDraft> teams,
-                                     List<String> failures, Set<String> dedupSuppressed) {
-        int entries = 0;
-        int merged = 0;
-        int unresolved = 0;
-        final boolean anonDivision = RosterDedup.isUnnamedSingleSkeleton(divisions);
-        final boolean anonTeam = RosterDedup.isUnnamedSingleSkeleton(teams);
-        if (formA) {
-            for (SegmentJson.DivisionEntry entry : ((SegmentJson.RosterFormA) roster).divisions) {
-                entries++;
-                int size = entry.players == null ? 0 : entry.players.size();
-                int failuresBefore = failures.size();
-                EntityHit hit = EntityResolver.resolveEntity(entry.name, segSheet, entityIndex, aliasIndex, failures);
-                if (hit == null && anonDivision) {
-                    hit = new EntityHit(0, ANONYMOUS_STRATEGY, UNNAMED_ENTITY_DISPLAY);
-                }
-                if (hit == null) {
-                    unresolved++;
-                    if (failures.size() == failuresBefore) {
-                        failures.add("名单归属失败转人工补录：无法将名单归入已知组别「" + entry.name + "」（"
-                                + size + " 个参赛方）");
-                    }
-                    continue;
-                }
-                hit.logIfFallback("组别", entry.name, size);
-                if (size > 0) {
-                    // Batch B W2：归并前按 (姓名+种子) 确定性去重（跨片段对已归并成员同样生效）
-                    // 审查 W3：非重叠同名合并实体禁用去重（可能是两个真实组别，宁留重复勿删真人）
-                    Draft.DivisionDraft target = divisions.get(hit.index());
-                    int dup = 0;
-                    if (dedupSuppressed.contains(normalize(wrappedValue(target.getName())))) {
-                        target.getPlayers().addAll(entry.players);
-                        // 审查 N1/N6：抑制去重 ⇒ 名册重叠真重复也会放行，必须可见（每实体一条 failure）
-                        String warnMsg = "组别「" + entry.name + "」为非重叠同名合并实体，名册成员未去重（防误删真人），可能含重复参赛方，请人工核对";
-                        if (!failures.contains(warnMsg)) {
-                            failures.add(warnMsg);
-                        }
-                        log.warn("名册归并去重抑制：组别「{}」为非重叠同名合并实体，保留全部参赛方防误删真人（可能含重复）", entry.name);
-                    } else {
-                        dup = RosterDedup.mergePlayersDedup(target.getPlayers(), entry.players);
-                    }
-                    if (dup > 0) {
-                        log.warn("名册归并去重：组别「{}」剔除重复参赛方 {} 条（按姓名+种子）", entry.name, dup);
-                    }
-                    merged += size - dup;
-                }
-            }
-        } else {
-            for (SegmentJson.TeamEntry entry : ((SegmentJson.RosterFormB) roster).teams) {
-                entries++;
-                int size = entry.members == null ? 0 : entry.members.size();
-                int failuresBefore = failures.size();
-                EntityHit hit = EntityResolver.resolveEntity(entry.name, segSheet, entityIndex, aliasIndex, failures);
-                if (hit == null && anonTeam) {
-                    hit = new EntityHit(0, ANONYMOUS_STRATEGY, UNNAMED_ENTITY_DISPLAY);
-                }
-                if (hit == null) {
-                    unresolved++;
-                    if (failures.size() == failuresBefore) {
-                        failures.add("名单归属失败转人工补录：无法将名单归入已知队伍「" + entry.name + "」（"
-                                + size + " 名成员）");
-                    }
-                    continue;
-                }
-                hit.logIfFallback("队伍", entry.name, size);
-                if (size > 0) {
-                    // Batch B W2：归并前按 (姓名+号码) 确定性去重（跨片段对已归并成员同样生效）
-                    // 审查 W3：非重叠同名合并实体禁用去重（可能是两支真实队伍，宁留重复勿删真人）
-                    Draft.TeamDraft target = teams.get(hit.index());
-                    int dup = 0;
-                    if (dedupSuppressed.contains(normalize(wrappedValue(target.getName())))) {
-                        target.getMembers().addAll(entry.members);
-                        // 审查 N1/N6：抑制去重 ⇒ 名册重叠真重复也会放行，必须可见（每实体一条 failure）
-                        String warnMsg = "队伍「" + entry.name + "」为非重叠同名合并实体，名册成员未去重（防误删真人），可能含重复成员，请人工核对";
-                        if (!failures.contains(warnMsg)) {
-                            failures.add(warnMsg);
-                        }
-                        log.warn("名册归并去重抑制：队伍「{}」为非重叠同名合并实体，保留全部成员防误删真人（可能含重复）", entry.name);
-                    } else {
-                        dup = RosterDedup.mergeTeamMembersDedup(target.getMembers(), entry.members);
-                    }
-                    if (dup > 0) {
-                        log.warn("名册归并去重：队伍「{}」剔除重复成员 {} 条（按姓名+号码）", entry.name, dup);
-                    }
-                    merged += size - dup;
-                }
-            }
-        }
-        return new MergeOutcome(entries, merged, unresolved);
+    /** 兼容桩：实现已抽至 {@link RosterMerger}（冻结测试以实例/类名直接引用本名）。 */
+    static MergeOutcome mergeRoster(boolean formA, Object roster, Map<String, List<Integer>> entityIndex,
+                                    Map<String, List<Integer>> aliasIndex, String segSheet,
+                                    List<Draft.DivisionDraft> divisions, List<Draft.TeamDraft> teams,
+                                    List<String> failures, Set<String> dedupSuppressed) {
+        return RosterMerger.mergeRoster(formA, roster, entityIndex, aliasIndex, segSheet,
+                divisions, teams, failures, dedupSuppressed);
     }
 
     /** Batch B W2：形态 B 归并去重——把 {@code incoming} 中与 target 已有成员或彼此之间 (normalize(姓名), jerseyNumber) 完全相同的条目剔除，其余按原序追加；返回剔除数。 */
@@ -2018,10 +1313,10 @@ public class ExtractionOrchestrator {
         return RosterDedup.mergePlayersDedup(target, incoming);
     }
 
-    /** 匿名唯一实体的归属策略名（日志可观测：与 A2 回退链区分） */
-    private static final String ANONYMOUS_STRATEGY = "anonymous-unique";
+    /** 匿名唯一实体的归属策略名（日志可观测：与 A2 回退链区分）；RosterMerger 包级可见引用 */
+    static final String ANONYMOUS_STRATEGY = "anonymous-unique";
     /** 无名称骨架实体在日志里的展示名（与 {@link #displayName} 口径一致） */
-    private static final String UNNAMED_ENTITY_DISPLAY = "未命名";
+    static final String UNNAMED_ENTITY_DISPLAY = "未命名";
 
     /** 骨架是否「只有一个实体且它无名称」（匿名唯一归并判定；formA 传 divisions、formB 传 teams） */
     static boolean isUnnamedSingleSkeleton(List<?> entities) {
@@ -2115,8 +1410,8 @@ public class ExtractionOrchestrator {
         crossCheckWrapped(rmPath + ".rankingPriorities", rm.getRankingPriorities(), dsRm.getRankingPriorities(), disagreements, downgrades);
         crossCheckWrapped(rmPath + ".thirdPlaceEnabled", rm.getThirdPlaceEnabled(), dsRm.getThirdPlaceEnabled(), disagreements, downgrades);
         compareRuleObjects(rmPath + ".rule", rm.getRule(), dsRm.getRule(), disagreements);
-        List<RoundRuleView> g = wrapRoundRules(rm.getRoundRules());
-        List<RoundRuleView> d = wrapRoundRules(dsRm.getRoundRules());
+        List<RoundRuleView> g = RuleMappingSupport.wrapRoundRules(rm.getRoundRules());
+        List<RoundRuleView> d = RuleMappingSupport.wrapRoundRules(dsRm.getRoundRules());
         if (g.size() != d.size()) {
             addDisagreement(disagreements, rmPath + ".roundRules", "共" + g.size() + "条", "共" + d.size() + "条");
             return;
@@ -2133,21 +1428,9 @@ public class ExtractionOrchestrator {
         }
     }
 
-    /** roundRules 的空安全只读视图（比对用） */
-    private record RoundRuleView(Integer stageType, Integer roundNum,
+    /** roundRules 的空安全只读视图（比对用）；wrapRoundRules 实现已抽至 {@link RuleMappingSupport}（本类型由包级可见供其引用） */
+    record RoundRuleView(Integer stageType, Integer roundNum,
                                  com.scoring.backend.domain.dto.CreateTournamentReq.RuleConfig rule) {
-    }
-
-    private static List<RoundRuleView> wrapRoundRules(List<com.scoring.backend.domain.dto.CreateTournamentReq.RoundRuleConfig> rules) {
-        List<RoundRuleView> out = new ArrayList<>();
-        if (rules != null) {
-            for (com.scoring.backend.domain.dto.CreateTournamentReq.RoundRuleConfig rr : rules) {
-                if (rr != null) {
-                    out.add(new RoundRuleView(rr.getStageType(), rr.getRoundNum(), rr.getRule()));
-                }
-            }
-        }
-        return out;
     }
 
     /** rule 为 raw object（无 confidence 包装）：分歧仅记录，不降置信 */
@@ -2509,7 +1792,7 @@ public class ExtractionOrchestrator {
         return participantType;
     }
 
-    private static <T> Draft.Wrapped<T> stripConfidence(Draft.Wrapped<T> w) {
+    static <T> Draft.Wrapped<T> stripConfidence(Draft.Wrapped<T> w) {
         if (w != null) {
             w.setConfidence(null); // 置信由校验层合成，禁止模型自报（Schema §2）
             if (w.getValue() instanceof String s) {
@@ -2528,26 +1811,12 @@ public class ExtractionOrchestrator {
         return t;
     }
 
-    private static String firstQuote(List<Draft.Evidence> evidence, String fallback) {
+    static String firstQuote(List<Draft.Evidence> evidence, String fallback) {
         if (evidence != null && !evidence.isEmpty() && evidence.get(0) != null
                 && evidence.get(0).getQuote() != null) {
             return evidence.get(0).getQuote();
         }
         return fallback;
-    }
-
-    private static boolean containsRelay(ParsedDocument doc) {
-        for (ParsedDocument.Unit u : doc.getUnits()) {
-            if (u.getText() == null) {
-                continue;
-            }
-            for (String k : RELAY_KEYWORDS) {
-                if (u.getText().contains(k)) {
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 
     private static List<Draft.Evidence> evidenceOf(Draft.Wrapped<?> w) {
