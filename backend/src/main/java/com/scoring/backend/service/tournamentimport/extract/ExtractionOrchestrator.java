@@ -134,7 +134,7 @@ public class ExtractionOrchestrator {
 
     /** relay 关键词（P1 预置 UNMAPPABLE，§6.2.1；2026-11-17 裁决：仅限羽毛球团体语境，
      *  「轮转」移除——排球“轮转发球”是常规术语，排球/非羽毛球团体的 relay 判定交给规则映射 LLM 按原文判断） */
-    static final Set<String> RELAY_KEYWORDS = Set.of("接力", "追分");
+    static final List<String> RELAY_KEYWORDS = List.of("接力", "追分");
 
     /** 勘探摘要字符预算（PDF 各页全行 + 各 sheet 名及前几行；单请求预算 / 分片上限） */
     static final int RECON_SUMMARY_MAX_CHARS = 8000;
