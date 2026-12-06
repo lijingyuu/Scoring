@@ -449,7 +449,7 @@ public class ExtractionOrchestrator {
         }
         List<String> entityNames = EntityResolver.entityDisplayNames(entityIndex, formA ? divisions : teams);
         // 名册归属别名索引（A2 回退用）：强归一化名 → 实体下标列表，歧义项保留全量列表以便「宁缺勿乱归」判定
-        Map<String, List<Integer>> aliasIndex = aliasIndexOf(entityIndex);
+        Map<String, List<Integer>> aliasIndex = EntityResolver.aliasIndexOf(entityIndex);
         // job18：白名单为空有两种截然不同的成因，必须区分对待（见 anonymousUniqueEntity 注释）
         int entityCount = (formA ? divisions : teams).size();
         // 匿名唯一实体：骨架确有 1 个实体、但文档未给出它的名称（entityNames 空 ⇔ 无一实体有名）。
@@ -509,15 +509,15 @@ public class ExtractionOrchestrator {
         Set<Integer> rosterMentioned = new HashSet<>();
         // Ring3c/d：形态 B 才传消歧后缀集+单位前缀集（形态 A divisions 名无消歧后缀 ⇒ 空集=功能关闭）
         List<RosterSeg> segments = rosterSegments(doc,
-                formB ? rosterGroupSuffixes(entityNames) : Set.of(),
-                formB ? rosterUnitPrefixes(entityNames) : Set.of());
+                formB ? RosterEvidence.rosterGroupSuffixes(entityNames) : Set.of(),
+                formB ? RosterEvidence.rosterUnitPrefixes(entityNames) : Set.of());
         for (RosterCall call : callRosterSegments(segments, formA, entityNames, entityCount, crossEnabled)) {
             failures.addAll(call.glmFailures());
             if (call.glm() == null) {
                 continue; // 两次失败已记 failures，该段成员缺席（宁缺勿猜），交叉调用同批跳过
             }
             RosterSeg seg = call.seg();
-            collectMentionedEntities(formA, call.glm(), seg.sheet(), entityIndex, aliasIndex, rosterMentioned);
+            RosterEvidence.collectMentionedEntities(formA, call.glm(), seg.sheet(), entityIndex, aliasIndex, rosterMentioned);
             MergeOutcome merged = mergeRoster(formA, call.glm(), entityIndex, aliasIndex, seg.sheet(),
                     divisions, teams, failures, dedupSuppressed);
             log.info("名册分片[{}] 来源={} sheet={} 行数={} 返回实体={} 归并人数={} 归属失败={} 累计failures={}",
@@ -531,8 +531,8 @@ public class ExtractionOrchestrator {
         int rosterCalls = llmCalls.get() - callsBeforeRoster;
         // job20 静默错修复：单打组别（playerCount≠2）的 players[].members 空数组 ⇒ null 确定性归一
         //（名册归并之后、置信合成之前做一次，与并行段序无关 ⇒ 并行==串行）
-        normalizeSinglesMembers(formA, divisions);
-        warnZeroMemberDivisions(formA, divisions, rosterMentioned, failures);
+        RosterDedup.normalizeSinglesMembers(formA, divisions);
+        RosterEvidence.warnZeroMemberDivisions(formA, divisions, rosterMentioned, failures);
         log.info("[抽取统计] 勘探调用={} 规则映射调用={} 名册调用={} 总调用={}/{}",
                 reconCalls, ruleCalls, rosterCalls, llmCalls.get(), maxLlmCalls);
 
@@ -924,99 +924,14 @@ public class ExtractionOrchestrator {
         return out;
     }
 
-    /**
-     * Ring3c：节级组别标题行判定（审查 r1 加固 + r2 尾锚）。
-     *
-     * <p>接受形态（按强度递减）：</p>
-     * <ol>
-     *   <li><b>全等</b>：归一化行与后缀全等，或「（X）」整行包裹剥除后全等（任意长度——全等即无歧义）。</li>
-     *   <li><b>尾锚包含</b>：单行恰命中一个后缀、无括号注记、行 ≤{@value #SECTION_TITLE_MAX_CHARS} 字、
-     *       且后缀末端落在行尾 {@value #SECTION_TITLE_TAIL_CHARS} 字窗口内——真实节标题把组别放行尾
-     *       （「…锦标赛甲组女子组」「甲组男子组名单」）；日程/页眉行把组别放行头
-     *       （「甲组女子 8:00 1号场」「甲组男子：9:00-11:00」）⇒ 行尾窗口外被拒。</li>
-     * </ol>
-     *
-     * <p>歧义闸（宁缺勿错——错误注入会跨组错并同名校队，比不注入更糟）：</p>
-     * <ul>
-     *   <li><b>多后缀同现 ⇒ 不更新</b>：组别列举/页眉行（如「甲组男子 甲组女子 乙组男子」）归属歧义；
-     *       交叠集（{甲组, 甲组男子}）内标题恒双命中 ⇒ 该文档功能自动关闭=现状。</li>
-     *   <li><b>含括号 ⇒ 仅整行包裹形态视为标题</b>：消歧队名行「代表队（甲组女子）」一律排除
-     *       （防队名行翻转状态）。</li>
-     * </ul>
-     *
-     * <p>r2 复核反例驱动：纯 20 字长度闸会拒绝白名单内的真实长标题（「2020年广州市中学生排球锦标赛
-     * 甲组女子组」21 字）⇒ 该节永不重同步、前节状态跨组注入——改为尾锚判定后此类标题命中，
-     * 长规程行（组别在行头/行中）仍被拒。</p>
-     */
+    /** Ring3c：节级组别标题行判定（审查 r1 加固 + r2 尾锚）。 */
     static String matchSectionTitle(String line, Set<String> suffixes) {
-        if (line == null || suffixes == null || suffixes.isEmpty()) {
-            return null;
-        }
-        String trimmed = line.strip();
-        if (trimmed.isEmpty() || trimmed.length() > SECTION_TITLE_MAX_CHARS) {
-            return null;
-        }
-        String normalized = normalize(trimmed);
-        String hit = null;
-        for (String suffix : suffixes) {
-            if (suffix == null || suffix.isEmpty() || !normalized.contains(suffix)) {
-                continue;
-            }
-            if (hit != null) {
-                return null; // 多后缀同现：列举/页眉行，歧义不更新
-            }
-            hit = suffix;
-        }
-        if (hit == null) {
-            return null;
-        }
-        // 含括号：仅「（X）」整行包裹且剥除后与命中后缀全等才视为标题（队名行一律排除）
-        if (normalized.indexOf('(') >= 0) {
-            String bare = normalized.length() >= 2 && normalized.charAt(0) == '('
-                    && normalized.charAt(normalized.length() - 1) == ')'
-                    ? normalized.substring(1, normalized.length() - 1) : normalized;
-            return hit.equals(bare) ? hit : null;
-        }
-        // 全等（任意长度均无歧义）或尾锚包含（组别在行尾的真实标题形态，含 r1🟡1 数字/冒号闸）
-        return hit.equals(normalized) || RosterSegmenter.suffixAnchorsTail(normalized, hit) ? hit : null;
+        return RosterEvidence.matchSectionTitle(line, suffixes);
     }
 
-    /**
-     * Ring3d（v7）：单位名行判定——裸行归一化全等，或<b>剥一层尾部装饰后全等</b>命中白名单单位前缀。
-     *
-     * <p>接受形态：「广州市」（裸行）、「广州市代表队」「广州市队」（装饰态单位抬头）。比组别标题保守：
-     * 不做尾锚包含/任意装饰容忍——单位前缀互为子串常见（「广州市」vs「广州市青年」），包含匹配易误命中；
-     * 仅<b>固定装饰集</b>（{@link #UNIT_DECORATIONS}）剥一层后全等，「广州市青年队」剥「队」=广州市青年≠广州市 拒。
-     * 行长度上限复用 {@value #SECTION_TITLE_MAX_CHARS}。</p>
-     *
-     * <p>审查 r1🔴1 根因修复：装饰态单位抬头（「佛山市代表队」）若被纯全等闸漏掉，跨市切换时
-     * state.unit 不更新 ⇒ 陈旧单位跨组注入错并同名校队。接受装饰态后跨市切换即更新单位；市内组别切换
-     * （无新单位行）单位照常携带（gd2020 同市多组别同页形态收益保留）。残余：单位名嵌长行/非常规装饰
-     * 仍漏 ⇒ 陈旧携带（accepted residual，靠 gd2020 重跑注入原文日志实证）。</p>
-     */
+    /** Ring3d（v7）：单位名行判定——裸行归一化全等，或<b>剥一层尾部装饰后全等</b>命中白名单单位前缀。 */
     static String matchUnitLine(String line, Set<String> unitPrefixes) {
-        if (line == null || unitPrefixes == null || unitPrefixes.isEmpty()) {
-            return null;
-        }
-        String trimmed = line.strip();
-        if (trimmed.isEmpty() || trimmed.length() > SECTION_TITLE_MAX_CHARS) {
-            return null;
-        }
-        String normalized = normalize(trimmed);
-        for (String prefix : unitPrefixes) {
-            if (prefix == null || prefix.isEmpty()) {
-                continue;
-            }
-            if (prefix.equals(normalized)) {
-                return prefix;
-            }
-            for (String deco : UNIT_DECORATIONS) {
-                if (normalized.equals(prefix + deco)) {
-                    return prefix;
-                }
-            }
-        }
-        return null;
+        return RosterEvidence.matchUnitLine(line, unitPrefixes);
     }
 
     /**
@@ -1037,60 +952,14 @@ public class ExtractionOrchestrator {
         }
     }
 
-    /**
-     * Ring3c：合并骨架 teams 消歧名 {@code {单位}（{组别}）} 的组别后缀集（normalize 口径：
-     * 全角括号已转半角、空白已剔除）。保守闸：纯 ASCII 字母数字（种子号 {@code （1）}/{@code （A）}
-     * 形态）或单字符后缀不入集——既无组别语义，又极易在短行内误命中。
-     */
+    /** Ring3c：合并骨架 teams 消歧名 {@code {单位}（{组别}）} 的组别后缀集（normalize 口径：全角括号已转半角、空白已剔除）。 */
     static Set<String> rosterGroupSuffixes(List<String> teamNames) {
-        Set<String> out = new LinkedHashSet<>();
-        if (teamNames == null) {
-            return out;
-        }
-        for (String name : teamNames) {
-            String normalized = normalize(name);
-            int from = 0;
-            while (true) {
-                int open = normalized.indexOf('(', from);
-                if (open < 0) {
-                    break;
-                }
-                int close = normalized.indexOf(')', open + 1);
-                if (close < 0) {
-                    break;
-                }
-                String suffix = normalized.substring(open + 1, close);
-                if (suffix.length() >= 2 && !suffix.matches("[0-9A-Za-z]+")) {
-                    out.add(suffix);
-                }
-                from = close + 1;
-            }
-        }
-        return out;
+        return RosterEvidence.rosterGroupSuffixes(teamNames);
     }
 
-    /**
-     * Ring3d（v7）：合并骨架 teams 消歧名 {@code {单位}（{组别}）} 的单位前缀集（首个左括号前部分，
-     * normalize 口径）。保守闸：长度 ≥2 且非纯 ASCII 字母数字（与后缀集同口径）；无括号名不入集。
-     * 单位前缀用于 {@link #matchUnitLine} 裸行全等命中，传播续页缺失的单位名。
-     */
+    /** Ring3d（v7）：合并骨架 teams 消歧名 {@code {单位}（{组别}）} 的单位前缀集（首个左括号前部分，normalize 口径）。 */
     static Set<String> rosterUnitPrefixes(List<String> teamNames) {
-        Set<String> out = new LinkedHashSet<>();
-        if (teamNames == null) {
-            return out;
-        }
-        for (String name : teamNames) {
-            String normalized = normalize(name);
-            int open = normalized.indexOf('(');
-            if (open <= 0) {
-                continue; // 无括号或括号在行首（无单位前缀）
-            }
-            String prefix = normalized.substring(0, open);
-            if (prefix.length() >= 2 && !prefix.matches("[0-9A-Za-z]+")) {
-                out.add(prefix);
-            }
-        }
-        return out;
+        return RosterEvidence.rosterUnitPrefixes(teamNames);
     }
 
     /** 名册分组累加器：同一分片组（Excel sheet / DOCX 段落文件组 / PDF 单页 / DOCX 表格区）的行集合与元信息 */
@@ -1198,10 +1067,10 @@ public class ExtractionOrchestrator {
                 boolean segHasUnitHit = false;
                 boolean segHasGroupHit = false;
                 for (String line : part) {
-                    if (!segHasUnitHit && matchUnitLine(line, state.unitPrefixes) != null) {
+                    if (!segHasUnitHit && RosterEvidence.matchUnitLine(line, state.unitPrefixes) != null) {
                         segHasUnitHit = true;
                     }
-                    if (!segHasGroupHit && matchSectionTitle(line, state.groupSuffixes) != null) {
+                    if (!segHasGroupHit && RosterEvidence.matchSectionTitle(line, state.groupSuffixes) != null) {
                         segHasGroupHit = true;
                     }
                 }
@@ -1226,11 +1095,11 @@ public class ExtractionOrchestrator {
             if (propagate) {
                 // 段发射后按行序更新状态：段内标题/单位行供后续段（含跨页）携带
                 for (String line : part) {
-                    String unitHit = matchUnitLine(line, state.unitPrefixes);
+                    String unitHit = RosterEvidence.matchUnitLine(line, state.unitPrefixes);
                     if (unitHit != null) {
                         state.unit = unitHit;
                     }
-                    String titleHit = matchSectionTitle(line, state.groupSuffixes);
+                    String titleHit = RosterEvidence.matchSectionTitle(line, state.groupSuffixes);
                     if (titleHit != null) {
                         state.header = titleHit;
                     }
@@ -1927,7 +1796,7 @@ public class ExtractionOrchestrator {
                                         int entityCount, boolean crossEnabled) {
         // 匿名唯一实体（job18）：prompt 措辞与结构校验必须同步切换，否则模型按新措辞输出的 name=null
         // 会被旧校验判为结构错误、重试后整段转人工（比静默漏抽更糟）
-        boolean anonymousUnique = isAnonymousUnique(entityNames, entityCount);
+        boolean anonymousUnique = RosterEvidence.isAnonymousUnique(entityNames, entityCount);
         List<ChatMessage> msgs = prompts.rosterMessages(formA, entityNames, entityCount, seg);
         String label = "名册抽取（" + seg.label() + "）";
         List<String> glmFailures = new ArrayList<>();
@@ -1947,12 +1816,9 @@ public class ExtractionOrchestrator {
         return new RosterCall(seg, glm, ds, glmFailures, dsFailures);
     }
 
-    /**
-     * 白名单为空且骨架恰有 1 个实体 ⇒「匿名唯一实体」模式（文档通篇未给实体名，job18）。
-     * 与 {@link #mergeRoster} 的匿名归并口径保持同一判定（那里从骨架实体直接看名称，不依赖白名单）。
-     */
+    /** 白名单为空且骨架恰有 1 个实体 ⇒「匿名唯一实体」模式（文档通篇未给实体名，job18）。 */
     static boolean isAnonymousUnique(List<String> entityNames, int entityCount) {
-        return (entityNames == null || entityNames.isEmpty()) && entityCount == 1;
+        return RosterEvidence.isAnonymousUnique(entityNames, entityCount);
     }
 
     /**
@@ -1999,8 +1865,8 @@ public class ExtractionOrchestrator {
                     if (p == null) {
                         continue;
                     }
-                    tagEvidenceField(p.getName(), seg);
-                    tagEvidenceField(p.getSeed(), seg);
+                    RosterEvidence.tagEvidenceField(p.getName(), seg);
+                    RosterEvidence.tagEvidenceField(p.getSeed(), seg);
                 }
             }
         } else if (roster instanceof SegmentJson.RosterFormB formB && formB.teams != null) {
@@ -2012,224 +1878,29 @@ public class ExtractionOrchestrator {
                     if (m == null) {
                         continue;
                     }
-                    tagEvidenceField(m.getName(), seg);
-                    tagEvidenceField(m.getJerseyNumber(), seg);
-                    tagEvidenceField(m.getLibero(), seg);
-                    tagEvidenceField(m.getCaptain(), seg);
+                    RosterEvidence.tagEvidenceField(m.getName(), seg);
+                    RosterEvidence.tagEvidenceField(m.getJerseyNumber(), seg);
+                    RosterEvidence.tagEvidenceField(m.getLibero(), seg);
+                    RosterEvidence.tagEvidenceField(m.getCaptain(), seg);
                 }
             }
         }
     }
 
-    /** 单字段 evidence 后置纠正：file 覆写（仅多文件）+ row 源的 ref 纠正（job8 F2） */
-    private static void tagEvidenceField(Draft.Wrapped<?> wrapped, RosterSeg seg) {
-        if (wrapped == null || wrapped.getEvidence() == null) {
-            return;
-        }
-        if (seg.fileIndex() != null) {
-            tagEvidence(wrapped, seg.fileIndex());
-        }
-        if (!DocumentParseService.SOURCE_ROW.equals(seg.source())) {
-            return; // page / 表格区片段的锚定单元与组级 ref 同粒度，无需逐行纠正
-        }
-        for (Draft.Evidence e : wrapped.getEvidence()) {
-            if (e == null || !DocumentParseService.SOURCE_ROW.equals(e.getSource())) {
-                continue;
-            }
-            Object corrected = locateRowRef(seg, e.getQuote(), e.getRef());
-            if (corrected != null) {
-                e.setRef(corrected);
-            }
-        }
-    }
-
-    /**
-     * 在本片段的行集合里按「归一化包含」唯一定位 quote 的真实 ref（job8 F2，确定性、非猜测）。
-     *
-     * <p>包含方向与 {@code DraftValidator.anchorEvidence} 一致（行文本包含 quote 即命中），
-     * 因此本方法返回的 ref 必然能使该条 evidence 在对应锚定键（row:真实行号）下命中；
-     * 反之 0 命中说明 quote 不来自本段（编造/跳段），多行歧义说明无法唯一定位 —— 两种情况都
-     * 返回 null 保留模型原值，使错 ref 如实转为 anchor-miss。</p>
-     *
-     * @param currentRef 模型原值；定位结果与原值相同 ⇒ 返回 null（无需改写，不碰对象）
-     * @return 需要覆写的新真实 ref；quote 为空 / 0 命中 / 多行不同 ref 歧义 / 已是真实行 ⇒ null（调用方保留原值）
-     */
+    /** 在本片段的行集合里按「归一化包含」唯一定位 quote 的真实 ref（job8 F2，确定性、非猜测）。 */
     static Object locateRowRef(RosterSeg seg, String quote, Object currentRef) {
-        if (seg == null || quote == null) {
-            return null;
-        }
-        String needle = DraftValidator.normalize(quote);
-        if (needle.isEmpty()) {
-            return null; // 空 quote 对任何行都「包含」，不具备定位信息
-        }
-        List<String> lines = seg.lines();
-        List<Object> refs = seg.lineRefs();
-        if (lines == null || refs == null || refs.size() != lines.size()) {
-            return null;
-        }
-        int hits = 0;
-        Object found = null;
-        // F3：续段表头上下文也是模型实际看到的行，必须一起参与唯一定位；
-        // 上下文只含标题/队标签/表头（与球员名 quote 不冲突），若与数据行同时命中按 F2 歧义规则保留原值。
-        List<String> contextLines = seg.contextLines();
-        List<Object> contextRefs = seg.contextRefs();
-        if (contextLines != null && contextRefs != null && contextRefs.size() == contextLines.size()) {
-            for (int i = 0; i < contextLines.size(); i++) {
-                if (DraftValidator.normalize(contextLines.get(i)).indexOf(needle) < 0) {
-                    continue;
-                }
-                Object ref = contextRefs.get(i);
-                if (ref == null) {
-                    return null;
-                }
-                if (hits > 0 && !String.valueOf(found).equals(String.valueOf(ref))) {
-                    return null; // 上下文与数据行同时命中且 ref 不同 ⇒ 歧义，不猜
-                }
-                hits++;
-                found = ref;
-            }
-        }
-        for (int i = 0; i < lines.size(); i++) {
-            if (DraftValidator.normalize(lines.get(i)).indexOf(needle) < 0) {
-                continue;
-            }
-            Object ref = refs.get(i);
-            if (ref == null) {
-                return null; // 解析层无 ref ⇒ 无法确定性覆写
-            }
-            if (hits > 0 && !String.valueOf(found).equals(String.valueOf(ref))) {
-                return null; // 多行歧义：不猜
-            }
-            hits++;
-            found = ref;
-        }
-        if (hits == 0) {
-            return null; // 0 命中：quote 不来自本段（编造/跳段）⇒ 不猜，保留原值让锚定 miss 报警
-        }
-        return String.valueOf(found).equals(String.valueOf(currentRef))
-                ? null   // 模型本来就填对了行号 ⇒ 无需改写
-                : found;
-    }
-
-    private static void tagEvidence(Draft.Wrapped<?> wrapped, Integer fileIndex) {
-        if (wrapped == null || wrapped.getEvidence() == null) {
-            return;
-        }
-        for (Draft.Evidence e : wrapped.getEvidence()) {
-            if (e != null) {
-                e.setFile(fileIndex);
-            }
-        }
+        return RosterEvidence.locateRowRef(seg, quote, currentRef);
     }
 
     /** 名册归并结果（可观测性用）：返回实体数 / 成功归并人次 / 归属失败（未命中或歧义）数 */
     record MergeOutcome(int entries, int merged, int unresolved) {
     }
 
-    /** 记录本段名册响应中实际出现的骨架实体下标（含别名回退命中），供零成员告警区分「静默缺席」与「显式空名单」 */
-    private static void collectMentionedEntities(boolean formA, Object roster, String segSheet,
-                                                 Map<String, List<Integer>> entityIndex,
-                                                 Map<String, List<Integer>> aliasIndex, Set<Integer> mentioned) {
-        if (formA && roster instanceof SegmentJson.RosterFormA fa && fa.divisions != null) {
-            for (SegmentJson.DivisionEntry entry : fa.divisions) {
-                if (entry == null) {
-                    continue;
-                }
-                EntityHit hit = resolveEntity(entry.name, segSheet, entityIndex, aliasIndex);
-                if (hit != null) {
-                    mentioned.add(hit.index());
-                }
-            }
-        } else if (!formA && roster instanceof SegmentJson.RosterFormB fb && fb.teams != null) {
-            for (SegmentJson.TeamEntry entry : fb.teams) {
-                if (entry == null) {
-                    continue;
-                }
-                EntityHit hit = resolveEntity(entry.name, segSheet, entityIndex, aliasIndex);
-                if (hit != null) {
-                    mentioned.add(hit.index());
-                }
-            }
-        }
-    }
-
-    /**
-     * 骨架组别零成员告警（C 板 job14 欠抽取的可观测性兜底，复用既有 extractionFailures 字段，
-     * 不新增 Schema、不阻断）：组别最终 0 成员且<b>整轮名册从未返回该组</b> ⇒ 追加
-     * 「组别{名}未抽到成员，请核对」。
-     *
-     * <p>「名册返回过该组但显式空名单」只记日志、不告警：名册已明确看见该组且返回 0 人，
-     * 与 job14 那种「白名单缺组 ⇒ 模型完全跳过」的静默漏抽不同，避免噪声。</p>
-     */
-    private static void warnZeroMemberDivisions(boolean formA, List<Draft.DivisionDraft> divisions,
-                                                Set<Integer> mentioned, List<String> failures) {
-        if (!formA || divisions == null) {
-            return;
-        }
-        for (int i = 0; i < divisions.size(); i++) {
-            Draft.DivisionDraft d = divisions.get(i);
-            if (d == null || d.getPlayers() == null || !d.getPlayers().isEmpty()) {
-                continue;
-            }
-            String name = wrappedValue(d.getName());
-            if (name == null || name.isBlank()) {
-                continue;
-            }
-            if (mentioned.contains(i)) {
-                log.info("骨架组别[{}]名册返回显式空名单（非静默漏抽，不记告警）", name);
-                continue;
-            }
-            failures.add("组别" + name + "未抽到成员，请核对");
-        }
-    }
-
-    /**
-     * 单打组别的 {@code players[].members} 确定性归一：{@code [] ⇒ null}（C 板 job20：519 人零漏的
+    /** 单打组别的 {@code players[].members} 确定性归一：{@code [] ⇒ null}（C 板 job20：519 人零漏的
      * 活体重跑里，某个单打组别有 10 名选手输出了 {@code members:[]}，draft 侧 high 置信但黄金侧该字段
-     * <b>不存在</b> ⇒ 10 处静默错，直接违反「静默错恒 0」目标）。
-     *
-     * <p>口径来源＝转换器生效值，不改 prompt：{@code DraftConverter#toDivisionSpec} 对
-     * {@code playerCount≠2} 的组别恒 {@code entry.setMembers(null)}（单打 PlayerEntry 无 members 概念，
-     * 中间 Schema §8.2/DTO 也无此字段的单打语义）；{@code playerCount} 缺省按 §8.1 视为 1（单打），
-     * 判定式与转换器 {@code doubles = playerCount != null && playerCount == 2} 逐字一致。</p>
-     *
-     * <p><b>只归一空数组，不动非空值</b>：单打选手若真的被抽出 2 个姓名（模型多抽/组别 playerCount
-     * 抽错），保留原值让校验与复核页可见，归一不得掩盖真实缺陷。归一目标只由不可变骨架决定 ⇒
-     * 与匿名回退、段序归并同样是确定性映射。</p>
-     */
+     * <b>不存在</b> ⇒ 10 处静默错，直接违反「静默错恒 0」目标）。 */
     static void normalizeSinglesMembers(boolean formA, List<Draft.DivisionDraft> divisions) {
-        if (!formA || divisions == null) {
-            return;
-        }
-        int normalized = 0;
-        StringBuilder where = new StringBuilder();
-        final int pathLogBudget = 400; // 只给下标，不输姓名
-        for (int i = 0; i < divisions.size(); i++) {
-            Draft.DivisionDraft d = divisions.get(i);
-            if (d == null || d.getPlayers() == null) {
-                continue;
-            }
-            Integer playerCount = wrappedValue(d.getPlayerCount());
-            boolean doubles = playerCount != null && playerCount == 2; // 镜像 DraftConverter:126
-            if (doubles) {
-                continue;                                               // 双打 members 原样保留
-            }
-            for (int j = 0; j < d.getPlayers().size(); j++) {
-                Draft.PlayerDraft p = d.getPlayers().get(j);
-                if (p != null && p.getMembers() != null && p.getMembers().isEmpty()) {
-                    p.setMembers(null);
-                    normalized++;
-                    if (where.length() > 0) {
-                        where.append(", ");
-                    }
-                    where.append("divisions[").append(i).append("].players[").append(j).append("]");
-                }
-            }
-        }
-        if (normalized > 0) {
-            log.info("[名册归一] 单打组别 members []→null 共 {} 处：{}", normalized,
-                    where.length() > pathLogBudget ? where.substring(0, pathLogBudget) + "…" : where);
-        }
+        RosterDedup.normalizeSinglesMembers(formA, divisions);
     }
 
     /**
@@ -2250,14 +1921,14 @@ public class ExtractionOrchestrator {
         int entries = 0;
         int merged = 0;
         int unresolved = 0;
-        final boolean anonDivision = isUnnamedSingleSkeleton(divisions);
-        final boolean anonTeam = isUnnamedSingleSkeleton(teams);
+        final boolean anonDivision = RosterDedup.isUnnamedSingleSkeleton(divisions);
+        final boolean anonTeam = RosterDedup.isUnnamedSingleSkeleton(teams);
         if (formA) {
             for (SegmentJson.DivisionEntry entry : ((SegmentJson.RosterFormA) roster).divisions) {
                 entries++;
                 int size = entry.players == null ? 0 : entry.players.size();
                 int failuresBefore = failures.size();
-                EntityHit hit = resolveEntity(entry.name, segSheet, entityIndex, aliasIndex, failures);
+                EntityHit hit = EntityResolver.resolveEntity(entry.name, segSheet, entityIndex, aliasIndex, failures);
                 if (hit == null && anonDivision) {
                     hit = new EntityHit(0, ANONYMOUS_STRATEGY, UNNAMED_ENTITY_DISPLAY);
                 }
@@ -2284,7 +1955,7 @@ public class ExtractionOrchestrator {
                         }
                         log.warn("名册归并去重抑制：组别「{}」为非重叠同名合并实体，保留全部参赛方防误删真人（可能含重复）", entry.name);
                     } else {
-                        dup = mergePlayersDedup(target.getPlayers(), entry.players);
+                        dup = RosterDedup.mergePlayersDedup(target.getPlayers(), entry.players);
                     }
                     if (dup > 0) {
                         log.warn("名册归并去重：组别「{}」剔除重复参赛方 {} 条（按姓名+种子）", entry.name, dup);
@@ -2297,7 +1968,7 @@ public class ExtractionOrchestrator {
                 entries++;
                 int size = entry.members == null ? 0 : entry.members.size();
                 int failuresBefore = failures.size();
-                EntityHit hit = resolveEntity(entry.name, segSheet, entityIndex, aliasIndex, failures);
+                EntityHit hit = EntityResolver.resolveEntity(entry.name, segSheet, entityIndex, aliasIndex, failures);
                 if (hit == null && anonTeam) {
                     hit = new EntityHit(0, ANONYMOUS_STRATEGY, UNNAMED_ENTITY_DISPLAY);
                 }
@@ -2324,7 +1995,7 @@ public class ExtractionOrchestrator {
                         }
                         log.warn("名册归并去重抑制：队伍「{}」为非重叠同名合并实体，保留全部成员防误删真人（可能含重复）", entry.name);
                     } else {
-                        dup = mergeTeamMembersDedup(target.getMembers(), entry.members);
+                        dup = RosterDedup.mergeTeamMembersDedup(target.getMembers(), entry.members);
                     }
                     if (dup > 0) {
                         log.warn("名册归并去重：队伍「{}」剔除重复成员 {} 条（按姓名+号码）", entry.name, dup);
@@ -2336,83 +2007,15 @@ public class ExtractionOrchestrator {
         return new MergeOutcome(entries, merged, unresolved);
     }
 
-    /**
-     * Batch B W2：形态 B 归并去重——把 {@code incoming} 中与 target 已有成员或彼此之间
-     * (normalize(姓名), jerseyNumber) 完全相同的条目剔除，其余按原序追加；返回剔除数。
-     *
-     * <p>次键（号码）缺失时不判重：同名无号的两行无法区分是「重复行」还是「真实同名两人」，
-     * 宁可保留（宁缺勿误并）；排球号码唯一 ⇒ 真重复可确定性剔除。</p>
-     */
+    /** Batch B W2：形态 B 归并去重——把 {@code incoming} 中与 target 已有成员或彼此之间 (normalize(姓名), jerseyNumber) 完全相同的条目剔除，其余按原序追加；返回剔除数。 */
     static int mergeTeamMembersDedup(List<Draft.TeamMemberDraft> target,
                                      List<Draft.TeamMemberDraft> incoming) {
-        if (incoming == null || incoming.isEmpty()) {
-            return 0;
-        }
-        Set<String> keys = new HashSet<>();
-        for (Draft.TeamMemberDraft m : target) {
-            String k = teamMemberDedupKey(m);
-            if (k != null) {
-                keys.add(k);
-            }
-        }
-        int removed = 0;
-        for (Draft.TeamMemberDraft m : incoming) {
-            String k = teamMemberDedupKey(m);
-            if (k != null && !keys.add(k)) {
-                removed++;
-                continue;
-            }
-            target.add(m);
-        }
-        return removed;
-    }
-
-    private static String teamMemberDedupKey(Draft.TeamMemberDraft m) {
-        if (m == null) {
-            return null;
-        }
-        String name = normalize(wrappedValue(m.getName()));
-        Integer jersey = wrappedValue(m.getJerseyNumber());
-        if (name.isEmpty() || jersey == null) {
-            return null;
-        }
-        return name + "|" + jersey;
+        return RosterDedup.mergeTeamMembersDedup(target, incoming);
     }
 
     /** Batch B W2：形态 A 归并去重——(normalize(姓名), seed)；seed 缺失时不判重。 */
     static int mergePlayersDedup(List<Draft.PlayerDraft> target, List<Draft.PlayerDraft> incoming) {
-        if (incoming == null || incoming.isEmpty()) {
-            return 0;
-        }
-        Set<String> keys = new HashSet<>();
-        for (Draft.PlayerDraft p : target) {
-            String k = playerDedupKey(p);
-            if (k != null) {
-                keys.add(k);
-            }
-        }
-        int removed = 0;
-        for (Draft.PlayerDraft p : incoming) {
-            String k = playerDedupKey(p);
-            if (k != null && !keys.add(k)) {
-                removed++;
-                continue;
-            }
-            target.add(p);
-        }
-        return removed;
-    }
-
-    private static String playerDedupKey(Draft.PlayerDraft p) {
-        if (p == null) {
-            return null;
-        }
-        String name = normalize(wrappedValue(p.getName()));
-        Integer seed = wrappedValue(p.getSeed());
-        if (name.isEmpty() || seed == null) {
-            return null;
-        }
-        return name + "|" + seed;
+        return RosterDedup.mergePlayersDedup(target, incoming);
     }
 
     /** 匿名唯一实体的归属策略名（日志可观测：与 A2 回退链区分） */
@@ -2422,7 +2025,7 @@ public class ExtractionOrchestrator {
 
     /** 骨架是否「只有一个实体且它无名称」（匿名唯一归并判定；formA 传 divisions、formB 传 teams） */
     static boolean isUnnamedSingleSkeleton(List<?> entities) {
-        return entities != null && entities.size() == 1 && !EntityResolver.hasEntityName(entities.get(0));
+        return RosterDedup.isUnnamedSingleSkeleton(entities);
     }
 
     /** 实体归属命中：命中下标 + 命中策略（exact/alias/sheet-composite/unique-prefix/unique-contained/anonymous-unique） */
@@ -2438,12 +2041,7 @@ public class ExtractionOrchestrator {
 
     /** 别名索引：强归一化实体名 → 实体下标列表（列表长度 &gt; 1 = 歧义源，回退时不得乱归） */
     static Map<String, List<Integer>> aliasIndexOf(Map<String, List<Integer>> entityIndex) {
-        Map<String, List<Integer>> aliasIndex = new LinkedHashMap<>();
-        entityIndex.forEach((normalized, indexes) -> {
-            List<Integer> bucket = aliasIndex.computeIfAbsent(EntityResolver.compact(normalized), k -> new ArrayList<>());
-            bucket.addAll(indexes);
-        });
-        return aliasIndex;
+        return EntityResolver.aliasIndexOf(entityIndex);
     }
 
     /**
@@ -2459,7 +2057,7 @@ public class ExtractionOrchestrator {
      */
     static EntityHit resolveEntity(String rawName, String segSheet, Map<String, List<Integer>> entityIndex,
                                    Map<String, List<Integer>> aliasIndex) {
-        return resolveEntity(rawName, segSheet, entityIndex, aliasIndex, null);
+        return EntityResolver.resolveEntity(rawName, segSheet, entityIndex, aliasIndex);
     }
 
     /**
@@ -2468,65 +2066,7 @@ public class ExtractionOrchestrator {
      */
     static EntityHit resolveEntity(String rawName, String segSheet, Map<String, List<Integer>> entityIndex,
                                    Map<String, List<Integer>> aliasIndex, List<String> failures) {
-        String normalized = normalize(rawName);
-        if (normalized.isEmpty()) {
-            return null;
-        }
-        List<Integer> exact = entityIndex.get(normalized);
-        if (exact != null) {
-            if (exact.size() == 1) {
-                return new EntityHit(exact.get(0), "exact", rawName);
-            }
-            // 同名实体（归一化后完全同名）⇒ 无法确定归属，宁可不归并
-            if (failures != null) {
-                failures.add("同名实体歧义，宁可不归：「" + rawName + "」（命中 " + exact.size() + " 个实体）");
-            }
-            return null;
-        }
-        String key = EntityResolver.compact(rawName);
-        if (key.length() < 2) {
-            return null; // 单字（或只剩修饰符）不足以判定唯一性
-        }
-        List<Integer> candidates = aliasIndex.get(key);
-        String strategy = "alias";
-        if (candidates == null && segSheet != null) {
-            String sheetKey = EntityResolver.compact(segSheet);
-            if (!sheetKey.isEmpty()) {
-                candidates = aliasIndex.get(sheetKey + key);
-                strategy = "sheet-composite";
-            }
-        }
-        if (candidates != null) {
-            if (candidates.size() != 1) {
-                return null; // 同一强归一化名命中多个实体⇒歧义
-            }
-            Integer index = candidates.get(0);
-            return new EntityHit(index, strategy, EntityResolver.entityDisplayName(entityIndex, index, rawName));
-        }
-        int prefixHits = 0;
-        Integer prefixHit = null;
-        int containedHits = 0;
-        Integer containedHit = null;
-        for (Map.Entry<String, List<Integer>> e : aliasIndex.entrySet()) {
-            String name = e.getKey();
-            for (Integer index : e.getValue()) {
-                if (name.startsWith(key)) {
-                    prefixHits++;
-                    prefixHit = index;
-                }
-                if (name.length() >= 2 && key.startsWith(name)) {
-                    containedHits++;
-                    containedHit = index;
-                }
-            }
-        }
-        if (prefixHits == 1 && containedHits == 0) {
-            return new EntityHit(prefixHit, "unique-prefix", EntityResolver.entityDisplayName(entityIndex, prefixHit, rawName));
-        }
-        if (containedHits == 1 && prefixHits == 0) {
-            return new EntityHit(containedHit, "unique-contained", EntityResolver.entityDisplayName(entityIndex, containedHit, rawName));
-        }
-        return null; // 歧义（双向多命中 / 多命中互斥）⇒ 宁记归属失败
+        return EntityResolver.resolveEntity(rawName, segSheet, entityIndex, aliasIndex, failures);
     }
 
     /** normalize 基础上再剔除的分隔/修饰符（队名写法差异常见来源） */
