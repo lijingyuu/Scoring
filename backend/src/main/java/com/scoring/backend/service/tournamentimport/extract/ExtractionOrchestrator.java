@@ -348,7 +348,7 @@ public class ExtractionOrchestrator {
 
         Draft draft = new Draft();
         draft.setSchemaVersion(1);
-        draft.setMeta(buildMeta(doc));
+        draft.setMeta(DraftSynthesizer.buildMeta(doc));
         boolean crossEnabled = doc.getDocType() != ParsedDocument.DocType.PDF_SCAN && crosscheckName != null;
 
         // ---- a. 勘探（主力模型；长文档按 ≤8000 字符/片分片勘探后按文档顺序合并骨架） ----
@@ -381,7 +381,7 @@ public class ExtractionOrchestrator {
         }
         if (reconParts.isEmpty()) {
             failures.add("文档结构未识别，请人工补录赛事类型与名单骨架");
-            return finish(draft, disagreements, failures);
+            return DraftSynthesizer.finish(draft, disagreements, failures);
         }
         // 单片（含小文档）沿用旧路径：不进入合并逻辑（prompt 见 RECON_SINGLE v3，单/分片共用 base）
         // 审查 W3：非重叠同名合并实体集 ⇒ 名册阶段禁用去重（单片路径无合并，集恒空）
@@ -393,21 +393,21 @@ public class ExtractionOrchestrator {
         ReconMerger.stripNonSkeletonFields(recon);
         if (recon == null) {
             failures.add("文档结构未识别，请人工补录赛事类型与名单骨架");
-            return finish(draft, disagreements, failures);
+            return DraftSynthesizer.finish(draft, disagreements, failures);
         }
         // 根因①最小诚实步：形态冲突已由 mergeRecon 落 failures ⇒ 同步把 participantType 降 low
         downgrades.addAll(reconDowngrades(failures));
 
         draft.setSportType(stripConfidence(recon.sportType));
         draft.setTournament(stripTournament(recon.tournament));
-        draft.setParticipantType(forceTeamIfVolleyball(stripConfidence(recon.participantType), draft.getSportType()));
+        draft.setParticipantType(DraftSynthesizer.forceTeamIfVolleyball(stripConfidence(recon.participantType), draft.getSportType()));
 
         Integer participantType = wrappedValue(draft.getParticipantType());
         boolean formA = participantType != null && participantType == 0;
         boolean formB = participantType != null && participantType == 1;
         if (!formA && !formB) {
             failures.add("参赛类型未识别，名册与规则映射抽取已跳过，请人工补录");
-            return finish(draft, disagreements, failures);
+            return DraftSynthesizer.finish(draft, disagreements, failures);
         }
 
         // 名册骨架（勘探产出）+ 实体索引（归并与分歧路径定位）
@@ -525,7 +525,7 @@ public class ExtractionOrchestrator {
                     merged.entries(), merged.merged(), merged.unresolved(), failures.size());
             failures.addAll(call.dsFailures());
             if (call.ds() != null) {
-                crossCheckRoster(formA, call.glm(), call.ds(), entityIndex, disagreements, downgrades);
+                CrossChecker.crossCheckRoster(formA, call.glm(), call.ds(), entityIndex, disagreements, downgrades);
             }
         }
         int rosterCalls = llmCalls.get() - callsBeforeRoster;
@@ -539,15 +539,15 @@ public class ExtractionOrchestrator {
         // ---- e. 置信合成（两轮：先合法化配对，再按锚定/分歧/校验降级） ----
         DraftValidator validator = new DraftValidator(DocumentParseService.toAnchoringProvider(doc));
         // 预合成：confidence 临时 high/null，保证 confidence 配对合法（§2），避免校验器 pairing 噪音
-        synthesize(draft, formA, java.util.Set.of(), failures);
+        DraftSynthesizer.synthesize(draft, formA, java.util.Set.of(), failures);
         ValidationResult vr = validator.validate(draft);
         // 锚定未命中（ConfidenceDowngrade/warning）与校验未过（blocking/warning）路径 ⇒ low（§2 语义）
         vr.getBlockings().forEach(issue -> downgrades.add(issue.getPath()));
         vr.getWarnings().forEach(issue -> downgrades.add(issue.getPath()));
         vr.getConfidenceDowngrades().forEach(cd -> downgrades.add(cd.getPath()));
-        synthesize(draft, formA, downgrades, failures);
+        DraftSynthesizer.synthesize(draft, formA, downgrades, failures);
 
-        return finish(draft, disagreements, failures);
+        return DraftSynthesizer.finish(draft, disagreements, failures);
     }
 
     /** 最近一次 extract 的 LLM 调用总数（主力 + 交叉 + 重试；供 job 表/测试观测） */
@@ -880,7 +880,7 @@ public class ExtractionOrchestrator {
             Draft.RuleMappingDraft dsRm = callLlmJson(crosscheckName, msgs,
                     raw -> SegmentJson.parse(raw, Draft.RuleMappingDraft.class, SegmentJson::validateRuleMapping),
                     "交叉校验规则映射（" + scope + "）", failures, ruleMappingOptions);
-            crossCheckRuleMapping(rmPath, rm, dsRm, disagreements, downgrades);
+            CrossChecker.crossCheckRuleMapping(rmPath, rm, dsRm, disagreements, downgrades);
         }
         return rm;
     }
@@ -1369,428 +1369,12 @@ public class ExtractionOrchestrator {
 
     // ---------- d. DS 交叉校验 ----------
 
-    private void addDisagreement(List<Draft.Disagreement> disagreements, String path, Object glm, Object ds) {
-        for (Draft.Disagreement existing : disagreements) {
-            if (path.equals(existing.getPath())) {
-                return; // 分片循环会重复比对全量实体：同 path 仅保留首次登记
-            }
-        }
-        Draft.Disagreement d = new Draft.Disagreement();
-        d.setPath(path);
-        d.setGlm(EntityResolver.disp(glm));
-        d.setDs(EntityResolver.disp(ds));
-        d.setResolution(null); // 复核页人工裁决后回填
-        disagreements.add(d);
-    }
-
-    private void crossCheckWrapped(String path, Draft.Wrapped<?> glm, Draft.Wrapped<?> ds,
-                                   List<Draft.Disagreement> disagreements, Set<String> downgrades) {
-        Object gv = glm == null ? null : glm.getValue();
-        Object dv = ds == null ? null : ds.getValue();
-        if (!EntityResolver.sameValue(gv, dv)) {
-            addDisagreement(disagreements, path, gv, dv);
-            downgrades.add(path);
-        }
-    }
-
-    /** 规则映射交叉：包装子字段分歧 ⇒ 降 low；status / rule（raw object）分歧 ⇒ 仅记录 */
-    private void crossCheckRuleMapping(String rmPath, Draft.RuleMappingDraft rm, Draft.RuleMappingDraft dsRm,
-                                       List<Draft.Disagreement> disagreements, Set<String> downgrades) {
-        if (rm == null || dsRm == null) {
-            return;
-        }
-        if (!EntityResolver.sameValue(rm.getStatus(), dsRm.getStatus())) {
-            addDisagreement(disagreements, rmPath + ".status", rm.getStatus(), dsRm.getStatus());
-        }
-        crossCheckWrapped(rmPath + ".tournamentType", rm.getTournamentType(), dsRm.getTournamentType(), disagreements, downgrades);
-        crossCheckWrapped(rmPath + ".knockoutSlots", rm.getKnockoutSlots(), dsRm.getKnockoutSlots(), disagreements, downgrades);
-        crossCheckWrapped(rmPath + ".knockoutRounds", rm.getKnockoutRounds(), dsRm.getKnockoutRounds(), disagreements, downgrades);
-        crossCheckWrapped(rmPath + ".qualifiersPerGroup", rm.getQualifiersPerGroup(), dsRm.getQualifiersPerGroup(), disagreements, downgrades);
-        crossCheckWrapped(rmPath + ".roundRobinRounds", rm.getRoundRobinRounds(), dsRm.getRoundRobinRounds(), disagreements, downgrades);
-        crossCheckWrapped(rmPath + ".rankingPriorities", rm.getRankingPriorities(), dsRm.getRankingPriorities(), disagreements, downgrades);
-        crossCheckWrapped(rmPath + ".thirdPlaceEnabled", rm.getThirdPlaceEnabled(), dsRm.getThirdPlaceEnabled(), disagreements, downgrades);
-        compareRuleObjects(rmPath + ".rule", rm.getRule(), dsRm.getRule(), disagreements);
-        List<RoundRuleView> g = RuleMappingSupport.wrapRoundRules(rm.getRoundRules());
-        List<RoundRuleView> d = RuleMappingSupport.wrapRoundRules(dsRm.getRoundRules());
-        if (g.size() != d.size()) {
-            addDisagreement(disagreements, rmPath + ".roundRules", "共" + g.size() + "条", "共" + d.size() + "条");
-            return;
-        }
-        for (int i = 0; i < g.size(); i++) {
-            RoundRuleView gi = g.get(i);
-            RoundRuleView di = d.get(i);
-            if (!EntityResolver.sameValue(gi.stageType, di.stageType) || !EntityResolver.sameValue(gi.roundNum, di.roundNum)) {
-                addDisagreement(disagreements, rmPath + ".roundRules[" + i + "]",
-                        gi.stageType + ":" + gi.roundNum, di.stageType + ":" + di.roundNum);
-                continue;
-            }
-            compareRuleObjects(rmPath + ".roundRules[" + i + "].rule", gi.rule, di.rule, disagreements);
-        }
-    }
-
     /** roundRules 的空安全只读视图（比对用）；wrapRoundRules 实现已抽至 {@link RuleMappingSupport}（本类型由包级可见供其引用） */
     record RoundRuleView(Integer stageType, Integer roundNum,
                                  com.scoring.backend.domain.dto.CreateTournamentReq.RuleConfig rule) {
     }
 
-    /** rule 为 raw object（无 confidence 包装）：分歧仅记录，不降置信 */
-    private void compareRuleObjects(String path,
-                                    com.scoring.backend.domain.dto.CreateTournamentReq.RuleConfig g,
-                                    com.scoring.backend.domain.dto.CreateTournamentReq.RuleConfig d,
-                                    List<Draft.Disagreement> disagreements) {
-        if (g == null && d == null) {
-            return;
-        }
-        if (g == null || d == null) {
-            addDisagreement(disagreements, path, g == null ? null : "有值", d == null ? null : "有值");
-            return;
-        }
-        checkRuleField(path + ".bestOf", g.getBestOf(), d.getBestOf(), disagreements);
-        checkRuleField(path + ".gamesToWin", g.getGamesToWin(), d.getGamesToWin(), disagreements);
-        checkRuleField(path + ".pointsToWin", g.getPointsToWin(), d.getPointsToWin(), disagreements);
-        checkRuleField(path + ".decidingPointsToWin", g.getDecidingPointsToWin(), d.getDecidingPointsToWin(), disagreements);
-        checkRuleField(path + ".enableDeuce", g.getEnableDeuce(), d.getEnableDeuce(), disagreements);
-        checkRuleField(path + ".capPoint", g.getCapPoint(), d.getCapPoint(), disagreements);
-        checkRuleField(path + ".forceFullGames", g.getForceFullGames(), d.getForceFullGames(), disagreements);
-    }
-
-    private void checkRuleField(String path, Object g, Object d, List<Draft.Disagreement> disagreements) {
-        if (!EntityResolver.sameValue(g, d)) {
-            addDisagreement(disagreements, path, g, d);
-        }
-    }
-
-    /** 名册交叉：实体按归一化名配对到草稿下标，成员按下标配对，逐字段归一化比对 */
-    private void crossCheckRoster(boolean formA, Object glmResp, Object dsResp,
-                                  Map<String, List<Integer>> entityIndex,
-                                  List<Draft.Disagreement> disagreements, Set<String> downgrades) {
-        Map<String, SegmentJson.DivisionEntry> gDiv = new HashMap<>();
-        Map<String, SegmentJson.DivisionEntry> dDiv = new HashMap<>();
-        Map<String, SegmentJson.TeamEntry> gTeam = new HashMap<>();
-        Map<String, SegmentJson.TeamEntry> dTeam = new HashMap<>();
-        if (formA) {
-            for (SegmentJson.DivisionEntry e : ((SegmentJson.RosterFormA) glmResp).divisions) {
-                gDiv.put(normalize(e.name), e);
-            }
-            for (SegmentJson.DivisionEntry e : ((SegmentJson.RosterFormA) dsResp).divisions) {
-                dDiv.put(normalize(e.name), e);
-            }
-        } else {
-            for (SegmentJson.TeamEntry e : ((SegmentJson.RosterFormB) glmResp).teams) {
-                gTeam.put(normalize(e.name), e);
-            }
-            for (SegmentJson.TeamEntry e : ((SegmentJson.RosterFormB) dsResp).teams) {
-                dTeam.put(normalize(e.name), e);
-            }
-        }
-        for (Map.Entry<String, List<Integer>> en : entityIndex.entrySet()) {
-            String norm = en.getKey();
-            // 同名实体（多值时）无法按名与名册条目一一配对 ⇒ 跳过交叉，避免把两侧同名条目错配成噪声分歧；
-            // 归属阶段已按「宁可不归」记 failures。
-            if (en.getValue().size() != 1) {
-                continue;
-            }
-            int idx = en.getValue().get(0);
-            if (formA) {
-                SegmentJson.DivisionEntry g = gDiv.get(norm);
-                SegmentJson.DivisionEntry d = dDiv.get(norm);
-                if (g == null && d == null) {
-                    continue;
-                }
-                List<Draft.PlayerDraft> gm = g == null ? List.of() : g.players;
-                List<Draft.PlayerDraft> dm = d == null ? List.of() : d.players;
-                if (g == null || d == null) {
-                    if ((g == null ? dm : gm).isEmpty()) {
-                        continue; // 单侧缺席且存在侧为空名单 ⇒ 纯噪声，不登记
-                    }
-                    addDisagreement(disagreements, "divisions[" + idx + "].players",
-                            g == null ? null : "共" + gm.size() + "个参赛方", d == null ? null : "共" + dm.size() + "个参赛方");
-                    continue;
-                }
-                int n = Math.min(gm.size(), dm.size());
-                for (int j = 0; j < n; j++) {
-                    String pp = "divisions[" + idx + "].players[" + j + "]";
-                    crossCheckWrapped(pp + ".name", gm.get(j).getName(), dm.get(j).getName(), disagreements, downgrades);
-                    crossCheckWrapped(pp + ".seed", gm.get(j).getSeed(), dm.get(j).getSeed(), disagreements, downgrades);
-                    List<String> gMembers = gm.get(j).getMembers() == null ? List.of() : gm.get(j).getMembers();
-                    List<String> dMembers = dm.get(j).getMembers() == null ? List.of() : dm.get(j).getMembers();
-                    for (int k = 0; k < Math.min(gMembers.size(), dMembers.size()); k++) {
-                        if (!EntityResolver.sameValue(gMembers.get(k), dMembers.get(k))) {
-                            addDisagreement(disagreements, pp + ".members[" + k + "]", gMembers.get(k), dMembers.get(k));
-                        }
-                    }
-                    rosterSizeDisagreement(pp + ".members", gMembers.size(), dMembers.size(), disagreements);
-                }
-                rosterSizeDisagreement("divisions[" + idx + "].players", gm.size(), dm.size(), disagreements);
-            } else {
-                SegmentJson.TeamEntry g = gTeam.get(norm);
-                SegmentJson.TeamEntry d = dTeam.get(norm);
-                if (g == null && d == null) {
-                    continue;
-                }
-                List<Draft.TeamMemberDraft> gm = g == null ? List.of() : g.members;
-                List<Draft.TeamMemberDraft> dm = d == null ? List.of() : d.members;
-                if (g == null || d == null) {
-                    if ((g == null ? dm : gm).isEmpty()) {
-                        continue; // 单侧缺席且存在侧为空名单 ⇒ 纯噪声，不登记
-                    }
-                    addDisagreement(disagreements, "teams[" + idx + "].members",
-                            g == null ? null : "共" + gm.size() + "名成员", d == null ? null : "共" + dm.size() + "名成员");
-                    continue;
-                }
-                int n = Math.min(gm.size(), dm.size());
-                for (int j = 0; j < n; j++) {
-                    String mp = "teams[" + idx + "].members[" + j + "]";
-                    crossCheckWrapped(mp + ".name", gm.get(j).getName(), dm.get(j).getName(), disagreements, downgrades);
-                    crossCheckWrapped(mp + ".jerseyNumber", gm.get(j).getJerseyNumber(), dm.get(j).getJerseyNumber(), disagreements, downgrades);
-                    crossCheckWrapped(mp + ".libero", gm.get(j).getLibero(), dm.get(j).getLibero(), disagreements, downgrades);
-                    crossCheckWrapped(mp + ".captain", gm.get(j).getCaptain(), dm.get(j).getCaptain(), disagreements, downgrades);
-                }
-                rosterSizeDisagreement("teams[" + idx + "].members", gm.size(), dm.size(), disagreements);
-            }
-        }
-    }
-
-    private void rosterSizeDisagreement(String path, int gSize, int dSize, List<Draft.Disagreement> disagreements) {
-        if (gSize != dSize) {
-            addDisagreement(disagreements, path, "共" + gSize + "条", "共" + dSize + "条");
-        }
-    }
-
-    // ---------- e. 置信合成 ----------
-
-    /**
-     * §2 语义收口：value 为空或（自有证据字段）证据为空 ⇒ 三元组全置 null（宁 null 勿猜，
-     * 记 failures 供复核页补录）；否则 confidence = 分歧/锚定/校验命中过该路径 ⇒ low，否则 high。
-     * 继承字段（seed/jerseyNumber/libero/captain、ruleMapping 子字段）不落自有 evidence，
-     * 配对与锚定由校验器经借用证据完成（Schema §2 evidence 继承）。
-     */
-    private void synthesize(Draft draft, boolean formA, Set<String> downgrades, List<String> failures) {
-        // 羽毛球（sportType=0）无球衣号码概念：号码属模型幻觉高发字段，合成期确定性置空
-        //（与 DraftValidator 的 badminton-jersey warning 同口径；排球 sportType=1 不受影响）
-        boolean badminton = Integer.valueOf(0).equals(wrappedValue(draft.getSportType()));
-        synthOwn(draft.getSportType(), "sportType", downgrades, failures);
-        synthOwn(draft.getParticipantType(), "participantType", downgrades, failures);
-        if (draft.getTournament() != null) {
-            synthOwn(draft.getTournament().getName(), "tournament.name", downgrades, failures);
-            synthOwn(draft.getTournament().getLocation(), "tournament.location", downgrades, failures);
-        }
-        if (formA && draft.getDivisions() != null) {
-            for (int i = 0; i < draft.getDivisions().size(); i++) {
-                Draft.DivisionDraft div = draft.getDivisions().get(i);
-                String dp = "divisions[" + i + "]";
-                synthOwn(div.getName(), dp + ".name", downgrades, failures);
-                synthOwn(div.getPlayerCount(), dp + ".playerCount", downgrades, failures);
-                synthOwn(div.getDrawMode(), dp + ".drawMode", downgrades, failures);
-                synthOwn(div.getGroups(), dp + ".groups", downgrades, failures);
-                if (div.getPlayers() != null) {
-                    for (int j = 0; j < div.getPlayers().size(); j++) {
-                        Draft.PlayerDraft p = div.getPlayers().get(j);
-                        String pp = dp + ".players[" + j + "]";
-                        synthOwn(p.getName(), pp + ".name", downgrades, failures);
-                        synthInherited(p.getSeed(), evidenceOf(p.getName()), pp + ".seed", downgrades, failures);
-                    }
-                }
-                synthRuleMapping(dp + ".ruleMapping", div.getRuleMapping(), downgrades, failures);
-            }
-        } else if (!formA) {
-            if (draft.getTeams() != null) {
-                for (int i = 0; i < draft.getTeams().size(); i++) {
-                    Draft.TeamDraft team = draft.getTeams().get(i);
-                    String tp = "teams[" + i + "]";
-                    synthOwn(team.getName(), tp + ".name", downgrades, failures);
-                    synthInherited(team.getSeed(), evidenceOf(team.getName()), tp + ".seed", downgrades, failures);
-                    if (team.getMembers() != null) {
-                        for (int j = 0; j < team.getMembers().size(); j++) {
-                            Draft.TeamMemberDraft m = team.getMembers().get(j);
-                            String mp = tp + ".members[" + j + "]";
-                            synthOwn(m.getName(), mp + ".name", downgrades, failures);
-                            List<Draft.Evidence> nameEv = evidenceOf(m.getName());
-                            if (badminton && m.getJerseyNumber() != null) {
-                                // 置 null 后走既有 synth 空值路径：value/confidence/evidence 一并清空
-                                m.getJerseyNumber().setValue(null);
-                            }
-                            synthInherited(m.getJerseyNumber(), nameEv, mp + ".jerseyNumber", downgrades, failures);
-                            synthInherited(m.getLibero(), nameEv, mp + ".libero", downgrades, failures);
-                            synthInherited(m.getCaptain(), nameEv, mp + ".captain", downgrades, failures);
-                        }
-                    }
-                }
-            }
-            synthOwn(draft.getDrawMode(), "drawMode", downgrades, failures);
-            synthOwn(draft.getGroups(), "groups", downgrades, failures);
-            synthRuleMapping("ruleMapping", draft.getRuleMapping(), downgrades, failures);
-        }
-    }
-
-    /** 自有证据字段收口 */
-    private void synthOwn(Draft.Wrapped<?> w, String path, Set<String> downgrades, List<String> failures) {
-        synth(w, evidenceOf(w), path, false, true, downgrades, failures);
-    }
-
-    /** 继承字段收口：借用来源 evidence（name / ruleMapping 级），不落自有 evidence */
-    private void synthInherited(Draft.Wrapped<?> w, List<Draft.Evidence> inherited, String path,
-                                Set<String> downgrades, List<String> failures) {
-        synth(w, inherited, path, false, false, downgrades, failures);
-    }
-
-    /** ruleMapping 子字段收口：共用 ruleMapping 级 evidence；整块锚定未命中 ⇒ 全部 low */
-    private void synthRuleMapping(String rmPath, Draft.RuleMappingDraft rm,
-                                  Set<String> downgrades, List<String> failures) {
-        if (rm == null) {
-            return;
-        }
-        List<Draft.Evidence> shared = rm.getEvidence();
-        boolean rmLow = downgrades.contains(rmPath) || downgrades.contains(rmPath + ".evidence");
-        synth(rm.getTournamentType(), shared, rmPath + ".tournamentType", rmLow, false, downgrades, failures);
-        synth(rm.getKnockoutSlots(), shared, rmPath + ".knockoutSlots", rmLow, false, downgrades, failures);
-        synth(rm.getKnockoutRounds(), shared, rmPath + ".knockoutRounds", rmLow, false, downgrades, failures);
-        synth(rm.getQualifiersPerGroup(), shared, rmPath + ".qualifiersPerGroup", rmLow, false, downgrades, failures);
-        synth(rm.getRoundRobinRounds(), shared, rmPath + ".roundRobinRounds", rmLow, false, downgrades, failures);
-        synth(rm.getRankingPriorities(), shared, rmPath + ".rankingPriorities", rmLow, false, downgrades, failures);
-        synth(rm.getThirdPlaceEnabled(), shared, rmPath + ".thirdPlaceEnabled", rmLow, false, downgrades, failures);
-        synth(rm.getDrawMode(), shared, rmPath + ".drawMode", rmLow, false, downgrades, failures);
-        synth(rm.getGroups(), shared, rmPath + ".groups", rmLow, false, downgrades, failures);
-    }
-
-    private void synth(Draft.Wrapped<?> w, List<Draft.Evidence> ev, String path, boolean forceLow,
-                       boolean keepOwnEvidence, Set<String> downgrades, List<String> failures) {
-        if (w == null) {
-            return;
-        }
-        boolean evOk = ev != null && !ev.isEmpty();
-        if (w.getValue() == null || !evOk) {
-            if (w.getValue() != null) {
-                failures.add("字段缺 evidence 已置空转人工补录：" + path + "（值=" + w.getValue() + "）");
-            }
-            w.setValue(null);
-            w.setConfidence(null);
-            w.setEvidence(null);
-            return;
-        }
-        w.setConfidence(forceLow || downgrades.contains(path) ? "low" : "high");
-        if (!keepOwnEvidence) {
-            w.setEvidence(null); // 继承语义（§7.2 示例：子字段不落 evidence）
-        }
-    }
-
-    // ---------- stats ----------
-
-    private ExtractionResult finish(Draft draft, List<Draft.Disagreement> disagreements, List<String> failures) {
-        int[] counts = new int[2]; // [low, null]
-        java.util.function.Consumer<Draft.Wrapped<?>> count = w -> {
-            if (w == null) {
-                return;
-            }
-            if ("low".equals(w.getConfidence())) {
-                counts[0]++;
-            } else if (w.getConfidence() == null) {
-                counts[1]++;
-            }
-        };
-        count.accept(draft.getSportType());
-        count.accept(draft.getParticipantType());
-        if (draft.getTournament() != null) {
-            count.accept(draft.getTournament().getName());
-            count.accept(draft.getTournament().getLocation());
-        }
-        if (draft.getDivisions() != null) {
-            for (Draft.DivisionDraft div : draft.getDivisions()) {
-                count.accept(div.getName());
-                count.accept(div.getPlayerCount());
-                count.accept(div.getDrawMode());
-                count.accept(div.getGroups());
-                if (div.getPlayers() != null) {
-                    for (Draft.PlayerDraft p : div.getPlayers()) {
-                        count.accept(p.getName());
-                        count.accept(p.getSeed());
-                    }
-                }
-                countRuleMapping(div.getRuleMapping(), count);
-            }
-        }
-        if (draft.getTeams() != null) {
-            for (Draft.TeamDraft team : draft.getTeams()) {
-                count.accept(team.getName());
-                count.accept(team.getSeed());
-                if (team.getMembers() != null) {
-                    for (Draft.TeamMemberDraft m : team.getMembers()) {
-                        count.accept(m.getName());
-                        count.accept(m.getJerseyNumber());
-                        count.accept(m.getLibero());
-                        count.accept(m.getCaptain());
-                    }
-                }
-            }
-        }
-        count.accept(draft.getDrawMode());
-        count.accept(draft.getGroups());
-        countRuleMapping(draft.getRuleMapping(), count);
-
-        Draft.CrossCheck crossCheck = new Draft.CrossCheck();
-        crossCheck.setDisagreements(new ArrayList<>(disagreements));
-        draft.setCrossCheck(crossCheck);
-        Draft.Stats stats = new Draft.Stats();
-        stats.setLowConfidenceCount(counts[0]);
-        stats.setNullCount(counts[1]);
-        stats.setDisagreementCount(disagreements.size());
-        draft.setStats(stats);
-        return new ExtractionResult(draft, failures);
-    }
-
-    private void countRuleMapping(Draft.RuleMappingDraft rm, java.util.function.Consumer<Draft.Wrapped<?>> count) {
-        if (rm == null) {
-            return;
-        }
-        count.accept(rm.getTournamentType());
-        count.accept(rm.getKnockoutSlots());
-        count.accept(rm.getKnockoutRounds());
-        count.accept(rm.getQualifiersPerGroup());
-        count.accept(rm.getRoundRobinRounds());
-        count.accept(rm.getRankingPriorities());
-        count.accept(rm.getThirdPlaceEnabled());
-        count.accept(rm.getDrawMode());
-        count.accept(rm.getGroups());
-    }
-
     // ---------- 小工具 ----------
-
-    private Draft.Meta buildMeta(ParsedDocument doc) {
-        Draft.Meta meta = new Draft.Meta();
-        meta.setDocType(doc.getDocType().name());
-        meta.setFileName(doc.getFileName());
-        meta.setFileHash(doc.getFileHash());
-        meta.setPageCount(doc.getPageCount());
-        // 多文件：逐文件明细（Schema §3/§5.1 规则 5）；单文件 files 为空列表保持既有输出形状
-        if (doc.getFiles() != null && !doc.getFiles().isEmpty()) {
-            List<Draft.FileMeta> files = new ArrayList<>();
-            for (ParsedDocument.FileInfo info : doc.getFiles()) {
-                Draft.FileMeta fm = new Draft.FileMeta();
-                fm.setFileName(info.getFileName());
-                fm.setDocType(info.getDocType().name());
-                fm.setPageCount(info.getPageCount());
-                fm.setFileHash(info.getFileHash());
-                files.add(fm);
-            }
-            meta.setFiles(files);
-        }
-        return meta;
-    }
-
-    /** 排球强制团体（Schema §1 规则 1，确定性纠偏；证据借 sportType 的） */
-    private Draft.Wrapped<Integer> forceTeamIfVolleyball(Draft.Wrapped<Integer> participantType,
-                                                         Draft.Wrapped<Integer> sportType) {
-        Integer sport = wrappedValue(sportType);
-        if (sport == null || sport != 1) {
-            return participantType;
-        }
-        if (participantType == null) {
-            participantType = new Draft.Wrapped<>();
-            participantType.setEvidence(sportType.getEvidence());
-        }
-        participantType.setValue(1);
-        return participantType;
-    }
 
     static <T> Draft.Wrapped<T> stripConfidence(Draft.Wrapped<T> w) {
         if (w != null) {
@@ -1819,7 +1403,7 @@ public class ExtractionOrchestrator {
         return fallback;
     }
 
-    private static List<Draft.Evidence> evidenceOf(Draft.Wrapped<?> w) {
+    static List<Draft.Evidence> evidenceOf(Draft.Wrapped<?> w) {
         return w == null ? null : w.getEvidence();
     }
 
