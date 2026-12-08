@@ -2,7 +2,7 @@ package com.scoring.backend.controller;
 
 import com.scoring.backend.ScoringBackendApplication;
 import com.scoring.backend.service.AuthService;
-import com.scoring.backend.service.FileService;
+import com.scoring.backend.infra.file.FileService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;

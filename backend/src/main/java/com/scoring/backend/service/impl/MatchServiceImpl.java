@@ -42,7 +42,7 @@ import com.scoring.backend.service.match.MatchDetailAssembler;
 import com.scoring.backend.service.match.MatchReportAssembler;
 import com.scoring.backend.service.match.MatchSettlementService;
 import com.scoring.backend.service.match.MatchLockService;
-import com.scoring.backend.security.ForbiddenException;
+import com.scoring.backend.common.ForbiddenException;
 import com.scoring.backend.service.MatchService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -918,7 +918,7 @@ public class MatchServiceImpl implements MatchService {
      */
     private Integer resolvePlayerCountPerParticipant(MatchRecord match,
             com.scoring.backend.domain.entity.TournamentDivision division) {
-        if (Integer.valueOf(com.scoring.backend.common.MatchStages.STAGE_TEAM_CHILD).equals(match.getStageType())) {
+        if (Integer.valueOf(com.scoring.backend.domain.MatchStages.STAGE_TEAM_CHILD).equals(match.getStageType())) {
             TeamMatchItem item = teamMatchItemMapper.selectOne(
                     new QueryWrapper<TeamMatchItem>()
                             .eq("child_match_id", match.getId())

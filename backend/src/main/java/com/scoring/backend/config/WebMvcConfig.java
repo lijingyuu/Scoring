@@ -1,7 +1,7 @@
 package com.scoring.backend.config;
 
 import com.scoring.backend.security.AuthInterceptor;
-import com.scoring.backend.security.RequestRateLimitInterceptor;
+import com.scoring.backend.infra.ratelimit.RequestRateLimitInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

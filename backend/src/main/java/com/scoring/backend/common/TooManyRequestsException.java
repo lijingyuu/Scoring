@@ -1,4 +1,4 @@
-package com.scoring.backend.security;
+package com.scoring.backend.common;
 
 public class TooManyRequestsException extends RuntimeException {
 

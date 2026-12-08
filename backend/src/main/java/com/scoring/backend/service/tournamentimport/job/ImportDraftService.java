@@ -14,7 +14,7 @@ import com.scoring.backend.domain.vo.TournamentImportDraftSummaryVO;
 import com.scoring.backend.domain.vo.TournamentImportMappingFailureVO;
 import com.scoring.backend.mapper.TournamentImportDraftMapper;
 import com.scoring.backend.mapper.TournamentImportMappingFailureMapper;
-import com.scoring.backend.security.ForbiddenException;
+import com.scoring.backend.common.ForbiddenException;
 import com.scoring.backend.service.TournamentService;
 import com.scoring.backend.service.tournamentimport.Draft;
 import com.scoring.backend.service.tournamentimport.DraftConverter;

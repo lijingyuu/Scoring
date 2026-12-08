@@ -13,9 +13,9 @@
  import com.scoring.backend.domain.vo.PcQrCodeVO;
  import com.scoring.backend.domain.vo.UserProfileVO;
  import com.scoring.backend.security.AuthGuard;
- import com.scoring.backend.security.ClientIpResolver;
+ import com.scoring.backend.infra.ClientIpResolver;
  import com.scoring.backend.service.AuthService;
- import com.scoring.backend.service.FileService;
+ import com.scoring.backend.infra.file.FileService;
  import com.scoring.backend.service.UserService;
  import com.scoring.backend.service.auth.PcLoginService;
  import jakarta.servlet.http.HttpServletRequest;

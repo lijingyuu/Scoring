@@ -1,11 +1,11 @@
-package com.scoring.backend.common;
+package com.scoring.backend.infra.logging;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import com.scoring.backend.config.RateLimitProperties;
-import com.scoring.backend.security.ClientIpResolver;
+import com.scoring.backend.infra.ClientIpResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

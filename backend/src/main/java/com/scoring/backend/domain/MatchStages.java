@@ -1,4 +1,4 @@
-package com.scoring.backend.common;
+package com.scoring.backend.domain;
 
 /**
  * match_record.stage_type 阶段类型常量（单一事实源）。

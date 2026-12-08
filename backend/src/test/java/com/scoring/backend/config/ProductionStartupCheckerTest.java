@@ -1,4 +1,4 @@
-package com.scoring.backend.common;
+package com.scoring.backend.config;
 
 import com.scoring.backend.config.AuthProperties;
 import com.scoring.backend.config.CorsProperties;

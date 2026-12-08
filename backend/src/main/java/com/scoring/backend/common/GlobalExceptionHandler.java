@@ -1,8 +1,8 @@
 package com.scoring.backend.common;
 
-import com.scoring.backend.security.TooManyRequestsException;
-import com.scoring.backend.security.UnauthorizedException;
-import com.scoring.backend.security.ForbiddenException;
+import com.scoring.backend.common.TooManyRequestsException;
+import com.scoring.backend.common.UnauthorizedException;
+import com.scoring.backend.common.ForbiddenException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;

@@ -1,6 +1,6 @@
-package com.scoring.backend.common;
+package com.scoring.backend.infra;
 
-import com.scoring.backend.security.ClientIpResolver;
+import com.scoring.backend.infra.ClientIpResolver;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 

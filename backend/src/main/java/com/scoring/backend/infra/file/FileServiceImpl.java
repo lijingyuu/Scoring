@@ -1,7 +1,7 @@
-package com.scoring.backend.service.impl;
+package com.scoring.backend.infra.file;
 
 import com.scoring.backend.config.UploadProperties;
-import com.scoring.backend.service.FileService;
+import com.scoring.backend.infra.file.FileService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
