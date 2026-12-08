@@ -1,4 +1,4 @@
-package com.scoring.backend.service.impl;
+package com.scoring.backend.infra.file;
 
 import com.scoring.backend.config.UploadProperties;
 import org.junit.jupiter.api.Test;

@@ -11,7 +11,7 @@ import com.scoring.backend.domain.vo.PcQrCodeVO;
 import com.scoring.backend.mapper.UserMapper;
 import com.scoring.backend.mapper.WebLoginSessionMapper;
 import com.scoring.backend.service.AuthService;
-import com.scoring.backend.service.wechat.WechatQrCodeClient;
+import com.scoring.backend.infra.wechat.WechatQrCodeClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

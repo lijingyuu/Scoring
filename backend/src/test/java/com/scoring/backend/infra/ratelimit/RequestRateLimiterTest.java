@@ -1,4 +1,4 @@
-package com.scoring.backend.common;
+package com.scoring.backend.infra.ratelimit;
 
 import org.junit.jupiter.api.Test;
 

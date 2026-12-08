@@ -1,4 +1,4 @@
-package com.scoring.backend.service.wechat;
+package com.scoring.backend.infra.wechat;
 
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.HttpRequest;

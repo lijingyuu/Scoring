@@ -9,7 +9,7 @@ import com.scoring.backend.domain.vo.AuthLoginVO;
 import com.scoring.backend.mapper.UserMapper;
 import com.scoring.backend.mapper.WebLoginSessionMapper;
 import com.scoring.backend.service.AuthService;
-import com.scoring.backend.service.wechat.WechatQrCodeClient;
+import com.scoring.backend.infra.wechat.WechatQrCodeClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

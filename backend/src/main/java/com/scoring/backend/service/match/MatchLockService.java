@@ -8,7 +8,7 @@ import com.scoring.backend.domain.entity.Tournament;
 import com.scoring.backend.domain.vo.MatchLockStatusVO;
 import com.scoring.backend.domain.vo.MatchLockVO;
 import com.scoring.backend.mapper.MatchRecordMapper;
-import com.scoring.backend.security.ForbiddenException;
+import com.scoring.backend.common.ForbiddenException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

@@ -1,6 +1,7 @@
-package com.scoring.backend.security;
+package com.scoring.backend.infra.ratelimit;
 
-import com.scoring.backend.common.RequestRateLimiter;
+import com.scoring.backend.common.TooManyRequestsException;
+import com.scoring.backend.infra.ratelimit.RequestRateLimiter;
 import com.scoring.backend.config.RateLimitProperties;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

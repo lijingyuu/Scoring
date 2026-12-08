@@ -1,6 +1,8 @@
-package com.scoring.backend.security;
+package com.scoring.backend.infra.ratelimit;
 
-import com.scoring.backend.common.RequestRateLimiter;
+import com.scoring.backend.common.TooManyRequestsException;
+import com.scoring.backend.infra.ClientIpResolver;
+import com.scoring.backend.infra.ratelimit.RequestRateLimiter;
 import com.scoring.backend.config.RateLimitProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

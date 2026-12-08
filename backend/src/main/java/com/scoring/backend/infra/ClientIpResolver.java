@@ -1,4 +1,4 @@
-package com.scoring.backend.security;
+package com.scoring.backend.infra;
 
 import jakarta.servlet.http.HttpServletRequest;
 

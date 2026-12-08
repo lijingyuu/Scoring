@@ -1,6 +1,7 @@
 package com.scoring.backend.security;
 
 import cn.hutool.core.util.StrUtil;
+import com.scoring.backend.common.UnauthorizedException;
 import org.springframework.stereotype.Component;
 
 @Component

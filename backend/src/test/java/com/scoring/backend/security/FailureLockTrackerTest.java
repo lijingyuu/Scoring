@@ -1,4 +1,4 @@
-package com.scoring.backend.common;
+package com.scoring.backend.security;
 
 import org.junit.jupiter.api.Test;
 

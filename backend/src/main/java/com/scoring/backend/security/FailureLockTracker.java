@@ -1,4 +1,4 @@
-package com.scoring.backend.common;
+package com.scoring.backend.security;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
