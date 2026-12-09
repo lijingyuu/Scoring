@@ -71,6 +71,7 @@
 | `web-20261028` | `c172843`（GitHub 线为 `14d4e89`，内容等价） | 2026-10-28 | ✅ | 排球裁判速用指南上线 product.eunomia.cc |
 | `web-20261130` | `1d97ff0`（与 `690c04c` 内容等价） | 2026-11-30 | 待核对 | 产品站截图 WebP 压缩（21.9 MB → 2.0 MB） |
 | `h5-20261209` | `1926d93`（`feat/h5`） | 2026-12-09 | ✅ | **H5 站点 app.eunomia.cc 首次上线**：release `20261209-104739`，certbot 签发证书（至 2027-03-09）；同日例行部署验证 release `20261209-104915`。nginx `eunomia-h5`：`/api/` 同源反代 8080、`assets/` 永久缓存、SPA 回退 |
+| `h5-20261209-2` | `f248d4c` | 2026-12-09 | ✅ | H5 登录页增加**微信扫码登录**（小程序码票据机制，`/auth/pc/qr-code` + 1.5s 轮询 `/auth/pc/status`；切后台暂停、回前台恢复）；release `20261209-111657`；例行部署路径二次验证未触发 certbot |
 
 ---
 
@@ -103,6 +104,7 @@ GitHub 与微信仓库在此之后经历历史重写，同内容提交哈希不�
 - **底版（12-09 定）**：`archive/wip-20261130`（`1d97ff0`）= 2.4.4 + 场分/局分术语统一 + UGC 削减 + V34 manualFields。新主线 **`feat/h5`** = 该底 + 9 个移植的后端结构重构提交 + README 冻结政策；后端全量 952 用例、前端 588 用例全绿
 - **第二波落地（12-09 晚，`feat/h5` tip `3455490`）**：① H5 账号密码登录/注册页（`d19b003`），移除 H5 下伪造 `__web_dev__` token 的死循环分支；② 2.4.4 契约快照测试（`9175f53`）：57 端点清单 `docs/testing/小程序2.4.4契约面.md`，52 端点 / 57 份 golden，`-Dcontract.write=true` 录制；③ dev 标准化 8 提交同步（仓库结构、测试基建移出 src、admin-web Windows 路径修复、docs 入口与归档、.obsidian 取消跟踪）+ 3 个文档修正重新应用；后端 967 / 前端 593 / admin-web 构建全绿。脚本布局随之改为 dev 版：后端唯一入口 `scripts/start-local.ps1`，`backend/start-local.*` 已删
 - **H5 站点上线（12-09）**：`https://app.eunomia.cc/` 200、`/api/v1/tournaments` `code:0`、HTTP→HTTPS 301、登录/注册链路经同域返回后端校验文案；www/api 站点不受影响。部署脚本 `scripts/deploy/deploy-h5.ps1`（本地）+ `deploy-h5-remote.sh`（服务器端）；本机 skill `eunomia-h5-release`。DNS A 记录由用户添加。**待办**：真机验证（横屏遮罩/音频/签名）与低风险比赛试用
+- **H5 微信扫码登录（12-09，`f248d4c`）**：复用 admin-web 的小程序码票据机制，扫码确认端为线上小程序 2.4.4 的 `pages/auth/pc-confirm`；后端未改。微信内网页授权 / 网站应用微信登录需企业主体（认证服务号 / 开放平台认证）且需 UnionID 打通（后端目前不存 unionid）——待主体类型确认后再议
 - **同日其余**：AI 导入全局每日任务预算 `e02b694`（默认 100，`LLM_DAILY_GLOBAL_JOBS`）；契约快照补齐 57/57（63 份 golden）`ac184f4`；`feat/h5` tip `1926d93`，后端 973 用例全绿
 - **UGC 削减已撤销（12-09）**：归档线上 UGC 削减（`bbe0f6c`，11-24）早于场分统一（`03e9a8f`，11-30）六天，不存在「场分已改、UGC 未入」的窗口；改为在 `feat/h5` 上 revert `bbe0f6c` 的 7 个前端文件（恢复头像上传、团体名单快速粘贴、完整录入），后端「头像可选」的放宽保留。无接口变化，2.4.4 契约不受影响
 - **分支**：队友 UI 重造保留为额外分支 `feat/ui-redesign`（远程 `acf18a3`，本地已重置为原版），**不作为 H5 底**；`refactor/backend-infra-import-split` 转为侧分支（UI 重造 + 重构组合存档）
