@@ -100,3 +100,74 @@ describe('auth profile editor', () => {
     expect(global.uni.getStorageSync('scoring_token')).toBe('fresh-token')
   })
 })
+
+describe('auth H5 password login', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('navigates to the login page and rejects when H5 has no token', async () => {
+    const auth = await loadAuthStore()
+    global.uni.navigateTo = vi.fn()
+
+    await expect(auth.ensureAuth()).rejects.toThrow('请先登录')
+    expect(global.uni.navigateTo).toHaveBeenCalledTimes(1)
+    expect(global.uni.navigateTo).toHaveBeenCalledWith(
+      expect.objectContaining({ url: '/pages/auth/login' })
+    )
+    expect(global.uni.login).not.toHaveBeenCalled()
+  })
+
+  it('returns the existing token on H5 without navigating', async () => {
+    const auth = await loadAuthStore()
+    global.uni.navigateTo = vi.fn()
+    auth.authState.token = 'h5-token'
+    global.uni.setStorageSync('scoring_token', 'h5-token')
+
+    await expect(auth.ensureAuth()).resolves.toBe('h5-token')
+    expect(global.uni.navigateTo).not.toHaveBeenCalled()
+    expect(global.uni.login).not.toHaveBeenCalled()
+  })
+
+  it('loginWithPassword stores the token on success', async () => {
+    const auth = await loadAuthStore()
+    request.mockResolvedValueOnce({ token: 'pw-token', profileCompleted: true })
+
+    const token = await auth.loginWithPassword('alice', 'secret')
+
+    expect(request).toHaveBeenCalledWith('/api/v1/auth/password-login', {
+      method: 'POST',
+      data: { username: 'alice', password: 'secret' },
+      silent: true,
+    })
+    expect(token).toBe('pw-token')
+    expect(auth.authState.token).toBe('pw-token')
+    expect(global.uni.getStorageSync('scoring_token')).toBe('pw-token')
+  })
+
+  it('loginWithPassword clears the token and rethrows the backend message on failure', async () => {
+    const auth = await loadAuthStore()
+    auth.authState.token = 'stale-token'
+    global.uni.setStorageSync('scoring_token', 'stale-token')
+    request.mockRejectedValueOnce(new Error('用户名或密码错误'))
+
+    await expect(auth.loginWithPassword('alice', 'wrong')).rejects.toThrow('用户名或密码错误')
+    expect(global.uni.removeStorageSync).toHaveBeenCalledWith('scoring_token')
+    expect(auth.authState.token).toBe('')
+  })
+
+  it('registerWithPassword posts the nickname and stores the token', async () => {
+    const auth = await loadAuthStore()
+    request.mockResolvedValueOnce({ token: 'reg-token', profileCompleted: false })
+
+    const token = await auth.registerWithPassword('bob_1', 'secret', '鲍勃')
+
+    expect(request).toHaveBeenCalledWith('/api/v1/auth/register', {
+      method: 'POST',
+      data: { username: 'bob_1', password: 'secret', nickname: '鲍勃' },
+      silent: true,
+    })
+    expect(token).toBe('reg-token')
+    expect(global.uni.getStorageSync('scoring_token')).toBe('reg-token')
+  })
+})

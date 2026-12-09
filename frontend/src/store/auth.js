@@ -3,7 +3,7 @@ import { request, uploadAvatar, setUnauthorizedHandler } from '@/utils/request'
 
 const TOKEN_KEY = 'scoring_token'
 
-function isWebDevMode() {
+function isH5() {
   try {
     return typeof window !== 'undefined' && typeof document !== 'undefined'
   } catch (_) {
@@ -72,7 +72,7 @@ function promptIncompleteProfileOnce() {
 }
 
 async function fetchProfile() {
-  if (!loadToken() && !isWebDevMode()) return null
+  if (!loadToken()) return null
 
   try {
     const profile = await request('/api/v1/users/me', { method: 'GET', silent: true })
@@ -81,7 +81,7 @@ async function fetchProfile() {
   } catch (error) {
     if (shouldResetToken(error?.message)) {
       setToken('')
-      if (!isWebDevMode()) {
+      if (!isH5()) {
         await ensureAuth()
         const profile = await request('/api/v1/users/me', { method: 'GET', silent: true })
         applyProfile(profile)
@@ -94,13 +94,39 @@ async function fetchProfile() {
 
 export { fetchProfile }
 
+// H5 登录跳转防连击：401 自动重登与并发调用同时触发时只 navigateTo 一次，
+// 且当前页已是登录页（route 命中）时不再重复压栈。
+let navigatingToLogin = false
+
+function navigateToLoginOnce() {
+  if (navigatingToLogin) return
+  try {
+    const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
+    const current = pages.length ? pages[pages.length - 1] : null
+    if (current && current.route === 'pages/auth/login') return
+  } catch (_) {
+    // getCurrentPages 不可用时跳过当前页判断
+  }
+  navigatingToLogin = true
+  uni.navigateTo({
+    url: '/pages/auth/login',
+    complete: () => {
+      navigatingToLogin = false
+    },
+  })
+}
+
 export async function ensureAuth() {
-  if (isWebDevMode()) {
-    if (!state.token) {
-      state.token = '__web_dev__'
-      uni.setStorageSync(TOKEN_KEY, state.token)
-    }
-    return state.token
+  if (isH5()) {
+    if (loadToken()) return state.token
+    if (ensureAuthPromise) return ensureAuthPromise
+
+    navigateToLoginOnce()
+    ensureAuthPromise = Promise.reject(new Error('请先登录'))
+    ensureAuthPromise.finally(() => {
+      ensureAuthPromise = null
+    }).catch(() => {})
+    return ensureAuthPromise
   }
 
   if (loadToken()) return state.token
@@ -146,6 +172,51 @@ export async function ensureAuth() {
   })
 
   return ensureAuthPromise
+}
+
+// H5 账号密码登录/注册：与微信登录分支同为「成功置 token + 资料态并提示补全，失败清 token 抛错」。
+export async function loginWithPassword(username, password) {
+  try {
+    const data = await request('/api/v1/auth/password-login', {
+      method: 'POST',
+      data: { username, password },
+      silent: true,
+    })
+
+    if (!data?.token) {
+      throw new Error('登录失败：后端没有返回 token')
+    }
+
+    setToken(data.token)
+    state.profileCompleted = !!data.profileCompleted
+    promptIncompleteProfileOnce()
+    return data.token
+  } catch (error) {
+    setToken('')
+    throw error
+  }
+}
+
+export async function registerWithPassword(username, password, nickname) {
+  try {
+    const data = await request('/api/v1/auth/register', {
+      method: 'POST',
+      data: { username, password, nickname },
+      silent: true,
+    })
+
+    if (!data?.token) {
+      throw new Error('注册失败：后端没有返回 token')
+    }
+
+    setToken(data.token)
+    state.profileCompleted = !!data.profileCompleted
+    promptIncompleteProfileOnce()
+    return data.token
+  } catch (error) {
+    setToken('')
+    throw error
+  }
 }
 
 // 主动引导和具体操作拦截共用同一个资料弹窗；只有拦截具体操作时才创建等待 Promise。
