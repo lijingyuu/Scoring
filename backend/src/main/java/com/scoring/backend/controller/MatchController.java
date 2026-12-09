@@ -1,12 +1,14 @@
 package com.scoring.backend.controller;
 
 import com.scoring.backend.common.ApiResponse;
+import com.scoring.backend.domain.dto.DecideTeamMatchWinnerReq;
 import com.scoring.backend.domain.dto.FinishMatchReq;
 import com.scoring.backend.domain.dto.MatchLockReq;
 import com.scoring.backend.domain.dto.SaveMatchEventsReq;
 import com.scoring.backend.domain.dto.SaveMatchLineupConfigReq;
 import com.scoring.backend.domain.dto.SaveMatchReportMetaReq;
 import com.scoring.backend.domain.dto.SaveTeamMatchLineupReq;
+import com.scoring.backend.domain.dto.VoidTeamMatchItemReq;
 import com.scoring.backend.domain.vo.MatchLineupConfigVO;
 import com.scoring.backend.domain.vo.MatchLockStatusVO;
 import com.scoring.backend.domain.vo.MatchLockVO;
@@ -17,6 +19,7 @@ import com.scoring.backend.security.AuthContext;
 import com.scoring.backend.security.AuthGuard;
 import com.scoring.backend.service.MatchService;
 import com.scoring.backend.service.TeamMatchService;
+import com.scoring.backend.service.match.MatchSettlementService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -116,6 +119,20 @@ public class MatchController {
                                              @RequestHeader(value = MATCH_LOCK_TOKEN_HEADER, required = false) String lockToken) {
         matchService.settleTeamMatch(authGuard.requireUserId(), id, lockToken);
         return ApiResponse.ok();
+    }
+
+    /** 团体赛子项作废（双方退赛）：子项计入已处理但双方不得分；父场打平挂起时返回 tie=true */
+    @PutMapping("/{id}/void")
+    public ApiResponse<MatchSettlementService.VoidResult> voidTeamMatchItem(@PathVariable("id") String id,
+                                                                            @Valid @RequestBody VoidTeamMatchItemReq req) {
+        return ApiResponse.ok(matchService.voidTeamMatchItem(authGuard.requireUserId(), id, req.getReason()));
+    }
+
+    /** 团体赛父场胜方指定：全部子项已处理且打平挂起后，由后台指定 left/right 胜方并走晋级传播 */
+    @PutMapping("/{id}/team-match/decide")
+    public ApiResponse<MatchSettlementService.DecideResult> decideTeamMatchWinner(@PathVariable("id") String id,
+                                                                                  @Valid @RequestBody DecideTeamMatchWinnerReq req) {
+        return ApiResponse.ok(matchService.decideTeamMatchWinner(authGuard.requireUserId(), id, req.getWinnerSide(), req.getReason()));
     }
 
     @PutMapping("/{id}/lineup-config")

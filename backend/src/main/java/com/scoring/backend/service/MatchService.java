@@ -5,6 +5,7 @@ import com.scoring.backend.domain.dto.MatchLockReq;
 import com.scoring.backend.domain.dto.SaveMatchEventsReq;
 import com.scoring.backend.domain.dto.SaveMatchLineupConfigReq;
 import com.scoring.backend.domain.dto.SaveMatchReportMetaReq;
+import com.scoring.backend.service.match.MatchSettlementService;
 import com.scoring.backend.domain.vo.MatchLineupConfigVO;
 import com.scoring.backend.domain.vo.MatchLockStatusVO;
 import com.scoring.backend.domain.vo.MatchLockVO;
@@ -20,6 +21,12 @@ public interface MatchService {
 
     void restartMatch(String userId, String matchId);
     void restartMatch(String userId, String matchId, String lockToken);
+
+    /** 团体赛子项作废（双方退赛），见 {@link MatchSettlementService#voidTeamMatchItem} */
+    MatchSettlementService.VoidResult voidTeamMatchItem(String userId, String childMatchId, String reason);
+
+    /** 团体赛父场胜方指定（打平挂起后），见 {@link MatchSettlementService#decideTeamMatchWinner} */
+    MatchSettlementService.DecideResult decideTeamMatchWinner(String userId, String parentMatchId, String winnerSide, String reason);
 
     void saveMatchEvents(String userId, String matchId, SaveMatchEventsReq req);
     void saveMatchEvents(String userId, String matchId, SaveMatchEventsReq req, String lockToken);

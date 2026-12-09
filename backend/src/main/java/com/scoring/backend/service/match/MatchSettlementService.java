@@ -5,6 +5,8 @@ import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.scoring.backend.common.ConflictException;
+import com.scoring.backend.common.ForbiddenException;
 import com.scoring.backend.domain.dto.FinishMatchReq;
 import com.scoring.backend.domain.entity.MatchEvent;
 import com.scoring.backend.domain.entity.MatchLineupConfig;
@@ -24,6 +26,8 @@ import com.scoring.backend.mapper.TournamentMapper;
 import com.scoring.backend.mapper.TournamentDivisionMapper;
 import com.scoring.backend.mapper.TournamentQualificationOverrideMapper;
 import com.scoring.backend.service.impl.TournamentRuleResolver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,9 +55,15 @@ import java.util.Set;
 @Service
 public class MatchSettlementService {
 
+    private static final Logger log = LoggerFactory.getLogger(MatchSettlementService.class);
+
     private static final int STAGE_GROUP = 0;
     private static final int STAGE_KNOCKOUT = 1;
     private static final int STAGE_TEAM_CHILD = 2;
+
+    /** 团体赛子项作废（双方退赛）时写入 team_match_item.winner_side / 子场 retired_side 的固定值 */
+    private static final String TEAM_MATCH_VOID_SIDE = "void";
+    private static final String TEAM_MATCH_BOTH_RETIRED = "both";
 
     private final MatchRecordMapper matchRecordMapper;
     private final TournamentMapper tournamentMapper;
@@ -361,6 +371,189 @@ public class MatchSettlementService {
         return lockedDivisions;
     }
 
+    /** 团体赛父场结算结果：SETTLED=已结算 / PENDING=子项未全部处理 / TIE=全部子项已处理但胜项数打平（父场挂起，等后台指定胜方） */
+    enum SettleResult { SETTLED, PENDING, TIE }
+
+    /**
+     * 团体赛子项作废（双方退赛）：该子项双方都不得分但计入父场已处理子项，父场照常结算；
+     * 若因此父场胜项数打平（x:y），自动路径不抛异常、父场保持未完赛挂起，等管理员
+     * {@link #decideTeamMatchWinner} 指定胜方。返回 parentSettled/tie 供后台 UI 提示。
+     *
+     * 锁序与 finish 一致：父场行锁 → 子场行锁；权限口径复用 requireMatchRestartOperator（403）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public VoidResult voidTeamMatchItem(String userId, String childMatchId, String reason) {
+        if (StrUtil.isBlank(reason)) {
+            throw new IllegalArgumentException("作废原因不能为空");
+        }
+        if (reason.length() > 200) {
+            throw new IllegalArgumentException("作废原因不能超过200字");
+        }
+        TeamMatchItem item = findTeamChildItem(childMatchId);
+        if (item == null || StrUtil.isBlank(item.getMatchId())) {
+            throw new IllegalArgumentException("该比赛不是团体赛子场，无法作废");
+        }
+        // 锁序：父场行锁 → 子场行锁（与 finishMatchInternal / restartMatch 一致，防 AB-BA 死锁）
+        MatchRecord parent = requireMatchForUpdate(item.getMatchId());
+        MatchRecord child = requireMatchForUpdate(childMatchId);
+
+        Tournament tournament = requireVoidDecideOperator(userId, child);
+        if (Integer.valueOf(2).equals(parent.getStatus()) || Integer.valueOf(3).equals(parent.getStatus())) {
+            throw new ConflictException("父场已完赛，请先重开父场");
+        }
+        ensureChildVoidable(child);
+        try {
+            reportAssembler.ensureReportNotSealed(childMatchId);
+        } catch (IllegalArgumentException e) {
+            throw new ConflictException("该子场战报已封存，无法作废");
+        }
+        requireNoForeignActiveLock(parent, userId);
+        requireNoForeignActiveLock(child, userId);
+
+        // 子场：作废态。winnerId/gameScores 必须显式置空（updateById 忽略 null，弃权完赛的旧胜者/局分要清掉）
+        matchRecordMapper.update(null, new LambdaUpdateWrapper<MatchRecord>()
+                .eq(MatchRecord::getId, childMatchId)
+                .set(MatchRecord::getStatus, 2)
+                .set(MatchRecord::getWinnerId, null)
+                .set(MatchRecord::getLeftGameWins, 0)
+                .set(MatchRecord::getRightGameWins, 0)
+                .set(MatchRecord::getGameScores, null)
+                .set(MatchRecord::getScoreDisplay, "双方退赛")
+                .set(MatchRecord::getRetiredSide, TEAM_MATCH_BOTH_RETIRED));
+        matchLockService.clearMatchLock(childMatchId);
+
+        TeamMatchItem updateItem = new TeamMatchItem();
+        updateItem.setId(item.getId());
+        updateItem.setStatus(2);
+        updateItem.setWinnerSide(TEAM_MATCH_VOID_SIDE);
+        teamMatchItemMapper.updateById(updateItem);
+
+        SettleResult settleResult = settleParentTeamMatch(parent, tournament, false);
+
+        // 父场比分读结算后的最新快照（未结算/挂起时 scoreDisplay 为 null）
+        MatchRecord freshParent = matchRecordMapper.selectById(parent.getId());
+        VoidResult result = new VoidResult();
+        result.setParentMatchId(parent.getId());
+        result.setParentSettled(settleResult == SettleResult.SETTLED);
+        result.setTie(settleResult == SettleResult.TIE);
+        result.setScoreDisplay(freshParent == null ? null : freshParent.getScoreDisplay());
+        return result;
+    }
+
+    /**
+     * 团体赛父场胜方指定（后台）：前置条件 = 父场未完赛、全部子项已处理且胜项数打平（x:y）。
+     * 写入 winnerId / 局分 / status=2 / scoreDisplay="x:y（后台判定）"，并走晋级传播链。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public DecideResult decideTeamMatchWinner(String userId, String parentMatchId, String winnerSide, String reason) {
+        if (StrUtil.isBlank(reason)) {
+            throw new IllegalArgumentException("判定原因不能为空");
+        }
+        if (reason.length() > 200) {
+            throw new IllegalArgumentException("判定原因不能超过200字");
+        }
+        if (!"left".equals(winnerSide) && !"right".equals(winnerSide)) {
+            throw new IllegalArgumentException("获胜方参数不合法，只能为 left 或 right");
+        }
+        MatchRecord parent = requireMatchForUpdate(parentMatchId);
+        Tournament tournament = requireVoidDecideOperator(userId, parent);
+        if (Integer.valueOf(2).equals(parent.getStatus()) || Integer.valueOf(3).equals(parent.getStatus())) {
+            throw new ConflictException("父场已完赛，无需再指定胜方");
+        }
+        requireNoForeignActiveLock(parent, userId);
+
+        TeamMatchScore score = countTeamMatchScore(parentMatchId);
+        if (score.totalItems == 0) {
+            throw new IllegalArgumentException("未找到团体赛阵容数据");
+        }
+        if (score.finishedCount < score.totalItems) {
+            throw new ConflictException("仍有未处理子项，无法指定父场胜方");
+        }
+        if (score.leftWins != score.rightWins) {
+            throw new ConflictException("无需判定：当前 " + score.leftWins + ":" + score.rightWins);
+        }
+
+        String winnerId = "left".equals(winnerSide) ? parent.getLeftPlayerId() : parent.getRightPlayerId();
+        if (StrUtil.isBlank(winnerId)) {
+            throw new IllegalStateException("parent team match winner participant is missing");
+        }
+
+        String scoreDisplay = score.leftWins + ":" + score.rightWins + "（后台判定）";
+        MatchRecord updateParent = new MatchRecord();
+        updateParent.setId(parent.getId());
+        updateParent.setScoreDisplay(scoreDisplay);
+        updateParent.setWinnerId(winnerId);
+        updateParent.setLeftGameWins(score.leftWins);
+        updateParent.setRightGameWins(score.rightWins);
+        updateParent.setStatus(2);
+        matchRecordMapper.updateById(updateParent);
+        matchLockService.clearMatchLock(parentMatchId);
+
+        propagateFinishedMatch(parent, tournament, winnerId);
+
+        DecideResult result = new DecideResult();
+        result.setWinnerId(winnerId);
+        result.setScoreDisplay(scoreDisplay);
+        return result;
+    }
+
+    /** 权限失败语义是「无权操作」而非「参数错误」：守卫抛 IllegalArgumentException 时转 ForbiddenException(403)（同 MatchLockService 口径） */
+    private Tournament requireVoidDecideOperator(String userId, MatchRecord match) {
+        try {
+            return matchAccessGuard.requireMatchRestartOperator(userId, match);
+        } catch (IllegalArgumentException e) {
+            throw new ForbiddenException(e.getMessage());
+        }
+    }
+
+    /** 子场可作废：未完赛，或单方弃权完赛（retired_side 为 left/right 且无局分）；已正常打完（有局分）拒绝 */
+    private void ensureChildVoidable(MatchRecord child) {
+        boolean finished = Integer.valueOf(2).equals(child.getStatus()) || Integer.valueOf(3).equals(child.getStatus());
+        if (!finished) {
+            return;
+        }
+        boolean singleSideForfeit = ("left".equals(child.getRetiredSide()) || "right".equals(child.getRetiredSide()))
+                && StrUtil.isBlank(child.getGameScores());
+        if (!singleSideForfeit) {
+            throw new IllegalArgumentException("该子场已正常完赛，不能作废");
+        }
+    }
+
+    /** 他人活动执裁锁在场 → 409；本账号自己的锁放行（无需 token，语义同 restart 的锁会话） */
+    private void requireNoForeignActiveLock(MatchRecord match, String userId) {
+        if (matchLockService.isLockActive(match) && !StrUtil.equals(match.getLockedByUserId(), userId)) {
+            throw new ConflictException("比赛 " + match.getId() + " 正在被他人执裁，无法操作");
+        }
+    }
+
+    /** 团体赛子项作废（双方退赛）结果：parentSettled=父场已结算，tie=打平挂起待后台指定胜方 */
+    public static class VoidResult {
+        private String parentMatchId;
+        private boolean parentSettled;
+        private boolean tie;
+        private String scoreDisplay;
+
+        public String getParentMatchId() { return parentMatchId; }
+        public void setParentMatchId(String parentMatchId) { this.parentMatchId = parentMatchId; }
+        public boolean isParentSettled() { return parentSettled; }
+        public void setParentSettled(boolean parentSettled) { this.parentSettled = parentSettled; }
+        public boolean isTie() { return tie; }
+        public void setTie(boolean tie) { this.tie = tie; }
+        public String getScoreDisplay() { return scoreDisplay; }
+        public void setScoreDisplay(String scoreDisplay) { this.scoreDisplay = scoreDisplay; }
+    }
+
+    /** 父场胜方指定结果 */
+    public static class DecideResult {
+        private String winnerId;
+        private String scoreDisplay;
+
+        public String getWinnerId() { return winnerId; }
+        public void setWinnerId(String winnerId) { this.winnerId = winnerId; }
+        public String getScoreDisplay() { return scoreDisplay; }
+        public void setScoreDisplay(String scoreDisplay) { this.scoreDisplay = scoreDisplay; }
+    }
+
     private void finishParentTeamMatchIfSettled(TeamMatchItem finishedItem, Tournament tournament) {
         if (finishedItem == null || StrUtil.isBlank(finishedItem.getMatchId())) {
             return;
@@ -370,9 +563,9 @@ public class MatchSettlementService {
         settleParentTeamMatch(parent, tournament, false);
     }
 
-    private void settleParentTeamMatch(MatchRecord parent, Tournament tournament, boolean directSettlement) {
+    private SettleResult settleParentTeamMatch(MatchRecord parent, Tournament tournament, boolean directSettlement) {
         if (parent == null || Integer.valueOf(2).equals(parent.getStatus()) || Integer.valueOf(3).equals(parent.getStatus())) {
-            return;
+            return SettleResult.SETTLED;
         }
         TeamMatchScore score = countTeamMatchScore(parent.getId());
         if (score.totalItems == 0) {
@@ -396,12 +589,19 @@ public class MatchSettlementService {
                 throw new IllegalArgumentException("团体赛需全部子项完赛后才能结算，除非淘汰赛阶段一方已获得 " + winThreshold + " 胜");
             }
         } else if (!allFinished) {
-            return;
+            return SettleResult.PENDING;
         }
 
         String winnerSide = score.leftWins > score.rightWins ? "left" : score.rightWins > score.leftWins ? "right" : null;
         if (winnerSide == null) {
-            throw new IllegalStateException("team match winner cannot be resolved");
+            // 子项作废（winner_side="void"）计入已处理后可能出现 x:y 打平：不再抛异常炸掉整条事务
+            // （自动路径会把子场完赛一起回滚），改为：自动路径告警后父场挂起等后台 decide，显式路径返回可读 409。
+            if (directSettlement) {
+                throw new ConflictException("子项作废导致双方胜项数打平（" + score.leftWins + ":" + score.rightWins + "），请在后台指定父场胜方");
+            }
+            log.warn("team match tie after void item, parent left unsettled: matchId={}, score={}:{}, waiting for admin decide",
+                    parent.getId(), score.leftWins, score.rightWins);
+            return SettleResult.TIE;
         }
         String winnerId = "left".equals(winnerSide) ? parent.getLeftPlayerId() : parent.getRightPlayerId();
         if (StrUtil.isBlank(winnerId)) {
@@ -418,6 +618,7 @@ public class MatchSettlementService {
         matchRecordMapper.updateById(updateParent);
 
         propagateFinishedMatch(parent, tournament, winnerId);
+        return SettleResult.SETTLED;
     }
 
     private TeamMatchScore countTeamMatchScore(String matchId) {
@@ -436,6 +637,9 @@ public class MatchSettlementService {
                 finishedCount++;
             } else if ("right".equals(item.getWinnerSide())) {
                 rightWins++;
+                finishedCount++;
+            } else if (TEAM_MATCH_VOID_SIDE.equals(item.getWinnerSide())) {
+                // 作废子项：双方都不得分，但计入已处理，父场可据此结算（或打平挂起待后台判定）
                 finishedCount++;
             }
         }

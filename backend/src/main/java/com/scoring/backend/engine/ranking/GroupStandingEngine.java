@@ -179,6 +179,14 @@ public class GroupStandingEngine {
                 ids.add(match.getLeftPlayerId());
             } else if ("right".equals(retiredSide) && !isBlank(match.getRightPlayerId())) {
                 ids.add(match.getRightPlayerId());
+            } else if ("both".equals(retiredSide)) {
+                // 团体赛子项作废（双方退赛）：双方均视为退赛，不参与排名统计
+                if (!isBlank(match.getLeftPlayerId())) {
+                    ids.add(match.getLeftPlayerId());
+                }
+                if (!isBlank(match.getRightPlayerId())) {
+                    ids.add(match.getRightPlayerId());
+                }
             }
         }
         return ids;

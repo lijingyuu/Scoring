@@ -174,6 +174,18 @@ public class MatchServiceImpl implements MatchService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public MatchSettlementService.VoidResult voidTeamMatchItem(String userId, String childMatchId, String reason) {
+        return settlementService.voidTeamMatchItem(userId, childMatchId, reason);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public MatchSettlementService.DecideResult decideTeamMatchWinner(String userId, String parentMatchId, String winnerSide, String reason) {
+        return settlementService.decideTeamMatchWinner(userId, parentMatchId, winnerSide, reason);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public void restartMatch(String userId, String matchId) {
         settlementService.restartMatch(userId, matchId);
     }

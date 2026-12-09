@@ -1628,6 +1628,101 @@ GET /api/v1/matches/{id}/lock-status  🔒
 
 ---
 
+### 6.16 作废团体赛子项（双方退赛）
+
+```
+PUT /api/v1/matches/{id}/void  🔒
+```
+
+> `{id}` 为**团体赛子场**（`team_match_item.child_match_id`）的 `match_record.id`。语义：某子项双方退赛 = 该子项**作废（void）**——谁都不得分，但算「已处理」，父场照常结算。
+>
+> 副作用：子场置 `status=2, winner_id=null, left/right_game_wins=0, game_scores=null, score_display="双方退赛", retired_side="both"`；对应 `team_match_item` 置 `status=2, winner_side="void"`（小程序 2.4.4 读 `winnerSide` 非空即隐藏状态胶囊、`childScoreDisplay` 直显「双方退赛」，无需发版）。随后父场照常走结算：若作废导致全部子项已处理且胜项数打平（x:y），父场**不再自动结算也不报错**，保持未完赛挂起（响应 `tie=true`），等管理员用 [6.17](#617-指定父场胜方后台) 指定胜方。
+>
+> 锁序与 finish 一致（父场行锁 → 子场行锁）；父场或子场存在**他人活动执裁锁**时 409。权限：未完赛子场创建者/ADMIN/SCORER 可作废，弃权完赛子场仅创建者/ADMIN（同 restart 双级口令模型，无权限返回 **403**）。
+
+**请求体** — `VoidTeamMatchItemReq`
+
+```json
+{ "reason": "双方均弃权退赛" }
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `reason` | string | **是** | 作废原因，≤200 字 |
+
+**响应** — `VoidResult`
+
+```json
+{
+  "parentMatchId": "p123",
+  "parentSettled": false,
+  "tie": true,
+  "scoreDisplay": null
+}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `parentMatchId` | string | 所属父场 id |
+| `parentSettled` | boolean | 本次作废后父场是否已结算（如 3:1 时第 5 项作废 → `true`，`scoreDisplay="3:1"`） |
+| `tie` | boolean | 全部子项已处理但胜项数打平、父场挂起待后台指定胜方 |
+| `scoreDisplay` | string\|null | 父场已结算时的比分文本（如 `"3:1"`）；未结算/挂起为 `null` |
+
+**错误码**
+
+| 状态码 | 场景 | 文案示例 |
+|--------|------|----------|
+| 400 | 非团体赛子场 | 「该比赛不是团体赛子场，无法作废」 |
+| 400 | 子场已正常完赛（有局分） | 「该子场已正常完赛，不能作废」 |
+| 400 | 原因缺失 / 超 200 字 | 「作废原因不能为空」 |
+| 403 | 非创建者且无对应角色授权 | 「仅创建者或裁判可以修改该场比赛」 |
+| 409 | 父场已完赛 | 「父场已完赛，请先重开父场」 |
+| 409 | 子场战报已封存 | 「该子场战报已封存，无法作废」 |
+| 409 | 他人执裁中 | 「比赛 {id} 正在被他人执裁，无法操作」 |
+
+---
+
+### 6.17 指定父场胜方（后台）
+
+```
+PUT /api/v1/matches/{id}/team-match/decide  🔒
+```
+
+> `{id}` 为**团体赛父场** id。前置条件：父场未完赛、**全部子项已处理**（含作废）且胜项数打平（x:y）。写父场 `status=2, winner_id, left/right_game_wins=x:y, score_display="x:y（后台判定）"`，并走既有晋级传播链（淘汰赛胜者填入下一场槽位、组别/赛事完赛判定）。
+
+**请求体** — `DecideTeamMatchWinnerReq`
+
+```json
+{ "winnerSide": "left", "reason": "评审裁定 left 队晋级" }
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `winnerSide` | string | **是** | `left` 或 `right` |
+| `reason` | string | **是** | 判定原因，≤200 字 |
+
+**响应** — `DecideResult`
+
+```json
+{
+  "winnerId": "participant-id-xxx",
+  "scoreDisplay": "2:2（后台判定）"
+}
+```
+
+**错误码**
+
+| 状态码 | 场景 | 文案示例 |
+|--------|------|----------|
+| 400 | winnerSide 非法 / 原因缺失 / 非团体赛父场 | 「获胜方参数不合法，只能为 left 或 right」 |
+| 403 | 非创建者且无对应角色授权 | 「仅创建者或裁判可以修改该场比赛」 |
+| 409 | 并非打平（无需判定） | 「无需判定：当前 3:1」 |
+| 409 | 子项未全部处理 | 「仍有未处理子项，无法指定父场胜方」 |
+| 409 | 父场已完赛 | 「父场已完赛，无需再指定胜方」 |
+| 409 | 他人执裁中 | 「比赛 {id} 正在被他人执裁，无法操作」 |
+
+---
+
 ## 7. 枚举字典
 
 ### 7.1 运动类型 (`sportType`)
@@ -1906,6 +2001,8 @@ GET /api/v1/matches/{id}/lock-status  🔒
 | 56 | `GET` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 草稿详情（中间 Schema + 映射失败项） |
 | 57 | `PUT` | `/api/v1/tournament-import/drafts/{id}` | 🔒 | 复核页增量保存（整份中间 Schema 覆盖） |
 | 58 | `POST` | `/api/v1/tournament-import/drafts/{id}/submit` | 🔒 | 校验通过后提交建赛 |
+| 59 | `PUT` | `/api/v1/matches/{id}/void` | 🔒 | 作废团体赛子项（双方退赛），见 6.16 |
+| 60 | `PUT` | `/api/v1/matches/{id}/team-match/decide` | 🔒 | 团体赛父场打平挂起后指定胜方（后台），见 6.17 |
 
 ---
 
