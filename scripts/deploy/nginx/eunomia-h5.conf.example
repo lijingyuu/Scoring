@@ -1,0 +1,63 @@
+# H5（app.eunomia.cc）站点配置样例
+# 内容 = frontend/dist/build/h5 的静态托管 + /api/ 同源反代本机后端。
+#
+# 实际生效配置由 scripts/deploy/deploy-h5-remote.sh（deploy-h5.ps1 上传执行）在服务器生成：
+#   /etc/nginx/sites-available/eunomia-h5（sites-enabled 软链启用）
+# - 首次部署：只写 80 端口的 server 块，随后 certbot --nginx 追加 443 与 80→443 跳转；
+# - 例行部署：证书已存在，脚本直接生成下面这份完整配置（80 跳转 + 443），不再调用 certbot。
+# 本文件只是对照用的样例，修改请改 deploy-h5-remote.sh。
+
+server {
+    listen 80;
+    server_name app.eunomia.cc;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name app.eunomia.cc;
+
+    ssl_certificate /etc/letsencrypt/live/app.eunomia.cc/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/app.eunomia.cc/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+
+    root /opt/scoring/web/h5/current;
+    index index.html;
+
+    # 头像等上传的余量（后端 multipart 上限更小，以先触发的为准）
+    client_max_body_size 20m;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:8080/api/;
+        proxy_set_header Host $host;
+        # X-Real-IP 是后端 ClientIpResolver 在 trust=true 时唯一采信的头（见 ClientIpResolver 注释）
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # AI 导入轮询 / 大文件读取放宽
+        proxy_read_timeout 180s;
+    }
+
+    # 带 hash 的构建产物：永久缓存
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    # index.html 与不带 hash 的 static/（音频/字体）：每次协商校验，发版即生效
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+
+    location /static/ {
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+
+    # SPA 回退：未知路径交给 index.html
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

@@ -11,7 +11,7 @@
 |---|---|---|
 | 后端 Spring Boot | `backend/` | `scripts/start-local.ps1`（或 `cd backend && mvn spring-boot:run`，需 MySQL 8.0 + `backend/local-env.ps1`，见下） |
 | 前端 uni-app 小程序 | `frontend/` | `cd frontend && npm install && npm run dev:mp-weixin`（微信开发者工具导入 `frontend/dist/dev/mp-weixin/`） |
-| H5 开发 | `frontend/` | `cd frontend && npm run dev:h5`（Vite 代理 `/api` → `127.0.0.1:8080`） |
+| H5 开发 | `frontend/` | `cd frontend && npm run dev:h5`（Vite 代理 `/api` → `127.0.0.1:8080`）。生产以 `app.eunomia.cc` 独立域名部署，见 `scripts/deploy/deploy-h5.ps1`。 |
 | Web 后台 | `web/admin-web/` | `cd web/admin-web && npm install && npm run dev`（http://localhost:5173） |
 | 产品介绍站 | `web/product-web/` | 纯静态，`deploy-product-web.ps1` 发布（`web/tech-web/` 技术导览站同类：`deploy-tech-web.ps1`） |
 
@@ -89,7 +89,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
 
 ## 部署
 
-四个域名 + 微信小程序，全部发布资产集中在 `scripts/deploy/`：
+五个域名 + 微信小程序，全部发布资产集中在 `scripts/deploy/`：
 
 | 端 | 域名 | 服务器落地 | 发布脚本 |
 |---|---|---|---|
@@ -97,6 +97,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
 | admin-web | `www.eunomia.cc` | `/opt/scoring/web/admin/releases` + `current` | `deploy-web.ps1` |
 | product-web | `product.eunomia.cc` | `/opt/scoring/web/product/releases` + `current` | `deploy-product-web.ps1` |
 | tech-web | `tech.eunomia.cc` | `/opt/scoring/web/tech/releases` + `current` | `deploy-tech-web.ps1` |
+| H5 | `app.eunomia.cc` | `/opt/scoring/web/h5/releases` + `current` | `deploy-h5.ps1` |
 | 小程序 | —（微信平台） | 无服务器，`build:mp-weixin` 后经微信开发者工具上传审核 | `prepare-release.ps1` 校验产物 |
 
 生产服务器：`47.101.156.6`（Ubuntu 22.04，无 Docker，jar 直部署）。详见 [`docs/架构.md`](docs/架构.md) 部署一节。
