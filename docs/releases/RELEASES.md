@@ -63,4 +63,91 @@
 | `20261124-152203` | 待核对（含 `0819736` AI 建赛 P1） | **V33** | 2026-11-24 15:22 | ✅ | 2026-12-09 预检：服务器 `/opt/scoring/app/releases/20261124-152203` 为当前运行版；`flyway_schema_history` V33 成功于 15:22:22 | **此前台账记"最后部署 10-28"有误，实为 11-24 已发**；生产数据快照（12-09）：242 用户 / 85 赛事 / 3,809 场比赛 |
 
 | `20261209-201437` | `fbdc393`（feat/h5） | **V34 + V35 + V36**（后两者来自未 clean 的 target 残留，见 §4.5） | 2026-12-09 20:14 | ✅ | Flyway 日志 "Successfully applied 3 migrations"；`flyway_schema_history` V34 success 20:14:56；探测：/tournaments code 0、新端点未登录 401、/auth/wechat-login 400 业务文案、H5 同源 POST code 0 | 备份 `scoring_mvp-20261209-201437.sql.gz`；tag `be/20261209-201437`；内容：编排器拆分、全局 LLM 预算、团体赛子项作废/父场判定；回滚目标 `20261124-152203` |
-> **已发版（2026-12-09 20:14，见上表）**。原计划说明保留：
+> **已发版（2026-12-09 20:14，见上表）**。原计划说明保留：`feat/h5`（`fbdc393`）后端相对生产的差异 = **仅一个迁移 V34**（manualFields，纯加法）+ 12 月全部改动（编排器拆分、全局 LLM 日预算、团体赛子项作废/父场判定）；**admin-web 必须同步发**（新版调用 manualFields 端点）。预检已做：Java 17、磁盘 28G 可用、每日 06:25 自动备份存在。
+
+
+> 服务器 `/opt/scoring/app/releases/` 与 `/opt/scoring/backups/` 保存着完整历史，本地没有。**待办：通过发布流程登录服务器执行 `ls -la` 两个目录，把结果同步进本表。**
+
+### 3.3 网站 `web`
+
+| 版本 | commit | 部署时间 | 结果 | 备注 |
+|---|---|---|---|---|
+| `web-20261008` | `05b649f` | 2026-10-08 | ✅ | 技术导览站 tech.eunomia.cc 上线 |
+| `web-20261028` | `c172843`（GitHub 线为 `14d4e89`，内容等价） | 2026-10-28 | ✅ | 排球裁判速用指南上线 product.eunomia.cc |
+| `web-20261130` | `1d97ff0`（与 `690c04c` 内容等价） | 2026-11-30 | 待核对 | 产品站截图 WebP 压缩（21.9 MB → 2.0 MB） |
+| `h5-20261209` | `1926d93`（`feat/h5`） | 2026-12-09 | ✅ | **H5 站点 app.eunomia.cc 首次上线**：release `20261209-104739`，certbot 签发证书（至 2027-03-09）；同日例行部署验证 release `20261209-104915`。nginx `eunomia-h5`：`/api/` 同源反代 8080、`assets/` 永久缓存、SPA 回退 |
+| `h5-20261209-2` | `f248d4c` | 2026-12-09 | ✅ | H5 登录页增加**微信扫码登录**（小程序码票据机制，`/auth/pc/qr-code` + 1.5s 轮询 `/auth/pc/status`；切后台暂停、回前台恢复）；release `20261209-111657`；例行部署路径二次验证未触发 certbot |
+| `web-20261209-admin` | `fbdc393`（feat/h5） | 2026-12-09 | ✅ | admin-web 随后端同步发布：release `20261209-201717`；含团体赛「子项标记双方退赛 / 父场打平指定胜方」入口与 manualFields 复核台；www 包内已含 `/void`、`team-match/decide` |
+| `h5-20261209-3` | `fadffb1`/`5f9d952` | 2026-12-09 | ✅ | **修复真机 POST 403**：nginx `/api/` 反代加 `proxy_set_header Origin ""`（后端在 nginx 后未配 forward-headers，把带 Origin 的同源 POST 当跨域拒绝；curl 不带 Origin 故此前冒烟未发现）；release `20261209-112547`；部署脚本增加带 Origin 的 POST 探测（重试 3 次） |
+
+---
+
+## 4. 历史事件
+
+### 4.1 2026-11-24 小程序审核被拒（UGC）
+
+- **被拒版本**：`0819736` 或其后代（11-23 AI 建赛 P1 完成后）；版本号待核对（应 ≥2.4.5）
+- **被拒原因**：UGC 相关。微信将“发布/分享用户生成内容”归入**社交类目**（社交-笔记/社区/论坛），**个人主体不开放**（[官方类目文档](https://developers.weixin.qq.com/miniprogram/product/material/)、[社区案例](https://developers.weixin.qq.com/community/minihome/doc/00040694ed42701772d3a31a966c00)）
+- **应对**：`bbe0f6c` 审核合规削减 UGC 表面——头像占位化（移除 chooseAvatar 上传与必填）、选手逐行受限录入、移除团体快速粘贴、字段限长（比赛名/地点 20、队名 12、组别 16、个人选手 16/双打 32）。保留首页搜索与朋友圈分享（审核未点名）
+- **结果**：2026-11-26 构建重提版本后无上线记录；11-30 存档注明“小程序已冻结不再上线”（`03e9a8f`）
+- **⚠️ 未决问题**：主体类型（个人/企业）决定了后续小程序投入的意义。若为个人主体，削减 UGC 无法根治，需考虑企业主体或产品形态调整
+- **⚠️ 合并提醒**：`bbe0f6c` 的合规削减**只存在于** `feat/ops-console`、`origin/fix/wechat-ugc-reduction`、`origin/archive/wip-20261130` 三条线；`dev`、`main`、队友的 `feat/ui-redesign` 均**不含**。合并新 UI 时若仍需过审，必须重放这些约束
+
+### 4.2 2026-11-30 项目存档
+
+- `03e9a8f` “场内大分→场分/局分”全面术语统一，注明**留档、不上线**。注意与 10-29 `81f050d` 的“场分”口径区分：后者可能已在线上，前者确定未上线
+- `8340c6e` 草稿人工字段 manualFields（V34）：建立时全量测试未跑、迁移未应用；**12-09 核验 archive 线全量 948 用例通过**（`feat/h5` 952），迁移仍未应用到生产
+- `206bf29` / `2bacf49` chaos-F1/F2 修复：回归绿、待部署
+
+### 4.3 2026-09-12 两条远程分叉
+
+GitHub 与微信仓库在此之后经历历史重写，同内容提交哈希不同（详见配套文档 §5）。2026-12-05 已将 GitHub 强制镜像到微信线，旧线保留在 GitHub `archive/pre-mirror-*-20261204`。
+
+### 4.5 2026-12-09 后端发版 20261209-201437：target 残留导致 V35/V36 提前应用
+
+- **现象**：`mvn package` 未带 `clean`，`backend/target/classes/db/migration/` 残留了此前在 `feat/ops-console` 构建留下的 `V35__add_user_ai_import_enabled.sql`、`V36__add_ops_console.sql`，随 jar 进入生产，Flyway 一次性应用 V34~V36
+- **核实**：两文件与 `feat/ops-console` 分支版本逐字节一致（将来那边发版不会撞校验和）；均为加法（一列 + 三张空表）；jar 内 **无**残留 class（逐 class 与源码比对为 0），代码即 feat/h5；当前代码不读新列，用户行为无变化
+- **处置**：不做第二次重启（仅会移除两个惰性资源文件）；`deploy-backend.ps1` 新增「jar 迁移脚本集合 == 源码树」门禁（`d619be1`，已用受污染 jar 验证能拦截）；发布 skill 守则加 `clean package`
+- **后果**：生产 Flyway 现为 **V36**；ops-console 发版时 V35/V36 视为已应用，其后续迁移应从 **V37** 起编号
+
+### 4.4 2026-12-08 小程序渠道冻结，代码转 H5（决策）
+
+- **决策**：微信小程序停在 2.4.4，不再提审、不再发版；`frontend/` 代码保留，以 **H5** 形态继续演进（uni-app `build:h5`，nginx 同源反代 `/api/`，不经微信审核）。README 已记录（`594f42f`）
+- **依据**：§4.1 的主体/类目问题未决，不再为过审投入；代码库健康（CI 持续构建 H5，627 个前端测试绿）；记分状态机与混沌测试只在 `frontend/`，重写到 admin-web 代价过高
+- **含义**：2.4.4 成为**不可变客户端**——后端对其调用的约 28 个接口只做加法（可加可选字段/新端点，不改名/不删/不改语义/状态码/文案）；11-14 之后的前端修复（12-02 首发恢复、12 月 UI 重造）经 H5 发出而非小程序
+- **底版（12-09 定）**：`archive/wip-20261130`（`1d97ff0`）= 2.4.4 + 场分/局分术语统一 + UGC 削减 + V34 manualFields。新主线 **`feat/h5`** = 该底 + 9 个移植的后端结构重构提交 + README 冻结政策；后端全量 952 用例、前端 588 用例全绿
+- **第二波落地（12-09 晚，`feat/h5` tip `3455490`）**：① H5 账号密码登录/注册页（`d19b003`），移除 H5 下伪造 `__web_dev__` token 的死循环分支；② 2.4.4 契约快照测试（`9175f53`）：57 端点清单 `docs/testing/小程序2.4.4契约面.md`，52 端点 / 57 份 golden，`-Dcontract.write=true` 录制；③ dev 标准化 8 提交同步（仓库结构、测试基建移出 src、admin-web Windows 路径修复、docs 入口与归档、.obsidian 取消跟踪）+ 3 个文档修正重新应用；后端 967 / 前端 593 / admin-web 构建全绿。脚本布局随之改为 dev 版：后端唯一入口 `scripts/start-local.ps1`，`backend/start-local.*` 已删
+- **H5 站点上线（12-09）**：`https://app.eunomia.cc/` 200、`/api/v1/tournaments` `code:0`、HTTP→HTTPS 301、登录/注册链路经同域返回后端校验文案；www/api 站点不受影响。部署脚本 `scripts/deploy/deploy-h5.ps1`（本地）+ `deploy-h5-remote.sh`（服务器端）；本机 skill `eunomia-h5-release`。DNS A 记录由用户添加。**待办**：真机验证（横屏遮罩/音频/签名）与低风险比赛试用
+- **团体赛子项「双方退赛」+ 父场打平「指定胜方」（12-09，`983c61b`/`89dbdd4`/`fbdc393`）**：后端零迁移（`winner_side="void"`、`retired_side="both"`，列均 VARCHAR(10)），新端点 `PUT /matches/{child}/void`、`PUT /matches/{parent}/team-match/decide`，打平由 500 改为 409 且自动路径不再回滚子场完赛；admin-web 抽屉提供操作入口；以 `mp/v2.4.4` 源码核对兼容并录 6 份兼容快照。后端全量 981 用例全绿。**已随后端 release `20261209-201437` + admin-web `20261209-201717` 上线**
+- **真机事故（12-09 11:21）**：用户手机扫码登录/账号登录均失败，服务器日志 `POST /auth/pc/qr-code` 403、0ms。根因：Spring MVC 在 nginx 后按 `scheme=http` 判同源失败 → 走 CORS 白名单 → `app.eunomia.cc` 不在名单（`www` 在，故 admin-web 无恙）。纯 nginx 修复（去 Origin 头），后端未动；**后端根因 `X-Forwarded-Proto` 未被 honour，留待下次后端发版**（`server.forward-headers-strategy=framework`）。教训：对反代站点的冒烟必须带 `Origin` 头
+- **H5 微信扫码登录（12-09，`f248d4c`）**：复用 admin-web 的小程序码票据机制，扫码确认端为线上小程序 2.4.4 的 `pages/auth/pc-confirm`；后端未改。微信内网页授权 / 网站应用微信登录需企业主体（认证服务号 / 开放平台认证）且需 UnionID 打通（后端目前不存 unionid）——待主体类型确认后再议
+- **同日其余**：AI 导入全局每日任务预算 `e02b694`（默认 100，`LLM_DAILY_GLOBAL_JOBS`）；契约快照补齐 57/57（63 份 golden）`ac184f4`；`feat/h5` tip `1926d93`，后端 973 用例全绿
+- **UGC 削减已撤销（12-09）**：归档线上 UGC 削减（`bbe0f6c`，11-24）早于场分统一（`03e9a8f`，11-30）六天，不存在「场分已改、UGC 未入」的窗口；改为在 `feat/h5` 上 revert `bbe0f6c` 的 7 个前端文件（恢复头像上传、团体名单快速粘贴、完整录入），后端「头像可选」的放宽保留。无接口变化，2.4.4 契约不受影响
+- **分支**：队友 UI 重造保留为额外分支 `feat/ui-redesign`（远程 `acf18a3`，本地已重置为原版），**不作为 H5 底**；`refactor/backend-infra-import-split` 转为侧分支（UI 重造 + 重构组合存档）
+- **待定**：H5 域名（建议 `app.eunomia.cc`）；H5 登录页缺口（见 §5）
+
+---
+
+## 5. 待办
+
+- [x] ~~登录微信公众平台 → 管理 → 版本管理核对线上版本~~ ✅ 2026-12-08 已核对：**2.4.4**，2026-11-14 19:02:22 发布，已反推 commit 并打 tag `mp/v2.4.4`
+- [ ] 公众平台 → 版本管理 → 2.4.4「详情」查看**提交/上传时间**：若上传晚于 11-14 14:42，则刷新批 5 提交随 2.4.4 上线，`mp/v2.4.4` tag 需删掉重打到 `3a4a65b`（tag 说明里已写明操作）；若早于则维持现状
+- [ ] 版本管理下拉展开**历史版本列表**，导出 2.x 全序列（版本号 + 发布时间 + 备注），补进 §3.1（建议）
+- [ ] 确认小程序**主体类型**（个人/企业），决定 §4.1 未决问题（12-08 决策 A 后不再阻塞开发，仅影响是否重回复审）
+- [x] ~~H5 登录页~~ ✅ 12-09 `d19b003`（原条目：`frontend/` 无账号密码登录 UI，`ensureAuth()` 直调 `uni.login`（H5 下不存在），`DevMockAuthFilter` 仅 dev——上 H5 前必须补（后端 `/auth/register`、`/auth/password-login` 已有）
+- [x] ~~契约快照测试~~ ✅ 12-09 `9175f53`；剩余 5 个端点 12-09 `ac184f4` 补齐，57/57（63 份 golden）（原条目：对 2.4.4 调用的约 28 个接口录 golden 响应 + 状态码 + 文案进 CI；并把清单补进 `docs/API接口.md`（客户端依赖：2.4.4 冻结 / web 专属 / 共享）
+- [x] ~~H5 站点~~ ✅ 12-09 上线（见 §3.3）；**真机验证横屏遮罩、音频、签名 canvas 与低风险比赛试用仍待做**（原条目：域名 + nginx + certbot）
+- [x] ~~全局 LLM 日预算~~ ✅ 12-09 `e02b694`（原条目：`LlmProperties.Quota` 只有每用户 5 次/日；开放注册下无上限，控制站/H5 对外推广前先加
+- [x] ~~docs 标准化未在 `feat/h5` 上~~ ✅ 12-09 同步完成（原条目：dev 12-03 的文档整理（docs/README 索引、archive/plans、过程文档清理）不在新底线，需 docs-only 合入或重做；后端重构的 3 个文档提交（架构/技术栈/测试策略漂移修正）也因此未移植
+- [ ] 登录服务器同步 `/opt/scoring/app/releases/` 与 `/opt/scoring/backups/` 清单到 §3.2
+- [ ] 处理 `feat/ops-console` 顶端的 222 MB 动画帧提交（`7dfe53d`）：`git rm --cached` + `.gitignore`，否则该分支无法完整推送
+- [ ] 下一次正式构建前：**把上传用版本号同步写回 `manifest.json`**（当前线上 2.4.4，下一版 ≥2.4.5），并按 §2 规则记一行
+- [ ] 每个确认的线上版本：打 annotated tag `mp/v<版本号>`，并把 `dist/build/mp-weixin` 打包到仓库外存档（`mp-weixin-v<版本号>-<hash>.zip`）
+
+---
+
+## 维护规则
+
+1. 本文件随代码一起提交（`docs(release): ...`），发布当天更新，不积压
+2. 版本号、commit、release STAMP 三者必须能互相追溯；缺一项写 `待核对`
+3. 旧的发布记录文档 `docs/全链路代码审查与优化建议.md` §18~§22 已于 2026-11-30 的文档整理中删除，可从 git 历史查看（`git show 2c3b816:"docs/全链路代码审查与优化建议.md"`）
