@@ -2,10 +2,10 @@
   <view class="page" :style="pageStyle">
     <view class="header">
       <text class="back-btn" @click="handleBack">返回</text>
-      <text class="title">{{ mode === 'login' ? '账号登录' : '账号注册' }}</text>
+      <text class="title">{{ mode === 'qr' ? '微信扫码登录' : mode === 'login' ? '账号登录' : '账号注册' }}</text>
     </view>
 
-    <view class="section-card form-card">
+    <view v-if="mode !== 'qr'" class="section-card form-card">
       <view class="mode-tabs">
         <text
           class="mode-tab"
@@ -17,6 +17,11 @@
           :class="{ 'mode-tab-active': mode === 'register' }"
           @click="switchMode('register')"
         >注册</text>
+        <text
+          class="mode-tab"
+          :class="{ 'mode-tab-active': mode === 'qr' }"
+          @click="switchMode('qr')"
+        >扫码</text>
       </view>
 
       <view class="form-field">
@@ -61,12 +66,47 @@
           : '注册成功后将直接登录；头像可在「我的」页稍后补全。' }}
       </text>
     </view>
+
+    <view v-else class="section-card qr-card">
+      <view class="qr-box">
+        <image v-if="qrImage" class="qr-image" :src="qrImage" mode="aspectFit" />
+        <text v-else class="qr-placeholder">二维码生成中...</text>
+
+        <view v-if="qrMask" class="qr-mask">
+          <text class="qr-mask-title">{{ qrMaskTitle }}</text>
+          <text class="qr-refresh" @click="startQrLogin">刷新</text>
+        </view>
+      </view>
+
+      <text v-if="qrHint" class="qr-hint">{{ qrHint }}</text>
+
+      <view v-if="qrPhase === 'scanned'" class="scanned-row">
+        <image
+          v-if="scannedAvatar"
+          class="scanned-avatar"
+          :src="scannedAvatar"
+          mode="aspectFill"
+        />
+        <text class="scanned-nickname">{{ scannedNickname }}</text>
+      </view>
+
+      <text class="link-text" @click="switchMode('login')">改用账号登录</text>
+    </view>
   </view>
 </template>
 
 <script setup>
-import { ref } from 'vue'
-import { fetchProfile, loginWithPassword, registerWithPassword } from '@/store/auth'
+import { computed, ref } from 'vue'
+import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
+import {
+  completePcLogin,
+  createPcLoginQr,
+  fetchProfile,
+  loginWithPassword,
+  queryPcLoginStatus,
+  registerWithPassword,
+} from '@/store/auth'
+import { createPcLoginPoller } from './pc-login-poll'
 
 // 与其他页面相同原因内联（utils/base-page-layout.js 在 mp-weixin 发行构建下
 // 曾出现 "is not defined"/ENOENT，见 team-edit.vue / pc-confirm.vue 同款注释）
@@ -115,16 +155,123 @@ const pageStyle = buildBasePortraitPageStyle()
 // 与后端用户名规则一致：3-32 位小写字母/数字/下划线
 const USERNAME_PATTERN = /^[a-z0-9_]{3,32}$/
 
-const mode = ref('login') // login | register
+const mode = ref('login') // login | register | qr
 const username = ref('')
 const password = ref('')
 const nickname = ref('')
 const submitting = ref(false)
 
+// ── 微信扫码登录（复用 admin-web 同款小程序码票据机制）─────
+const qrImage = ref('')
+// 当前票据：onHide 只暂停轮询，onShow 用同一张票据恢复（手机微信内「长按识别」跳去小程序确认后会回到本页）
+const qrTicket = ref('')
+const qrPhase = ref('') // '' 生成中 | 'created' 待扫码 | 'scanned' 已扫码待确认
+// 遮罩态：'' 无 | 'expired' 二维码过期 | 'consumed' 授权响应丢失 | 'failed' 出码失败
+const qrMask = ref('')
+const scannedNickname = ref('')
+const scannedAvatar = ref('')
+// 代数守卫：刷新/切 tab 会自增，作废在途出码响应，防止旧响应覆盖新二维码（同 admin-web LoginView）
+let qrGeneration = 0
+
+// 微信内置浏览器无法调起相机扫一扫，只能长按识别小程序码
+const isWechatBrowser = (() => {
+  try {
+    return typeof navigator !== 'undefined' && /MicroMessenger/i.test(navigator.userAgent)
+  } catch (_) {
+    return false
+  }
+})()
+
+const qrHint = computed(() => {
+  if (qrMask.value) return ''
+  if (qrPhase.value === 'scanned') return '已扫码，请在微信中确认'
+  return isWechatBrowser ? '长按识别小程序码，在微信中确认登录' : '请使用微信扫一扫'
+})
+
+const qrMaskTitle = computed(() => ({
+  failed: '二维码生成失败',
+  expired: '二维码已过期',
+  consumed: '登录已失效，请刷新后重新扫码',
+}[qrMask.value] || ''))
+
+const poller = createPcLoginPoller({
+  fetchStatus: (ticket) => queryPcLoginStatus(ticket),
+  onUpdate: (payload) => {
+    scannedNickname.value = payload?.nickname || ''
+    scannedAvatar.value = payload?.avatarUrl || ''
+  },
+  onConfirmed: (data) => handlePcConfirmed(data),
+  onExpired: () => {
+    qrMask.value = 'expired'
+  },
+  onConsumed: () => {
+    qrMask.value = 'consumed'
+  },
+})
+
+function stopQrFlow() {
+  qrGeneration++
+  qrTicket.value = ''
+  poller.stop()
+}
+
+async function startQrLogin() {
+  const gen = ++qrGeneration
+  poller.stop()
+  qrImage.value = ''
+  qrPhase.value = ''
+  qrMask.value = ''
+  scannedNickname.value = ''
+  scannedAvatar.value = ''
+  try {
+    const data = await createPcLoginQr()
+    if (gen !== qrGeneration) return
+    qrImage.value = data?.qrImage || ''
+    qrPhase.value = 'created'
+    qrTicket.value = data?.ticket || ''
+    poller.start(qrTicket.value)
+  } catch (_) {
+    if (gen !== qrGeneration) return
+    qrMask.value = 'failed'
+  }
+}
+
+async function handlePcConfirmed(data) {
+  poller.stop()
+  try {
+    completePcLogin(data)
+  } catch (_) {
+    qrMask.value = 'consumed'
+    return
+  }
+  // 与账号登录相同收尾：拉资料（失败不阻塞）→ 返回来源页或首页
+  try {
+    await fetchProfile()
+  } catch (_) {
+    // 资料拉取失败不阻塞进入；需要资料的操作会在各页面重新拉取
+  }
+  navigateAfterAuth()
+}
+
 function switchMode(next) {
   if (submitting.value) return
+  if (mode.value === next) return
   mode.value = next
+  if (next === 'qr') {
+    startQrLogin()
+  } else {
+    stopQrFlow()
+  }
 }
+
+// 离开页面：终止；切后台：只暂停（避免后台页面持续打 /auth/pc/status 触发限流），回到前台对同一票据恢复
+onUnload(stopQrFlow)
+onHide(() => poller.stop())
+onShow(() => {
+  if (mode.value === 'qr' && qrTicket.value && !qrMask.value) {
+    poller.start(qrTicket.value)
+  }
+})
 
 function validate() {
   const name = username.value.trim()
@@ -312,5 +459,99 @@ function handleBack() {
   font-size: 22rpx;
   line-height: 1.6;
   text-align: center;
+}
+
+.qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28rpx;
+  padding: 48rpx 32rpx;
+}
+
+.qr-box {
+  position: relative;
+  width: 400rpx;
+  height: 400rpx;
+  padding: 24rpx;
+  border-radius: 20rpx;
+  background: #ffffff;
+  box-shadow: 0 8rpx 24rpx rgba(0, 0, 0, 0.35);
+}
+
+.qr-image {
+  width: 100%;
+  height: 100%;
+}
+
+.qr-placeholder {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6b7280;
+  font-size: 24rpx;
+}
+
+.qr-mask {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 20rpx;
+  background: rgba(255, 255, 255, 0.94);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16rpx;
+  padding: 0 16rpx;
+  box-sizing: border-box;
+  color: #374151;
+  font-size: 26rpx;
+  text-align: center;
+}
+
+.qr-mask-title {
+  line-height: 1.6;
+}
+
+.qr-refresh {
+  color: #c2410c;
+  font-weight: 700;
+}
+
+.qr-hint {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 26rpx;
+  text-align: center;
+}
+
+.scanned-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.scanned-avatar {
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.scanned-nickname {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 26rpx;
+}
+
+.link-text {
+  color: #ffb347;
+  font-size: 26rpx;
 }
 </style>

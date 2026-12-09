@@ -171,3 +171,57 @@ describe('auth H5 password login', () => {
     expect(global.uni.getStorageSync('scoring_token')).toBe('reg-token')
   })
 })
+
+describe('auth H5 PC 扫码登录', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('createPcLoginQr posts to the qr-code endpoint', async () => {
+    const auth = await loadAuthStore()
+    request.mockResolvedValueOnce({
+      ticket: 'ticket-1',
+      qrImage: 'data:image/png;base64,xxx',
+      expireSeconds: 180,
+    })
+
+    const data = await auth.createPcLoginQr()
+
+    expect(request).toHaveBeenCalledWith('/api/v1/auth/pc/qr-code', {
+      method: 'POST',
+      silent: true,
+    })
+    expect(data.ticket).toBe('ticket-1')
+  })
+
+  it('queryPcLoginStatus encodes the ticket into the query string', async () => {
+    const auth = await loadAuthStore()
+    request.mockResolvedValueOnce({ status: 'CREATED' })
+
+    await auth.queryPcLoginStatus('a b&c=1/2')
+
+    expect(request).toHaveBeenCalledWith(
+      '/api/v1/auth/pc/status?ticket=' + encodeURIComponent('a b&c=1/2'),
+      { silent: true }
+    )
+  })
+
+  it('completePcLogin throws and stores nothing without a token', async () => {
+    const auth = await loadAuthStore()
+
+    expect(() => auth.completePcLogin({ status: 'CONFIRMED' })).toThrow('登录失败：后端没有返回 token')
+    expect(global.uni.setStorageSync).not.toHaveBeenCalledWith('scoring_token', expect.anything())
+    expect(auth.authState.token).toBe('')
+  })
+
+  it('completePcLogin applies the login result and returns the token', async () => {
+    const auth = await loadAuthStore()
+
+    const token = auth.completePcLogin({ token: 'pc-token', profileCompleted: true })
+
+    expect(token).toBe('pc-token')
+    expect(auth.authState.token).toBe('pc-token')
+    expect(auth.authState.profileCompleted).toBe(true)
+    expect(global.uni.getStorageSync('scoring_token')).toBe('pc-token')
+  })
+})

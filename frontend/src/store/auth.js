@@ -174,6 +174,14 @@ export async function ensureAuth() {
   return ensureAuthPromise
 }
 
+// 登录成功后的统一收尾：置 token + 资料态 + 必要时触发资料补全提示。
+// 微信登录、账号密码登录/注册、PC 扫码登录共用，保证各登录入口行为一致。
+function applyLoginResult(data) {
+  setToken(data.token)
+  state.profileCompleted = !!data.profileCompleted
+  promptIncompleteProfileOnce()
+}
+
 // H5 账号密码登录/注册：与微信登录分支同为「成功置 token + 资料态并提示补全，失败清 token 抛错」。
 export async function loginWithPassword(username, password) {
   try {
@@ -187,9 +195,7 @@ export async function loginWithPassword(username, password) {
       throw new Error('登录失败：后端没有返回 token')
     }
 
-    setToken(data.token)
-    state.profileCompleted = !!data.profileCompleted
-    promptIncompleteProfileOnce()
+    applyLoginResult(data)
     return data.token
   } catch (error) {
     setToken('')
@@ -209,14 +215,31 @@ export async function registerWithPassword(username, password, nickname) {
       throw new Error('注册失败：后端没有返回 token')
     }
 
-    setToken(data.token)
-    state.profileCompleted = !!data.profileCompleted
-    promptIncompleteProfileOnce()
+    applyLoginResult(data)
     return data.token
   } catch (error) {
     setToken('')
     throw error
   }
+}
+
+// H5 微信扫码登录（复用 admin-web 同款小程序码票据机制，后端接口不变）：
+// 出码 → pc-login-poll.js 轮询 status → CONFIRMED 携一次性 token 收尾。
+export async function createPcLoginQr() {
+  return request('/api/v1/auth/pc/qr-code', { method: 'POST', silent: true })
+}
+
+export async function queryPcLoginStatus(ticket) {
+  return request('/api/v1/auth/pc/status?ticket=' + encodeURIComponent(ticket), { silent: true })
+}
+
+// 轮询层已保证只在 CONFIRMED 且带 token 时回调；无 token 视为异常直接抛错。
+export function completePcLogin(data) {
+  if (!data?.token) {
+    throw new Error('登录失败：后端没有返回 token')
+  }
+  applyLoginResult(data)
+  return data.token
 }
 
 // 主动引导和具体操作拦截共用同一个资料弹窗；只有拦截具体操作时才创建等待 Promise。
