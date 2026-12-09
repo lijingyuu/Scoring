@@ -2,6 +2,7 @@ package com.scoring.backend.contract;
 
 import cn.hutool.crypto.digest.BCrypt;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scoring.backend.ScoringBackendApplication;
 import com.scoring.backend.domain.entity.MatchRecord;
 import com.scoring.backend.domain.entity.Player;
@@ -28,9 +29,12 @@ import com.scoring.backend.mapper.TournamentRefereeConfigMapper;
 import com.scoring.backend.mapper.TournamentRefereeGrantMapper;
 import com.scoring.backend.mapper.TournamentRoundRuleMapper;
 import com.scoring.backend.mapper.TournamentTeamMemberMapper;
+import com.scoring.backend.infra.file.FileService;
+import com.scoring.backend.mapper.TeamMatchItemMapper;
 import com.scoring.backend.mapper.UserMapper;
 import com.scoring.backend.mapper.WebLoginSessionMapper;
 import com.scoring.backend.service.AuthService;
+import org.springframework.mock.web.MockMultipartFile;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,11 +47,14 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -139,12 +146,19 @@ class Mp244ContractSnapshotTest {
     @Autowired
     private MatchReportMetaMapper matchReportMetaMapper;
     @Autowired
+    private TeamMatchItemMapper teamMatchItemMapper;
+    @Autowired
     private UserMapper userMapper;
     @Autowired
     private WebLoginSessionMapper webLoginSessionMapper;
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @MockBean
     private AuthService authService;
+
+    @MockBean
+    private FileService fileService;
 
     @BeforeEach
     void setUp() {
@@ -152,6 +166,7 @@ class Mp244ContractSnapshotTest {
         matchEventMapper.delete(new QueryWrapper<>());
         matchLineupConfigMapper.delete(new QueryWrapper<>());
         matchReportMetaMapper.delete(new QueryWrapper<>());
+        teamMatchItemMapper.delete(new QueryWrapper<>());
         matchRecordMapper.delete(new QueryWrapper<>());
         tournamentTeamMemberMapper.delete(new QueryWrapper<>());
         tournamentQualificationOverrideMapper.delete(new QueryWrapper<>());
@@ -574,6 +589,84 @@ class Mp244ContractSnapshotTest {
                 "57-POST-matches-id-lock-400-blank-lockToken");
     }
 
+    @Test
+    void match16_avatarUpload() throws Exception {
+        // 58 头像上传（FileService 出对象存储网络调用，按仓库惯例 mock；multipart 参数名 file 与小程序
+        // uni.uploadFile 一致，门禁锁 controller 序列化形状）
+        when(fileService.uploadAvatar(any())).thenReturn("https://api.example.com/uploads/avatars/mp244.png");
+        snap(multipart("/api/v1/files/avatars")
+                        .file(new MockMultipartFile("file", "avatar.png", "image/png", new byte[]{1, 2, 3}))
+                        .header(AUTH, BEARER),
+                "58-POST-files-avatars");
+
+        // 59 未登录形状（verifyToken → null；uni.uploadFile 401 与 request 相同静默重登后重传）
+        when(authService.verifyToken(anyString())).thenReturn(null);
+        snap(multipart("/api/v1/files/avatars")
+                        .file(new MockMultipartFile("file", "avatar.png", "image/png", new byte[]{1, 2, 3}))
+                        .header(AUTH, BEARER),
+                "59-POST-files-avatars-401");
+    }
+
+    @Test
+    void match17_teamMatchEndpoints() throws Exception {
+        // ===== 团体赛 seed：经 API 创建（参赛方=队伍 + 苏杯五项模板），两队各带 seed 1/2 固定左右位 =====
+        String createResponse = mockMvc.perform(post("/api/v1/tournaments")
+                        .header(AUTH, BEARER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"sportType":0,"participantType":1,"teamMatchTemplate":1,"name":"快照团体杯","location":"三馆",
+                                 "tournamentType":0,
+                                 "teams":[
+                                   {"name":"快照队甲","seed":1,"members":[{"name":"甲队长","captain":true},{"name":"甲队员","captain":false}]},
+                                   {"name":"快照队乙","seed":2,"members":[{"name":"乙队长","captain":true},{"name":"乙队员","captain":false}]}
+                                 ],
+                                 "rule":{"bestOf":3,"gamesToWin":2,"pointsToWin":21,"enableDeuce":true,"capPoint":30}}
+                                """))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        String teamTournamentId = objectMapper.readTree(createResponse).path("data").path("tournamentId").asText();
+        MatchRecord teamMatch = matchRecordMapper.selectList(new QueryWrapper<MatchRecord>()
+                .eq("tournament_id", teamTournamentId).eq("stage_type", 1)).get(0);
+        List<TournamentTeamMember> leftMembers = loadTeamMembers(teamTournamentId, teamMatch.getLeftPlayerId());
+        List<TournamentTeamMember> rightMembers = loadTeamMembers(teamTournamentId, teamMatch.getRightPlayerId());
+
+        // 60 团体阵容读取（未布阵：五项模板空名单）
+        snap(get("/api/v1/matches/{id}/team-lineup", teamMatch.getId()).header(AUTH, BEARER),
+                "60-GET-matches-id-team-lineup");
+
+        // 61 保存团体阵容（苏杯五项；写接口带头 X-Match-Lock-Token）
+        seedLock(teamMatch.getId());
+        snap(put("/api/v1/matches/{id}/team-lineup", teamMatch.getId())
+                        .header(AUTH, BEARER)
+                        .header(LOCK_HEADER, LOCK_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sudirmanTeamLineupBody(
+                                leftMembers.get(0).getId(), leftMembers.get(1).getId(),
+                                rightMembers.get(0).getId(), rightMembers.get(1).getId())),
+                "61-PUT-matches-id-team-lineup");
+
+        // 62 团体子项开赛（MS；响应含新生成子场 childMatchId，归一化为 <id>）
+        seedLock(teamMatch.getId());
+        var startActions = mockMvc.perform(put("/api/v1/matches/{id}/team-items/{itemCode}/start", teamMatch.getId(), "MS")
+                        .header(AUTH, BEARER)
+                        .header(LOCK_HEADER, LOCK_TOKEN));
+        ContractSnapshots.snapshot(startActions, "62-PUT-matches-id-team-items-itemCode-start");
+        String msChildMatchId = objectMapper.readTree(startActions.andReturn().getResponse()
+                        .getContentAsString(java.nio.charset.StandardCharsets.UTF_8))
+                .path("data").path("childMatchId").asText();
+        finishTeamChildMatch(msChildMatchId, "left");
+        // WS/MD 连胜推进到 3:0（开赛/完赛端点已有独立快照，这里仅作结算前置状态）
+        finishTeamItemByStart(teamMatch.getId(), "WS", "left");
+        finishTeamItemByStart(teamMatch.getId(), "MD", "left");
+
+        // 63 团体赛结算（左队 3:0 达五项赛 3 胜门槛，淘汰赛允许提前结算；响应 data=null）
+        seedLock(teamMatch.getId());
+        snap(put("/api/v1/matches/{id}/team-match/settle", teamMatch.getId())
+                        .header(AUTH, BEARER)
+                        .header(LOCK_HEADER, LOCK_TOKEN),
+                "63-PUT-matches-id-team-match-settle");
+    }
+
     // ==================== 请求/快照工具 ====================
 
     private void snap(MockHttpServletRequestBuilder request, String goldenName) throws Exception {
@@ -587,6 +680,61 @@ class Mp244ContractSnapshotTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"lockToken\":\"" + LOCK_TOKEN + "\"}"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+    }
+
+    /** 苏杯五项布阵请求体：每队 2 人（队长+队员），复用仓库既有集成测试的出场组合 */
+    private String sudirmanTeamLineupBody(String leftCaptain, String leftMember, String rightCaptain, String rightMember) {
+        return """
+                {"items":[
+                  {"itemCode":"MS","leftMemberIds":["%s"],"rightMemberIds":["%s"]},
+                  {"itemCode":"WS","leftMemberIds":["%s"],"rightMemberIds":["%s"]},
+                  {"itemCode":"MD","leftMemberIds":["%s","%s"],"rightMemberIds":["%s","%s"]},
+                  {"itemCode":"WD","leftMemberIds":["%s","%s"],"rightMemberIds":["%s","%s"]},
+                  {"itemCode":"XD","leftMemberIds":["%s","%s"],"rightMemberIds":["%s","%s"]}
+                ]}
+                """.formatted(
+                leftCaptain, rightCaptain,
+                leftMember, rightMember,
+                leftCaptain, leftMember, rightCaptain, rightMember,
+                leftMember, leftCaptain, rightMember, rightCaptain,
+                leftCaptain, leftMember, rightCaptain, rightMember
+        );
+    }
+
+    /** 团体单项 开赛→完赛（两处端点已有独立快照，这里仅作结算前置状态推进） */
+    private void finishTeamItemByStart(String parentMatchId, String itemCode, String winnerSide) throws Exception {
+        seedLock(parentMatchId);
+        String startResponse = mockMvc.perform(put("/api/v1/matches/{id}/team-items/{itemCode}/start", parentMatchId, itemCode)
+                        .header(AUTH, BEARER)
+                        .header(LOCK_HEADER, LOCK_TOKEN))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        finishTeamChildMatch(objectMapper.readTree(startResponse).path("data").path("childMatchId").asText(), winnerSide);
+    }
+
+    /** 团体子场完赛（2:0；完赛端点已有独立快照，这里仅作前置状态） */
+    private void finishTeamChildMatch(String childMatchId, String winnerSide) throws Exception {
+        seedLock(childMatchId);
+        boolean leftWins = "left".equals(winnerSide);
+        mockMvc.perform(put("/api/v1/matches/{id}/finish", childMatchId)
+                        .header(AUTH, BEARER)
+                        .header(LOCK_HEADER, LOCK_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"winnerSide\":\"" + winnerSide + "\",\"leftScore\":0,\"rightScore\":0,"
+                                + "\"leftGameWins\":" + (leftWins ? 2 : 0) + ",\"rightGameWins\":" + (leftWins ? 0 : 2) + ","
+                                + "\"gameScores\":["
+                                + "{\"gameNo\":1,\"leftScore\":" + (leftWins ? 21 : 12) + ",\"rightScore\":" + (leftWins ? 12 : 21) + ",\"winnerSide\":\"" + winnerSide + "\"},"
+                                + "{\"gameNo\":2,\"leftScore\":" + (leftWins ? 21 : 15) + ",\"rightScore\":" + (leftWins ? 15 : 21) + ",\"winnerSide\":\"" + winnerSide + "\"}]}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk());
+    }
+
+    /** 与 VO 相同的成员排序口径：队长在前，display_order/id 升序 */
+    private List<TournamentTeamMember> loadTeamMembers(String tournamentId, String participantId) {
+        return tournamentTeamMemberMapper.selectList(new QueryWrapper<TournamentTeamMember>()
+                .eq("tournament_id", tournamentId)
+                .eq("participant_id", participantId)
+                .orderByDesc("is_captain")
+                .orderByAsc("display_order", "id"));
     }
 
     // ==================== 种子数据（固定 ID + 固定时间） ====================

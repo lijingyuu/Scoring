@@ -1,0 +1,21 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "bestOf" : 3,
+      "capPoint" : 30,
+      "childMatchId" : "<id>",
+      "decidingPointsToWin" : null,
+      "enableDeuce" : true,
+      "gamesToWin" : 2,
+      "itemCode" : "MS",
+      "itemName" : "男单",
+      "leftName" : "甲队长",
+      "parentMatchId" : "<id>",
+      "pointsToWin" : 21,
+      "rightName" : "乙队长"
+    },
+    "message" : "success"
+  }
+}

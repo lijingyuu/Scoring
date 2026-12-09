@@ -1,0 +1,10 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "url" : "https://api.example.com/uploads/avatars/mp244.png"
+    },
+    "message" : "success"
+  }
+}
