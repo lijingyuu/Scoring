@@ -42,6 +42,27 @@ if (!(Test-Path $SshKeyPath)) {
   throw "SSH key not found: $SshKeyPath"
 }
 
+# Guard: the jar must carry exactly the migration scripts tracked in the source tree.
+# 2026-12-09 incident: `mvn package` without `clean` left V35/V36 (from another branch) in target/classes
+# and they were applied to production. Always build with `mvn clean package`.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead($jar)
+try {
+  $jarMigrations = $zip.Entries | ForEach-Object { $_.FullName } |
+    Where-Object { $_ -match '^BOOT-INF/classes/db/migration/V[0-9]+__.*\.sql$' } |
+    ForEach-Object { ($_ -split '/')[-1] } | Sort-Object -Unique
+} finally {
+  $zip.Dispose()
+}
+$srcMigrations = Get-ChildItem (Join-Path $root "backend\src\main\resources\db\migration") -Filter "V*__*.sql" |
+  ForEach-Object { $_.Name } | Sort-Object -Unique
+$diff = Compare-Object $srcMigrations $jarMigrations
+if ($diff) {
+  $diff | ForEach-Object { Write-Host ("migration mismatch: {0} {1}" -f $_.SideIndicator, $_.InputObject) }
+  throw "Jar migration scripts differ from the source tree. Rebuild with: mvn -B -ntp clean package -DskipTests"
+}
+Write-Host ("Jar migrations match source tree ({0} scripts, max {1})." -f $jarMigrations.Count, $jarMigrations[-1])
+
 $remote = "${User}@${HostName}"
 $remoteJar = "/tmp/eunomia-backend-new.jar"
 $remoteScript = "/tmp/eunomia-deploy-backend.sh"
