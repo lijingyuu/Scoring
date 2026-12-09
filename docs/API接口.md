@@ -2117,7 +2117,7 @@ PUT /api/v1/matches/{id}/report-meta  🔒
 
 > 链路：上传秩序册 → 解析（POI / PDFBox）→ LLM 多模型抽取 → 中间 Schema 草稿 → 复核页人工校正/补录 → 提交建赛。
 > 所有端点需登录（未登录 401），且只能访问本人的 job/draft。
-> 上传约束：`consent=true`（数据使用同意）；1~3 个文件；单文件 ≤20MB、合计 ≤40MB；页数上限 120；每用户每日 5 次解析（超限 429）。
+> 上传约束：`consent=true`（数据使用同意）；1~3 个文件；单文件 ≤20MB、合计 ≤40MB；页数上限 120；每用户每日 5 次解析（超限 429）；另有全局每日任务上限（默认 100，`LLM_DAILY_GLOBAL_JOBS`，≤0 不限制），全体用户当日任务数达上限时创建返回 429。
 > LLM 未配置时创建任务直接失败（`LLM_NOT_CONFIGURED`）；扫描版 PDF 需要主/交叉双模型。
 > 中间 Schema 版本 v1，`draft_json` 整份存取；保存不做业务校验，提交时才跑 `DraftValidator` 阻断。
 

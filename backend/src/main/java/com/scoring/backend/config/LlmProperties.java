@@ -508,6 +508,11 @@ public class LlmProperties {
     public static class Quota {
 
         private Integer dailyParsePerUser = 5;
+        /**
+         * 全局每日任务上限（全体用户合计，默认 100）：防开放注册下注册无限账号绕过每用户配额
+         * 无限消耗 LLM；{@code null} 或 {@code <=0} 表示不限制。
+         */
+        private Integer dailyGlobalJobs = 100;
         private Integer maxFileMb = 20;
         private Integer maxPages = 120;
 
@@ -517,6 +522,14 @@ public class LlmProperties {
 
         public void setDailyParsePerUser(Integer dailyParsePerUser) {
             this.dailyParsePerUser = dailyParsePerUser;
+        }
+
+        public Integer getDailyGlobalJobs() {
+            return dailyGlobalJobs;
+        }
+
+        public void setDailyGlobalJobs(Integer dailyGlobalJobs) {
+            this.dailyGlobalJobs = dailyGlobalJobs;
         }
 
         public Integer getMaxFileMb() {

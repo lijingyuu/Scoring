@@ -85,6 +85,19 @@ class LlmPropertiesBindingTest {
         assertEquals(360_000, props.task("recon").getTimeoutMillis());
     }
 
+    /** 全局每日任务上限：占位符 LLM_DAILY_GLOBAL_JOBS 覆盖默认 100（≤0 由业务层视为不限制） */
+    @Test
+    void dailyGlobalJobsBindsThroughYamlPlaceholder() throws IOException {
+        LlmProperties props = bind(Map.of());
+        assertEquals(100, props.getQuota().getDailyGlobalJobs(), "llm.quota.daily-global-jobs 默认必须仍是 100");
+
+        LlmProperties overridden = bind(Map.of("LLM_DAILY_GLOBAL_JOBS", "250"));
+        assertEquals(250, overridden.getQuota().getDailyGlobalJobs(), "LLM_DAILY_GLOBAL_JOBS → llm.quota.daily-global-jobs");
+        // 其余配额键不受影响
+        assertEquals(5, overridden.getQuota().getDailyParsePerUser());
+        assertEquals(120, overridden.getQuota().getMaxPages());
+    }
+
     /**
      * 反证（为什么必须在 yml 写占位符）：不给占位符时，裸环境变量名不会绑到三层嵌套键
      * {@code llm.quota.max-pages}；同形状的 {@code LLM_QUOTA_MAX_PAGES} 同样落空。

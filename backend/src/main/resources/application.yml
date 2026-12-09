@@ -123,6 +123,9 @@ llm:
       retry-attempts: 2
   quota:
     daily-parse-per-user: 5
+    # 全局每日任务上限（全体用户合计，防开放注册下无限账号绕过每用户配额消耗 LLM）：达上限创建任务 429；
+    # ≤0 表示不限制。占位符写法原因同下方 max-pages 注释（裸环境变量绑不到三层嵌套键）。
+    daily-global-jobs: ${LLM_DAILY_GLOBAL_JOBS:100}
     # 解析配额（job25/26 修复：本两项此前只写在 yml、未接线到解析层，产品路径硬编码 60 页/20MB）。
     # 现由 ImportJobService 传入 DocumentParseService.parse(..., ParseOptions)，改本值或设环境变量
     # LLM_QUOTA_MAXPAGES / LLM_QUOTA_MAXFILEMB（下方占位符）均可生效；两者都没配时保持 120 页 / 20MB（2026-11-19 产品决策页数默认 60→120）。

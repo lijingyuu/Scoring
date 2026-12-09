@@ -171,6 +171,7 @@ public class ImportJobService {
                     + "MB 上限，请压缩后重新上传");
         }
         checkDailyQuota(userId);
+        checkGlobalDailyQuota();
 
         TournamentImportJob job = new TournamentImportJob();
         job.setUserId(userId);
@@ -387,6 +388,23 @@ public class ImportJobService {
                 .ge("created_at", dayStart));
         if (used != null && used >= daily) {
             throw new TooManyRequestsException("今日解析次数已用完（每日 " + daily + " 次），请明天再试");
+        }
+    }
+
+    /**
+     * 全局每日任务上限（全体用户合计）：防开放注册下注册无限账号绕过每用户配额无限消耗 LLM。
+     * {@code daily-global-jobs} 为 null 或 ≤0 时直接返回（不限制）。
+     */
+    private void checkGlobalDailyQuota() {
+        Integer limit = llmProperties.getQuota().getDailyGlobalJobs();
+        if (limit == null || limit <= 0) {
+            return;
+        }
+        LocalDateTime dayStart = LocalDate.now().atStartOfDay();
+        Long used = jobMapper.selectCount(new QueryWrapper<TournamentImportJob>()
+                .ge("created_at", dayStart));
+        if (used != null && used >= limit) {
+            throw new TooManyRequestsException("今日 AI 解析总量已达上限（每日 " + limit + " 次），请明天再试");
         }
     }
 

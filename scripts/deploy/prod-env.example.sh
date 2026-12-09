@@ -29,3 +29,6 @@ export UPLOAD_PUBLIC_BASE_URL='https://api.eunomia.cc'
  # PC 扫码轮询 GET /auth/pc/status 限流（前端 1.5s 轮询 = 40 次/分）
  export PC_STATUS_TICKET_LIMIT_PER_MINUTE='60'
  export PC_STATUS_IP_LIMIT_PER_MINUTE='240'
+
+# AI 导入全局每日任务上限（≤0 不限制）
+export LLM_DAILY_GLOBAL_JOBS='100'

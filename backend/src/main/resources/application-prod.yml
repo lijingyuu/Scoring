@@ -34,3 +34,8 @@ logging:
   level:
     root: INFO
     com.scoring.backend: INFO
+
+# AI 导入全局每日任务上限（≤0 不限制）；占位符写法原因见 application.yml llm.quota 注释
+llm:
+  quota:
+    daily-global-jobs: ${LLM_DAILY_GLOBAL_JOBS:100}

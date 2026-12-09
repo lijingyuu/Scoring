@@ -1,6 +1,7 @@
 package com.scoring.backend.service.tournamentimport.job;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.scoring.backend.common.TooManyRequestsException;
 import com.scoring.backend.config.ImportProperties;
 import com.scoring.backend.config.LlmProperties;
 import com.scoring.backend.domain.entity.TournamentImportJob;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -25,10 +27,12 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -51,12 +55,13 @@ class ImportJobServiceTest {
     private DocumentParseService parseService;
     private ExtractionRunner extractionRunner;
     private LlmProperties llmProperties;
+    private TournamentImportJobMapper jobMapper;
     private ImportJobService service;
     private TournamentImportJob job;
 
     @BeforeEach
     void setUp() throws IOException {
-        TournamentImportJobMapper jobMapper = mock(TournamentImportJobMapper.class);
+        jobMapper = mock(TournamentImportJobMapper.class);
         TournamentImportDraftMapper draftMapper = mock(TournamentImportDraftMapper.class);
         TournamentImportMappingFailureMapper failureMapper = mock(TournamentImportMappingFailureMapper.class);
         parseService = mock(DocumentParseService.class);
@@ -161,6 +166,38 @@ class ImportJobServiceTest {
         assertEquals(300, captor.getValue().effectivePageLimit());
         assertEquals(TournamentImportJob.STATUS_COMPLETED, job.getStatus(),
                 "errorCode=" + job.getErrorCode());
+    }
+
+    /** ⑥ 全局每日任务上限：全体用户当日任务数达到 daily-global-jobs → 429，message 含「总量」 */
+    @Test
+    void globalDailyJobLimitRejectsWithTotalQuotaMessage() {
+        llmProperties.getQuota().setDailyGlobalJobs(2);
+        when(jobMapper.selectCount(any())).thenReturn(2L);
+
+        TooManyRequestsException e = assertThrows(TooManyRequestsException.class,
+                () -> service.createJob("user-1", xlsxUpload(), true));
+        assertTrue(e.getMessage().contains("总量"), "全局上限文案须含「总量」，实际：" + e.getMessage());
+    }
+
+    /** ⑦ daily-global-jobs=0 表示不限制：全局计数再大也不拦（同时关掉每用户配额以隔离验证） */
+    @Test
+    void globalDailyJobLimitDisabledWhenZero() {
+        llmProperties.getQuota().setDailyParsePerUser(0);
+        llmProperties.getQuota().setDailyGlobalJobs(0);
+        when(jobMapper.selectCount(any())).thenReturn(999L);
+        doAnswer(invocation -> {
+            ((TournamentImportJob) invocation.getArgument(0)).setId(26L);
+            return 1;
+        }).when(jobMapper).insert(any(TournamentImportJob.class));
+
+        service.createJob("user-1", xlsxUpload(), true);
+
+        verify(jobMapper).insert(any(TournamentImportJob.class));
+    }
+
+    private static MockMultipartFile xlsxUpload() {
+        return new MockMultipartFile("file", "秩序册.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[]{1});
     }
 
     private ParseOptions captureParseOptions() {
