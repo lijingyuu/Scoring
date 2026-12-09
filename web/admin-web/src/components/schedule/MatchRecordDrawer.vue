@@ -67,7 +67,7 @@
         <!-- 团体赛子项（父场：逐项状态 + 极端情况修补入口） -->
         <section v-if="isTeamMatchParent && lineupItems.length" class="drawer-section">
           <h3 class="section-title">团体赛子项</h3>
-          <p class="team-items-hint">子项出现双方弃权等极端情况时，在此标记作废；父场将按剩余子项自动结算</p>
+          <p class="team-items-hint" :class="{ 'is-state-alert': teamItemsState === 'B' || teamItemsState === 'D' }">{{ teamItemsHint }}</p>
           <div class="team-items-list">
             <div
               v-for="item in lineupItems"
@@ -92,6 +92,24 @@
                 </button>
               </div>
             </div>
+          </div>
+          <div v-if="showStateActions" class="team-state-actions">
+            <button
+              v-if="teamItemsState === 'B'"
+              class="secondary-action accent-action"
+              type="button"
+              @click="openDecideDialog"
+            >
+              指定父场胜方
+            </button>
+            <button
+              v-if="showStateActions"
+              class="secondary-action danger-action"
+              type="button"
+              @click="openRestartDialog"
+            >
+              重开父场
+            </button>
           </div>
         </section>
 
@@ -245,6 +263,36 @@
         </section>
       </div>
 
+      <!-- 重开父场确认弹窗（危险操作：手动输入「重开」确认） -->
+      <div v-if="restartDialog.visible" class="modal-overlay team-modal-overlay" @click.self="closeRestartDialog">
+        <section class="message-modal" role="dialog" aria-modal="true">
+          <h2>重开父场</h2>
+          <p class="team-void-warning">
+            重开会把本场整体重置为未开始：清空父场比分与全部子项结果，各子场比分、事件、阵容配置一并删除并回到未开始，需逐项重新比赛。若本场处于淘汰赛且胜负已晋级，后续场次的晋级者也会被清空并连锁重置。已完赛场次仅创建者或赛务管理员可重开；已封存战报、他方正执裁（含下游场次）、轮空场等会被后端拒绝并提示原因。
+          </p>
+          <label class="team-dialog-field">
+            <span>确认操作：请手动输入「重开」两个字</span>
+            <input
+              v-model="restartDialog.confirmText"
+              type="text"
+              placeholder="输入：重开"
+            />
+          </label>
+          <p v-if="restartDialog.error" class="modal-error-text">{{ restartDialog.error }}</p>
+          <div class="message-modal-actions">
+            <button class="ghost-action" type="button" :disabled="restartDialog.loading" @click="closeRestartDialog">取消</button>
+            <button
+              class="secondary-action danger-action"
+              type="button"
+              :disabled="restartDialog.loading || restartDialog.confirmText.trim() !== '重开'"
+              @click="confirmRestartParent"
+            >
+              {{ restartDialog.loading ? '提交中…' : '确认重开' }}
+            </button>
+          </div>
+        </section>
+      </div>
+
       <!-- 父场打平指定胜方弹窗 -->
       <div v-if="decideDialog.visible" class="modal-overlay team-modal-overlay" @click.self="closeDecideDialog">
         <section class="message-modal" role="dialog" aria-modal="true">
@@ -298,9 +346,12 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import {
+  acquireMatchLock,
   decideTeamMatchWinner,
   fetchMatchRecord,
   fetchTeamLineup,
+  releaseMatchLock,
+  restartMatch,
   voidTeamMatchItem,
 } from '../../services/api'
 
@@ -376,6 +427,61 @@ const isTeamMatchParent = computed(() => {
 
 const lineupItems = computed(() => {
   return Array.isArray(lineup.value?.items) ? lineup.value.items : []
+})
+
+/** 父场是否已完赛（2 正常结束 / 3 判定结束） */
+const parentFinished = computed(() => {
+  const status = Number(record.value?.status)
+  return status === 2 || status === 3
+})
+
+/** 双方胜项数（winnerSide left/right 计胜，void 计已处理不计胜） */
+const teamItemWins = computed(() => {
+  let leftWins = 0
+  let rightWins = 0
+  for (const item of lineupItems.value) {
+    if (item.winnerSide === 'left') leftWins += 1
+    else if (item.winnerSide === 'right') rightWins += 1
+  }
+  return { leftWins, rightWins }
+})
+
+/** 全部子项已处理：winnerSide 已定为 left/right/void */
+const allItemsSettled = computed(() => {
+  return lineupItems.value.length > 0
+    && lineupItems.value.every((item) => ['left', 'right', 'void'].includes(item.winnerSide))
+})
+
+const actionableItemCount = computed(() => lineupItems.value.filter((item) => isItemVoidable(item)).length)
+
+/**
+ * 子项区状态：A 父场未完赛且有可操作子项 / B 未完赛且全部子项已处理但打平 /
+ * C 未完赛且全部子项已处理且分出胜负（状态不一致兑底）/ D 父场已完赛；null = 其余沿用通用文案
+ */
+const teamItemsState = computed(() => {
+  if (!lineupItems.value.length) return null
+  if (parentFinished.value) return 'D'
+  if (actionableItemCount.value > 0) return 'A'
+  if (allItemsSettled.value) {
+    return teamItemWins.value.leftWins === teamItemWins.value.rightWins ? 'B' : 'C'
+  }
+  return null
+})
+
+const showStateActions = computed(() => ['B', 'C', 'D'].includes(teamItemsState.value))
+
+const teamItemsHint = computed(() => {
+  const wins = teamItemWins.value
+  switch (teamItemsState.value) {
+    case 'B':
+      return `子项已全部处理，双方胜项数打平（${wins.leftWins}:${wins.rightWins}），父场无法自动结算，请指定胜方`
+    case 'C':
+      return '子项已全部处理，父场应已结算；若仍显示进行中请刷新或联系开发者'
+    case 'D':
+      return `父场已结算（比分 ${Number(record.value?.leftGameWins ?? 0)}:${Number(record.value?.rightGameWins ?? 0)}），子项不可再作废。如需修正，先重开父场——会清空本场全部子项结果并重新开始`
+    default:
+      return '子项出现双方弃权等极端情况时，在此标记作废；父场将按剩余子项自动结算'
+  }
 })
 
 const voidDialog = reactive({ visible: false, item: null, reason: '', error: '', loading: false })
@@ -466,6 +572,78 @@ function closeDecideDialog() {
   decideDialog.error = ''
 }
 
+/** B 状态入口：直接打开父场胜方判定对话框（复用作废后打平的同一对话框） */
+function openDecideDialog() {
+  const wins = teamItemWins.value
+  decideDialog.visible = true
+  decideDialog.scoreDisplay = `${wins.leftWins}:${wins.rightWins}`
+  decideDialog.winnerSide = ''
+  decideDialog.reason = ''
+  decideDialog.error = ''
+  decideDialog.loading = false
+}
+
+const restartDialog = reactive({ visible: false, confirmText: '', error: '', loading: false })
+
+function openRestartDialog() {
+  restartDialog.visible = true
+  restartDialog.confirmText = ''
+  restartDialog.error = ''
+  restartDialog.loading = false
+}
+
+function closeRestartDialog() {
+  if (restartDialog.loading) return
+  restartDialog.visible = false
+  restartDialog.error = ''
+}
+
+/** 锁 token 由前端生成（同小程序口径：优先 crypto.randomUUID，兑底随机串） */
+function newLockToken() {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID()
+    }
+  } catch (_) {
+    // 非 secure context 等场景降级为随机串
+  }
+  return `admin-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+/**
+ * 重开父场（按现有契约，不改后端）：① POST /lock 取执裁锁（body lockToken）→
+ * ② PUT /restart 带 X-Match-Lock-Token 头 → ③ finally 释放锁（重开成功后后端已清锁字段，
+ * release 令牌不匹配时静默成功，幂等）。每步失败（403/409/400）原样展示后端 message。
+ */
+async function confirmRestartParent() {
+  if (restartDialog.loading) return
+  if (restartDialog.confirmText.trim() !== '重开') {
+    restartDialog.error = '请输入「重开」两个字确认'
+    return
+  }
+  restartDialog.loading = true
+  restartDialog.error = ''
+  const lockToken = newLockToken()
+  try {
+    const lock = await acquireMatchLock(props.matchId, lockToken)
+    if (!lock?.success) {
+      throw new Error('当前比赛正由其他设备执裁，请稍后再试')
+    }
+    await restartMatch(props.matchId, lockToken)
+    restartDialog.visible = false
+    await refreshAfterTeamRepair()
+  } catch (err) {
+    restartDialog.error = err?.message || '操作失败'
+  } finally {
+    try {
+      await releaseMatchLock(props.matchId, lockToken)
+    } catch (_) {
+      // 释放失败不阻塞提示：锁 75s 自动过期
+    }
+    restartDialog.loading = false
+  }
+}
+
 async function confirmDecideWinner() {
   if (!props.matchId || decideDialog.loading) return
   const winnerSide = decideDialog.winnerSide
@@ -543,6 +721,10 @@ function handleKeyDown(e) {
       closeDecideDialog()
       return
     }
+    if (restartDialog.visible) {
+      closeRestartDialog()
+      return
+    }
     closeDrawer()
   }
 }
@@ -567,6 +749,10 @@ watch(
       decideDialog.visible = false
       decideDialog.error = ''
       decideDialog.loading = false
+      restartDialog.visible = false
+      restartDialog.confirmText = ''
+      restartDialog.error = ''
+      restartDialog.loading = false
     }
   },
   { immediate: true },
@@ -588,6 +774,31 @@ onUnmounted(() => {
   margin: -6px 0 10px;
   font-size: 12px;
   color: var(--muted);
+}
+.team-items-hint.is-state-alert {
+  color: var(--danger);
+}
+.team-state-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+.accent-action {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+  font-weight: 600;
+}
+.team-dialog-field input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-deep);
+  color: var(--text);
+  font: inherit;
 }
 .team-items-list {
   display: grid;

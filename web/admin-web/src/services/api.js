@@ -227,6 +227,30 @@ export function decideTeamMatchWinner(parentMatchId, winnerSide, reason) {
   })
 }
 
+/** 获取比赛执裁锁：POST /matches/{id}/lock，body { lockToken }（token 由前端生成）；抢锁失败不抛错，读返回值 success 字段 */
+export function acquireMatchLock(matchId, lockToken) {
+  return apiRequest(`/matches/${encodeURIComponent(matchId)}/lock`, {
+    method: 'POST',
+    body: { lockToken },
+  })
+}
+
+/** 重新开始比赛：PUT /matches/{id}/restart，固定要求请求头 X-Match-Lock-Token（无令牌/失效必 403） */
+export function restartMatch(matchId, lockToken) {
+  return apiRequest(`/matches/${encodeURIComponent(matchId)}/restart`, {
+    method: 'PUT',
+    headers: { 'X-Match-Lock-Token': lockToken },
+  })
+}
+
+/** 释放执裁锁：POST /matches/{id}/release，body { lockToken }；令牌/用户不匹配时后端静默成功（幂等） */
+export function releaseMatchLock(matchId, lockToken) {
+  return apiRequest(`/matches/${encodeURIComponent(matchId)}/release`, {
+    method: 'POST',
+    body: { lockToken },
+  })
+}
+
 export function generateTournamentKnockout(tournamentId, divisionId) {
   if (divisionId) {
     return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/generate-knockout`, {
