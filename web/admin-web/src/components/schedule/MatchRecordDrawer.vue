@@ -67,6 +67,7 @@
         <!-- 团体赛子项（父场：逐项状态 + 极端情况修补入口） -->
         <section v-if="isTeamMatchParent && lineupItems.length" class="drawer-section">
           <h3 class="section-title">团体赛子项</h3>
+          <p class="team-items-hint">子项出现双方弃权等极端情况时，在此标记作废；父场将按剩余子项自动结算</p>
           <div class="team-items-list">
             <div
               v-for="item in lineupItems"
@@ -184,7 +185,8 @@
             <div class="meta-item">
               <dt>比赛状态</dt>
               <dd>
-                <span class="badge-finished">已完赛</span>
+                <span v-if="Number(record.status) === 2" class="badge-finished">已完赛</span>
+                <span v-else class="muted small">{{ Number(record.status) === 1 ? '进行中' : '未开赛' }}</span>
                 <span v-if="record.retiredSide" class="danger-tag">中途退赛</span>
               </dd>
             </div>
@@ -362,11 +364,15 @@ const reportMeta = computed(() => {
 })
 
 // —— 团体赛父场：子项列表 + 双方退赛/打平判定 ——
-const isTeamMatchParent = computed(() => {
-  return Number(props.participantType) === 1 && [1, 3].includes(Number(props.teamMatchTemplate))
-})
-
 const lineup = ref(null)
+
+// 识别口径（数据驱动优先）：调用方 props（participantType=1 且 teamMatchTemplate∈{1,3}）优先；
+// props 缺失时退回 /team-lineup 返回的 teamMatchTemplate 自行判断（接力=2 不提供子项修补）
+const isTeamMatchParent = computed(() => {
+  if (Number(props.participantType) === 1 && [1, 3].includes(Number(props.teamMatchTemplate))) return true
+  const lineupTemplate = Number(lineup.value?.teamMatchTemplate)
+  return lineupTemplate === 1 || lineupTemplate === 3
+})
 
 const lineupItems = computed(() => {
   return Array.isArray(lineup.value?.items) ? lineup.value.items : []
@@ -513,9 +519,9 @@ async function fetchRecord() {
   try {
     const data = await fetchMatchRecord(props.matchId)
     record.value = data
-    if (isTeamMatchParent.value) {
-      await fetchLineup()
-    }
+    // 数据驱动：无论调用方是否传团体赛 props，都探测 team-lineup；
+    // 非团体赛父场后端报错，fetchLineup 内部已静默降级为普通战报
+    await fetchLineup()
   } catch (err) {
     error.value = err?.message || '加载战报失败'
   } finally {
@@ -578,6 +584,11 @@ onUnmounted(() => {
 
 <style scoped>
 /* 团体赛子项列表（仅本组件使用的新增样式，沿用全局令牌） */
+.team-items-hint {
+  margin: -6px 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .team-items-list {
   display: grid;
   gap: 8px;

@@ -425,6 +425,16 @@ const isTeamMatch = computed(() => {
   return Number(tournament.value?.participantType) === 1
 })
 
+/** 团体赛修补口径：羽毛球团体（苏杯=1/自定义=3）父场未完赛也允许打开战报抽屉做子项修补（后端作废/判定均要求父场未完赛） */
+const isTeamRepairTournament = computed(() => {
+  // 多组别赛事的赛制字段可能在组别级：与模板里传给抽屉的 props 同一口径（组别优先，赛事兜底）
+  const participantType = Number(activeDivisionInfo.value?.participantType ?? tournament.value?.participantType ?? 0)
+  const teamMatchTemplate = Number(activeDivisionInfo.value?.teamMatchTemplate ?? tournament.value?.teamMatchTemplate ?? 0)
+  return Number(tournament.value?.sportType) === 0
+    && participantType === 1
+    && [1, 3].includes(teamMatchTemplate)
+})
+
 const isVolleyball = computed(() => {
   return Number(tournament.value?.sportType) === 1
 })
@@ -573,8 +583,9 @@ function logout() {
 function handleMatchClick(match) {
   if (!match) return
   const s = Number(match.status ?? 0)
-  if (s === 2) {
-    // 已完赛：打开赛后战报抽屉
+  const hasBothSides = String(match.leftPlayerId ?? '').trim() !== '' && String(match.rightPlayerId ?? '').trim() !== ''
+  if (s === 2 || (isTeamRepairTournament.value && hasBothSides)) {
+    // 已完赛：打开赛后战报抽屉；羽毛球团体父场未完赛也放行（子项「标记双方退赛」等修补入口）
     selectedMatchId.value = String(match.id ?? match.matchId ?? '')
     drawerVisible.value = true
   } else {
