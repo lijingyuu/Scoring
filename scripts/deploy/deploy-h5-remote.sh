@@ -150,7 +150,16 @@ fi
 # Post-deploy probes are warnings, not failures: the release is already live at this point.
 # The POST probe sends an Origin header on purpose: browsers do that on every POST, and a missing
 # proxy_set_header Origin "" would make Spring answer 403 "Invalid CORS request" (2026-12-09 incident).
-if ! curl -fsS --max-time 15 -X POST -H "Origin: https://${DOMAIN}" "https://${DOMAIN}/api/v1/auth/pc/qr-code" -o /dev/null; then
+# Retry: a request fired right after "systemctl reload nginx" can still land on an old worker.
+origin_probe_ok=0
+for attempt in 1 2 3; do
+  if curl -fsS --max-time 15 -X POST -H "Origin: https://${DOMAIN}" "https://${DOMAIN}/api/v1/auth/pc/qr-code" -o /dev/null; then
+    origin_probe_ok=1
+    break
+  fi
+  sleep 2
+done
+if [[ ${origin_probe_ok} -ne 1 ]]; then
   echo "WARN: same-origin POST with Origin header was rejected (expect 403 Invalid CORS request if proxy_set_header Origin is missing)."
 fi
 if ! curl -fsS --max-time 15 "https://${DOMAIN}/" -o /dev/null; then
