@@ -219,6 +219,14 @@ export function voidTeamMatchItem(childMatchId, reason) {
   })
 }
 
+/** 团体赛子项级标记双方退赛：PUT /matches/{parentMatchId}/team-items/{itemCode}/void，body { reason }；子场不存在时由后端创建作废态子场；400（子项已有结果/原因缺失）/403/409 抛后端 message */
+export function voidTeamItemByCode(parentMatchId, itemCode, reason) {
+  return apiRequest(`/matches/${encodeURIComponent(parentMatchId)}/team-items/${encodeURIComponent(itemCode)}/void`, {
+    method: 'PUT',
+    body: { reason },
+  })
+}
+
 /** 团体赛父场打平后指定胜方：PUT /matches/{parentMatchId}/team-match/decide，body { winnerSide, reason } */
 export function decideTeamMatchWinner(parentMatchId, winnerSide, reason) {
   return apiRequest(`/matches/${encodeURIComponent(parentMatchId)}/team-match/decide`, {

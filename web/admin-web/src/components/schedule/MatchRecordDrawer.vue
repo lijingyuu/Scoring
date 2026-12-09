@@ -352,7 +352,7 @@ import {
   fetchTeamLineup,
   releaseMatchLock,
   restartMatch,
-  voidTeamMatchItem,
+  voidTeamItemByCode,
 } from '../../services/api'
 
 const props = defineProps({
@@ -499,14 +499,21 @@ function itemStatusText(item) {
   return '未开始'
 }
 
-/** 可标记双方退赛：未完赛（含未开始/进行中），或单方弃权完赛（有胜方但双方局分均为 0）；已作废/正常完赛不可 */
+/**
+ * 可标记双方退赛（子项级，不再要求子场已存在）：
+ * 已作废 → 不可；正常完赛（有胜方且子场有真实局分：任一局胜数 > 0 或比分不含「弃权」）→ 不可；
+ * 其余（未开始/进行中/单方弃权完赛）→ 可，由后端在子场缺失时创建作废态子场。
+ */
 function isItemVoidable(item) {
-  if (!item.childMatchId || item.winnerSide === 'void') return false
+  if (item.winnerSide === 'void') return false
   const status = Number(item.status ?? 0)
   if (status !== 2) return true
+  if (item.winnerSide !== 'left' && item.winnerSide !== 'right') return true
   const leftWins = Number(item.childLeftGameWins ?? 0)
   const rightWins = Number(item.childRightGameWins ?? 0)
-  return !!item.winnerSide && leftWins === 0 && rightWins === 0
+  const display = String(item.childScoreDisplay ?? '')
+  const hasRealScore = leftWins > 0 || rightWins > 0 || !display.includes('弃权')
+  return !hasRealScore
 }
 
 async function fetchLineup() {
@@ -535,7 +542,7 @@ function closeVoidDialog() {
 
 async function confirmVoidItem() {
   const item = voidDialog.item
-  if (!item?.childMatchId || voidDialog.loading) return
+  if (!item?.itemCode || !record.value?.matchId || voidDialog.loading) return
   const reason = voidDialog.reason.trim()
   if (!reason) {
     voidDialog.error = '请填写原因'
@@ -548,7 +555,7 @@ async function confirmVoidItem() {
   voidDialog.loading = true
   voidDialog.error = ''
   try {
-    const res = await voidTeamMatchItem(item.childMatchId, reason)
+    const res = await voidTeamItemByCode(record.value.matchId, item.itemCode, reason)
     voidDialog.visible = false
     await refreshAfterTeamRepair()
     if (res?.tie) {
