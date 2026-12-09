@@ -36,6 +36,9 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        # 同源设计：去掉浏览器 Origin 头。后端在 nginx 后看到的是 http，否则 Spring 会把转发的 POST
+        # 当成跨域请求并返回 403 "Invalid CORS request"（2026-12-09 真机扫码/登录失败即此原因）
+        proxy_set_header Origin "";
         # AI 导入轮询 / 大文件读取放宽
         proxy_read_timeout 180s;
     }

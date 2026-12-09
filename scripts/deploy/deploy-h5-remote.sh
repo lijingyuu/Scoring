@@ -54,6 +54,10 @@ LOCATIONS="$(cat <<'LOC'
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        # Same-origin by design: drop the browser Origin header. Behind nginx the backend
+        # sees scheme=http, so Spring MVC would treat the proxied POST as cross-origin and
+        # answer 403 "Invalid CORS request" unless the origin is whitelisted.
+        proxy_set_header Origin "";
         # AI import polling / large downloads need a long read window
         proxy_read_timeout 180s;
     }
@@ -144,6 +148,11 @@ if [[ ! -d "${CERT_DIR}" ]]; then
 fi
 
 # Post-deploy probes are warnings, not failures: the release is already live at this point.
+# The POST probe sends an Origin header on purpose: browsers do that on every POST, and a missing
+# proxy_set_header Origin "" would make Spring answer 403 "Invalid CORS request" (2026-12-09 incident).
+if ! curl -fsS --max-time 15 -X POST -H "Origin: https://${DOMAIN}" "https://${DOMAIN}/api/v1/auth/pc/qr-code" -o /dev/null; then
+  echo "WARN: same-origin POST with Origin header was rejected (expect 403 Invalid CORS request if proxy_set_header Origin is missing)."
+fi
 if ! curl -fsS --max-time 15 "https://${DOMAIN}/" -o /dev/null; then
   echo "WARN: https://${DOMAIN}/ did not answer within 15s; check 'nginx -t', certbot logs and DNS propagation."
 fi
