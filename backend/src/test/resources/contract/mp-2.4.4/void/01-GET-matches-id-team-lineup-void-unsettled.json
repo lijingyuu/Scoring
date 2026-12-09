@@ -1,0 +1,195 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "canRestartMatch" : true,
+      "items" : [ {
+        "childLeftGameWins" : 2,
+        "childMatchId" : "m-voidu-c1",
+        "childRightGameWins" : 0,
+        "childScoreDisplay" : "2:0",
+        "displayOrder" : 1,
+        "id" : "m-voidu-i1",
+        "itemCode" : "MS",
+        "itemName" : "男单",
+        "leftMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "甲队长"
+        } ],
+        "playerCount" : 1,
+        "rightMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "乙队长"
+        } ],
+        "status" : 2,
+        "winnerSide" : "left"
+      }, {
+        "childLeftGameWins" : 0,
+        "childMatchId" : "m-voidu-c2",
+        "childRightGameWins" : 2,
+        "childScoreDisplay" : "0:2",
+        "displayOrder" : 2,
+        "id" : "m-voidu-i2",
+        "itemCode" : "WS",
+        "itemName" : "女单",
+        "leftMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "甲队长"
+        } ],
+        "playerCount" : 1,
+        "rightMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "乙队长"
+        } ],
+        "status" : 2,
+        "winnerSide" : "right"
+      }, {
+        "childLeftGameWins" : 2,
+        "childMatchId" : "m-voidu-c3",
+        "childRightGameWins" : 0,
+        "childScoreDisplay" : "2:0",
+        "displayOrder" : 3,
+        "id" : "m-voidu-i3",
+        "itemCode" : "MD",
+        "itemName" : "男双",
+        "leftMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "甲队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "name" : "甲队员"
+        } ],
+        "playerCount" : 2,
+        "rightMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "乙队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "name" : "乙队员"
+        } ],
+        "status" : 2,
+        "winnerSide" : "left"
+      }, {
+        "childLeftGameWins" : 0,
+        "childMatchId" : "m-voidu-c4",
+        "childRightGameWins" : 2,
+        "childScoreDisplay" : "0:2",
+        "displayOrder" : 4,
+        "id" : "m-voidu-i4",
+        "itemCode" : "WD",
+        "itemName" : "女双",
+        "leftMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "甲队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "name" : "甲队员"
+        } ],
+        "playerCount" : 2,
+        "rightMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "乙队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "name" : "乙队员"
+        } ],
+        "status" : 2,
+        "winnerSide" : "right"
+      }, {
+        "childLeftGameWins" : 0,
+        "childMatchId" : "m-voidu-c5",
+        "childRightGameWins" : 0,
+        "childScoreDisplay" : "双方退赛",
+        "displayOrder" : 5,
+        "id" : "m-voidu-i5",
+        "itemCode" : "XD",
+        "itemName" : "混双",
+        "leftMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "甲队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "name" : "甲队员"
+        } ],
+        "playerCount" : 2,
+        "rightMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "乙队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "name" : "乙队员"
+        } ],
+        "status" : 2,
+        "winnerSide" : "void"
+      } ],
+      "leftTeam" : {
+        "id" : "<id>",
+        "members" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "甲队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "name" : "甲队员"
+        } ],
+        "name" : "兼容队甲"
+      },
+      "matchId" : "<id>",
+      "matchStatus" : 0,
+      "relayBaseScore" : null,
+      "relayMemberCount" : null,
+      "relayTargetScore" : null,
+      "reportSignatures" : {
+        "leftCaptain" : "",
+        "leftParticipant" : "",
+        "matchDateText" : "",
+        "referee" : "",
+        "rightCaptain" : "",
+        "rightParticipant" : ""
+      },
+      "reportState" : {
+        "sealedAt" : "",
+        "sealedBy" : "",
+        "status" : "draft"
+      },
+      "rightTeam" : {
+        "id" : "<id>",
+        "members" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "name" : "乙队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "name" : "乙队员"
+        } ],
+        "name" : "兼容队乙"
+      },
+      "scoreDisplay" : null,
+      "stageType" : 1,
+      "teamMatchTemplate" : 1,
+      "tournamentId" : "<id>",
+      "tournamentType" : 0,
+      "winnerSide" : null
+    },
+    "message" : "success"
+  }
+}

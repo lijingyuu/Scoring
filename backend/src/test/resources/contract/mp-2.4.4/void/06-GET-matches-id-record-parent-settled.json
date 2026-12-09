@@ -1,0 +1,194 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "bestOf" : 3,
+      "canRestartMatch" : true,
+      "capPoint" : 30,
+      "decidingPointsToWin" : null,
+      "divisionId" : "<id>",
+      "divisionName" : "默认组别",
+      "enableDeuce" : true,
+      "events" : [ ],
+      "forceFullGames" : false,
+      "gameScores" : [ ],
+      "gamesToWin" : 2,
+      "left" : {
+        "id" : "<id>",
+        "members" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "甲队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "甲队员"
+        } ],
+        "name" : "兼容队甲"
+      },
+      "leftGameWins" : null,
+      "lineupSnapshots" : [ ],
+      "location" : "兼容一馆",
+      "matchId" : "<id>",
+      "matchIndex" : 0,
+      "matchRole" : 0,
+      "playerCountPerParticipant" : 1,
+      "pointsToWin" : 21,
+      "reportMeta" : {
+        "assistantRefereeName" : "",
+        "chiefRefereeName" : "",
+        "decidingSetCoinToss" : {
+          "chooseSideTeam" : "",
+          "enabled" : false,
+          "serveTeam" : ""
+        },
+        "initialCoinToss" : {
+          "chooseSideTeam" : "",
+          "enabled" : true,
+          "serveTeam" : ""
+        },
+        "matchTimeText" : "",
+        "matchTypeLabel" : "",
+        "notes" : "",
+        "reportSignatures" : {
+          "assistantReferee" : "",
+          "chiefReferee" : "",
+          "leftParticipant" : "",
+          "matchDateText" : "",
+          "referee" : "",
+          "rightParticipant" : ""
+        },
+        "reportState" : {
+          "sealedAt" : "",
+          "sealedBy" : "",
+          "status" : "draft"
+        },
+        "signatures" : {
+          "acaptainLabel" : "A队队长",
+          "assistantRefereeLabel" : "副裁",
+          "assistantRefereeName" : "",
+          "bcaptainLabel" : "B队队长",
+          "chiefRefereeLabel" : "主裁",
+          "chiefRefereeName" : ""
+        }
+      },
+      "reportRender" : {
+        "coinTossBlocks" : [ {
+          "gameNo" : 1,
+          "label" : "猜边结果",
+          "text" : "猜边结果：待补充"
+        } ],
+        "games" : [ ],
+        "header" : {
+          "gameScores" : [ ],
+          "leftGameWins" : 0,
+          "leftTeamName" : "兼容队甲",
+          "matchTimeText" : "",
+          "matchTypeLabel" : "",
+          "rightGameWins" : 0,
+          "rightTeamName" : "兼容队乙",
+          "scoreSummaryText" : "A队 0:0 B队，A队获胜",
+          "scoreWinnerText" : "A队获胜",
+          "teamSummaryText" : "A队：兼容队甲 / B队：兼容队乙",
+          "tournamentName" : "作废兼容杯·已结算"
+        },
+        "notes" : "",
+        "roster" : {
+          "leftRows" : [ [ {
+            "captain" : true,
+            "id" : "<id>",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "甲队长"
+          }, {
+            "captain" : false,
+            "id" : "<id>",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "甲队员"
+          } ] ],
+          "rightRows" : [ [ {
+            "captain" : true,
+            "id" : "<id>",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "乙队长"
+          }, {
+            "captain" : false,
+            "id" : "<id>",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "乙队员"
+          } ] ]
+        },
+        "signatures" : {
+          "acaptainLabel" : "A队队长",
+          "assistantRefereeLabel" : "副裁",
+          "assistantRefereeName" : "",
+          "bcaptainLabel" : "B队队长",
+          "chiefRefereeLabel" : "主裁",
+          "chiefRefereeName" : ""
+        }
+      },
+      "retiredSide" : null,
+      "right" : {
+        "id" : "<id>",
+        "members" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "乙队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "乙队员"
+        } ],
+        "name" : "兼容队乙"
+      },
+      "rightGameWins" : null,
+      "rosterSnapshot" : {
+        "leftMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "甲队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "甲队员"
+        } ],
+        "rightMembers" : [ {
+          "captain" : true,
+          "id" : "<id>",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "乙队长"
+        }, {
+          "captain" : false,
+          "id" : "<id>",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "乙队员"
+        } ]
+      },
+      "roundNum" : 1,
+      "scoreDisplay" : "2:2（后台判定）",
+      "status" : 2,
+      "tournamentId" : "<id>",
+      "tournamentName" : "作废兼容杯·已结算",
+      "winnerSide" : "left"
+    },
+    "message" : "success"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "archived" : false,
+      "bestOf" : 3,
+      "canManageKnockout" : true,
+      "canManageReferees" : true,
+      "canOperateMatches" : true,
+      "capPoint" : 30,
+      "createTime" : "<ts>",
+      "creator" : true,
+      "creatorUserId" : "user-void-creator",
+      "decidingPointsToWin" : null,
+      "divisionId" : "<id>",
+      "divisionName" : "默认组别",
+      "divisions" : [ {
+        "bestOf" : 3,
+        "capPoint" : 30,
+        "currentStage" : 1,
+        "decidingPointsToWin" : null,
+        "divisionId" : "<id>",
+        "drawMode" : 0,
+        "enableDeuce" : true,
+        "gamesToWin" : 2,
+        "groupStageStarted" : false,
+        "knockoutGenerated" : true,
+        "knockoutRounds" : 1,
+        "knockoutSlots" : null,
+        "name" : "默认组别",
+        "playerCount" : 2,
+        "pointsToWin" : 21,
+        "qualifiersPerGroup" : null,
+        "roundRobinRounds" : 1,
+        "sortOrder" : 0,
+        "status" : 1,
+        "thirdPlaceEnabled" : false,
+        "tournamentType" : 0
+      } ],
+      "enableDeuce" : true,
+      "favorite" : false,
+      "favoriteCount" : 0,
+      "gamesToWin" : 2,
+      "id" : "<id>",
+      "knockoutRounds" : 1,
+      "knockoutSlots" : null,
+      "location" : "兼容一馆",
+      "name" : "作废兼容杯·未结算",
+      "participantType" : 1,
+      "pointsToWin" : 21,
+      "qualifiersPerGroup" : null,
+      "refereeGranted" : false,
+      "refereeRole" : null,
+      "roundRobinRounds" : 1,
+      "roundRuleEnabled" : false,
+      "roundRules" : [ ],
+      "sportType" : 0,
+      "status" : 1,
+      "teamMatchItems" : [ {
+        "code" : "MS",
+        "displayOrder" : 1,
+        "name" : "男单",
+        "playerCount" : 1
+      }, {
+        "code" : "WS",
+        "displayOrder" : 2,
+        "name" : "女单",
+        "playerCount" : 1
+      }, {
+        "code" : "MD",
+        "displayOrder" : 3,
+        "name" : "男双",
+        "playerCount" : 2
+      }, {
+        "code" : "WD",
+        "displayOrder" : 4,
+        "name" : "女双",
+        "playerCount" : 2
+      }, {
+        "code" : "XD",
+        "displayOrder" : 5,
+        "name" : "混双",
+        "playerCount" : 2
+      } ],
+      "teamMatchTemplate" : 1,
+      "thirdPlaceBestOf" : 3,
+      "thirdPlaceCapPoint" : 30,
+      "thirdPlaceDecidingPointsToWin" : null,
+      "thirdPlaceEnableDeuce" : true,
+      "thirdPlaceEnabled" : false,
+      "thirdPlaceGamesToWin" : 2,
+      "thirdPlacePointsToWin" : 21,
+      "tournamentType" : 0
+    },
+    "message" : "success"
+  }
+}
