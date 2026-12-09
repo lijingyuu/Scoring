@@ -168,6 +168,20 @@ public class TeamMatchServiceImpl implements TeamMatchService {
         return buildChildMatchVO(context, item, childMatch);
     }
 
+    /**
+     * 建子场复用入口（供 MatchSettlementService#voidTeamMatchItemByCode 作废链路调用）：
+     * 与 startChildMatch → createChildMatch 完全同一套逻辑（stage_type=STAGE_TEAM_CHILD、
+     * 子场继承父场组别、left/right=两队参赛单位、item 回写 child_match_id），不复制粘贴。
+     * 只建场、不做布阵完整性/赛事模板校验（作废链路无需开赛资格）；
+     * 须在调用方事务内、父场行锁已持有时调用（此处 requireMatchForUpdate 为同事务重入锁）。
+     */
+    public MatchRecord createChildMatchForItem(String parentMatchId, TeamMatchItem item) {
+        MatchRecord parentMatch = requireMatchForUpdate(parentMatchId);
+        Tournament tournament = requireTournament(parentMatch.getTournamentId());
+        MatchContext context = loadContext(parentMatch, tournament);
+        return createChildMatch(context, item);
+    }
+
     private MatchRecord createChildMatch(MatchContext context, TeamMatchItem item) {
         MatchRecord child = new MatchRecord();
         child.setTournamentId(context.match().getTournamentId());

@@ -414,6 +414,145 @@ class TeamMatchVoidIntegrationTest {
                 .andExpect(jsonPath("$.code").value(400));
     }
 
+    @Test
+    void voidByCode_unstartedItem_createsVoidChildMatchAndSettlesParent() throws Exception {
+        String tournamentId = createAndGetId(twoTeamBody());
+        MatchRecord parent = setupParentWithLineup(tournamentId, false);
+
+        // 前 4 项 3:1 完赛，第 5 项从未开始（无子场）
+        finishTeamItem(parent.getId(), "MS", "left");
+        finishTeamItem(parent.getId(), "WS", "left");
+        finishTeamItem(parent.getId(), "MD", "left");
+        finishTeamItem(parent.getId(), "WD", "right");
+
+        TeamMatchItem xdBefore = teamMatchItemMapper.selectOne(new QueryWrapper<TeamMatchItem>()
+                .eq("match_id", parent.getId())
+                .eq("item_code", "XD"));
+        assertNull(xdBefore.getChildMatchId(), "未开始子项不应有子场");
+
+        // 子项级作废：未开始的子项也可作废，后端创建作废态子场
+        mockMvc.perform(put("/api/v1/matches/{id}/team-items/{itemCode}/void", parent.getId(), "XD")
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"双方均弃权退赛\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.parentMatchId").value(parent.getId()))
+                .andExpect(jsonPath("$.data.parentSettled").value(true))
+                .andExpect(jsonPath("$.data.tie").value(false))
+                .andExpect(jsonPath("$.data.scoreDisplay").value("3:1"));
+
+        // 子项：作废态且子场被创建
+        TeamMatchItem xdItem = teamMatchItemMapper.selectOne(new QueryWrapper<TeamMatchItem>()
+                .eq("match_id", parent.getId())
+                .eq("item_code", "XD"));
+        assertEquals("void", xdItem.getWinnerSide());
+        assertEquals(2, xdItem.getStatus());
+        assertNotNull(xdItem.getChildMatchId());
+
+        // 子场：被创建且直接为作废态（与既有子场级端点写入形状一致）
+        MatchRecord child = matchRecordMapper.selectById(xdItem.getChildMatchId());
+        assertEquals(2, child.getStatus());
+        assertNull(child.getWinnerId());
+        assertEquals(0, child.getLeftGameWins());
+        assertEquals(0, child.getRightGameWins());
+        assertNull(child.getGameScores());
+        assertEquals("双方退赛", child.getScoreDisplay());
+        assertEquals("both", child.getRetiredSide());
+        assertEquals(parent.getLeftPlayerId(), child.getLeftPlayerId());
+        assertEquals(parent.getRightPlayerId(), child.getRightPlayerId());
+
+        // 父场：3:1 自动结算
+        MatchRecord settled = matchRecordMapper.selectById(parent.getId());
+        assertEquals(2, settled.getStatus());
+        assertEquals("3:1", settled.getScoreDisplay());
+        assertEquals(parent.getLeftPlayerId(), settled.getWinnerId());
+
+        // 小程序 2.4.4 只读面：team-lineup 直显「双方退赛」
+        mockMvc.perform(get("/api/v1/matches/{id}/team-lineup", parent.getId())
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[4].status").value(2))
+                .andExpect(jsonPath("$.data.items[4].winnerSide").value("void"))
+                .andExpect(jsonPath("$.data.items[4].childScoreDisplay").value("双方退赛"));
+    }
+
+    @Test
+    void voidByCode_unstartedItemTie_parentSuspendedThenDecide() throws Exception {
+        String tournamentId = createAndGetId(fourTeamBody());
+        MatchRecord parent = setupParentWithLineup(tournamentId, true);
+
+        // 前 4 项打成 2:2，第 5 项从未开始
+        finishTeamItem(parent.getId(), "MS", "left");
+        finishTeamItem(parent.getId(), "WS", "right");
+        finishTeamItem(parent.getId(), "MD", "left");
+        finishTeamItem(parent.getId(), "WD", "right");
+
+        // 未开始子项作废 → 打平挂起
+        mockMvc.perform(put("/api/v1/matches/{id}/team-items/{itemCode}/void", parent.getId(), "XD")
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"双方均弃权退赛\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.parentSettled").value(false))
+                .andExpect(jsonPath("$.data.tie").value(true))
+                .andExpect(jsonPath("$.data.scoreDisplay").value((String) null));
+
+        MatchRecord parentAfterVoid = matchRecordMapper.selectById(parent.getId());
+        assertEquals(0, parentAfterVoid.getStatus(), "打平挂起后父场应仍未完赛");
+        assertNull(parentAfterVoid.getWinnerId());
+
+        // 后台指定胜方正常可用
+        mockMvc.perform(put("/api/v1/matches/{id}/team-match/decide", parent.getId())
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"winnerSide\":\"left\",\"reason\":\"评审裁定 left 队晋级\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.scoreDisplay").value("2:2（后台判定）"));
+
+        MatchRecord settled = matchRecordMapper.selectById(parent.getId());
+        assertEquals(2, settled.getStatus());
+        assertEquals(parent.getLeftPlayerId(), settled.getWinnerId());
+    }
+
+    @Test
+    void voidByCode_rejections_hasResult_unknownCode_doubleVoid() throws Exception {
+        String tournamentId = createAndGetId(twoTeamBody());
+        MatchRecord parent = setupParentWithLineup(tournamentId, false);
+
+        // 1) 已有结果的子项（正常完赛，winnerSide=left）→ 400
+        finishTeamItem(parent.getId(), "MS", "left");
+        mockMvc.perform(put("/api/v1/matches/{id}/team-items/{itemCode}/void", parent.getId(), "MS")
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"测试\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
+
+        // 2) 不存在的 itemCode → 400
+        mockMvc.perform(put("/api/v1/matches/{id}/team-items/{itemCode}/void", parent.getId(), "NOPE")
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"测试\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
+
+        // 3) 重复作废同一子项（winner_side=void 亦算已有结果）→ 400
+        mockMvc.perform(put("/api/v1/matches/{id}/team-items/{itemCode}/void", parent.getId(), "XD")
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"双方均弃权退赛\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/matches/{id}/team-items/{itemCode}/void", parent.getId(), "XD")
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"再次作废\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value(400));
+    }
+
     // ==== 布阵/子项流程辅助（seed 方式对齐 BadmintonTeamTournamentIntegrationTest）====
 
     private String startTeamItem(String parentMatchId, String itemCode) throws Exception {

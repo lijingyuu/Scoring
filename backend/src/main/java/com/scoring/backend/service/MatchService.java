@@ -25,6 +25,9 @@ public interface MatchService {
     /** 团体赛子项作废（双方退赛），见 {@link MatchSettlementService#voidTeamMatchItem} */
     MatchSettlementService.VoidResult voidTeamMatchItem(String userId, String childMatchId, String reason);
 
+    /** 团体赛子项作废（双方退赛，子项级入口，未开始亦可作废），见 {@link MatchSettlementService#voidTeamMatchItemByCode} */
+    MatchSettlementService.VoidResult voidTeamMatchItemByCode(String userId, String parentMatchId, String itemCode, String reason);
+
     /** 团体赛父场胜方指定（打平挂起后），见 {@link MatchSettlementService#decideTeamMatchWinner} */
     MatchSettlementService.DecideResult decideTeamMatchWinner(String userId, String parentMatchId, String winnerSide, String reason);
 

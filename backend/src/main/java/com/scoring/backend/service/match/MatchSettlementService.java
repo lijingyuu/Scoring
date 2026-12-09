@@ -25,9 +25,11 @@ import com.scoring.backend.mapper.TeamMatchItemMapper;
 import com.scoring.backend.mapper.TournamentMapper;
 import com.scoring.backend.mapper.TournamentDivisionMapper;
 import com.scoring.backend.mapper.TournamentQualificationOverrideMapper;
+import com.scoring.backend.service.impl.TeamMatchServiceImpl;
 import com.scoring.backend.service.impl.TournamentRuleResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -77,6 +79,18 @@ public class MatchSettlementService {
     private final MatchAccessGuard matchAccessGuard;
     private final MatchReportAssembler reportAssembler;
     private final MatchLockService matchLockService;
+
+    /**
+     * 建子场复用入口载体（{@link TeamMatchServiceImpl#createChildMatchForItem}，供 voidTeamMatchItemByCode 调用）。
+     * 本类构造器签名被既有手工构造的测试锁定（Chaos/单元测试逐参 new），无法追加参数，故经 setter 注入；
+     * 该字段仅被 voidTeamMatchItemByCode 使用，手工构造本服务的测试不受影响。
+     */
+    private TeamMatchServiceImpl teamMatchServiceImpl;
+
+    @Autowired
+    public void setTeamMatchServiceImpl(TeamMatchServiceImpl teamMatchServiceImpl) {
+        this.teamMatchServiceImpl = teamMatchServiceImpl;
+    }
 
     public MatchSettlementService(MatchRecordMapper matchRecordMapper,
                                   TournamentMapper tournamentMapper,
@@ -410,17 +424,8 @@ public class MatchSettlementService {
         requireNoForeignActiveLock(parent, userId);
         requireNoForeignActiveLock(child, userId);
 
-        // 子场：作废态。winnerId/gameScores 必须显式置空（updateById 忽略 null，弃权完赛的旧胜者/局分要清掉）
-        matchRecordMapper.update(null, new LambdaUpdateWrapper<MatchRecord>()
-                .eq(MatchRecord::getId, childMatchId)
-                .set(MatchRecord::getStatus, 2)
-                .set(MatchRecord::getWinnerId, null)
-                .set(MatchRecord::getLeftGameWins, 0)
-                .set(MatchRecord::getRightGameWins, 0)
-                .set(MatchRecord::getGameScores, null)
-                .set(MatchRecord::getScoreDisplay, "双方退赛")
-                .set(MatchRecord::getRetiredSide, TEAM_MATCH_BOTH_RETIRED));
-        matchLockService.clearMatchLock(childMatchId);
+        // 子场：作废态（winnerId/gameScores 必须显式置空，updateById 忽略 null，弃权完赛的旧胜者/局分要清掉）
+        writeChildMatchVoidState(childMatchId);
 
         TeamMatchItem updateItem = new TeamMatchItem();
         updateItem.setId(item.getId());
@@ -438,6 +443,97 @@ public class MatchSettlementService {
         result.setTie(settleResult == SettleResult.TIE);
         result.setScoreDisplay(freshParent == null ? null : freshParent.getScoreDisplay());
         return result;
+    }
+
+    /**
+     * 团体赛子项作废（双方退赛，子项级入口）：按父场 id + itemCode 定位子项，
+     * 子项无需已开始——child_match_id 为空时按 TeamMatchServiceImpl.startChildMatch 同一逻辑
+     * 先创建子场（复用 {@link TeamMatchServiceImpl#createChildMatchForItem}，不复制建场代码），
+     * 再直接写成作废态（status=2、winner=null、score_display="双方退赛"、retired_side="both"）；
+     * 子场已存在时复用 {@link #voidTeamMatchItem} 的同一套作废校验与写入
+     * （{@link #writeChildMatchVoidState}）。之后父场照常结算，返回与子场级端点同形的 VoidResult。
+     *
+     * 锁序与 finish 一致：父场行锁 → 子场/子项；权限口径复用 requireMatchRestartOperator（403）。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public VoidResult voidTeamMatchItemByCode(String userId, String parentMatchId, String itemCode, String reason) {
+        if (StrUtil.isBlank(reason)) {
+            throw new IllegalArgumentException("作废原因不能为空");
+        }
+        if (reason.length() > 200) {
+            throw new IllegalArgumentException("作废原因不能超过200字");
+        }
+        // 锁序：父场行锁 → 子项/子场（与 finishMatchInternal / restartMatch 一致，防 AB-BA 死锁）
+        MatchRecord parent = requireMatchForUpdate(parentMatchId);
+        List<TeamMatchItem> items = teamMatchItemMapper.selectList(new QueryWrapper<TeamMatchItem>()
+                .eq("match_id", parentMatchId));
+        if (CollUtil.isEmpty(items)) {
+            throw new IllegalArgumentException("该比赛不是团体赛父场，无法作废");
+        }
+        TeamMatchItem item = items.stream()
+                .filter(row -> StrUtil.isNotBlank(itemCode) && itemCode.equals(row.getItemCode()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("子项不存在: " + itemCode));
+        if (Integer.valueOf(2).equals(parent.getStatus()) || Integer.valueOf(3).equals(parent.getStatus())) {
+            throw new ConflictException("父场已完赛，请先重开父场");
+        }
+        if (StrUtil.isNotBlank(item.getWinnerSide())) {
+            throw new IllegalArgumentException("该子项已有结果，无法作废");
+        }
+        Tournament tournament = requireVoidDecideOperator(userId, parent);
+        requireNoForeignActiveLock(parent, userId);
+
+        if (StrUtil.isNotBlank(item.getChildMatchId())) {
+            // 子场已存在：与 voidTeamMatchItem 同一套校验（可作废/未封存/无他人锁）与作废写入
+            MatchRecord child = requireMatchForUpdate(item.getChildMatchId());
+            ensureChildVoidable(child);
+            try {
+                reportAssembler.ensureReportNotSealed(child.getId());
+            } catch (IllegalArgumentException e) {
+                throw new ConflictException("该子场战报已封存，无法作废");
+            }
+            requireNoForeignActiveLock(child, userId);
+            writeChildMatchVoidState(child.getId());
+        } else {
+            // 子场尚未创建（子项未开始）：按 startChildMatch 同一逻辑建场，再直接写成作废态
+            MatchRecord child = teamMatchServiceImpl.createChildMatchForItem(parentMatchId, item);
+            writeChildMatchVoidState(child.getId());
+        }
+
+        TeamMatchItem updateItem = new TeamMatchItem();
+        updateItem.setId(item.getId());
+        updateItem.setStatus(2);
+        updateItem.setWinnerSide(TEAM_MATCH_VOID_SIDE);
+        teamMatchItemMapper.updateById(updateItem);
+
+        SettleResult settleResult = settleParentTeamMatch(parent, tournament, false);
+
+        // 父场比分读结算后的最新快照（未结算/挂起时 scoreDisplay 为 null）
+        MatchRecord freshParent = matchRecordMapper.selectById(parent.getId());
+        VoidResult result = new VoidResult();
+        result.setParentMatchId(parent.getId());
+        result.setParentSettled(settleResult == SettleResult.SETTLED);
+        result.setTie(settleResult == SettleResult.TIE);
+        result.setScoreDisplay(freshParent == null ? null : freshParent.getScoreDisplay());
+        return result;
+    }
+
+    /**
+     * 子场写入作废态（双方退赛），两个作废入口共用：子场置 status=2、winner=null、
+     * left/right_game_wins=0、game_scores=null、score_display="双方退赛"、retired_side="both"，
+     * 并清除该子场执裁锁。winnerId/gameScores 必须显式置空（updateById 忽略 null）。
+     */
+    private void writeChildMatchVoidState(String childMatchId) {
+        matchRecordMapper.update(null, new LambdaUpdateWrapper<MatchRecord>()
+                .eq(MatchRecord::getId, childMatchId)
+                .set(MatchRecord::getStatus, 2)
+                .set(MatchRecord::getWinnerId, null)
+                .set(MatchRecord::getLeftGameWins, 0)
+                .set(MatchRecord::getRightGameWins, 0)
+                .set(MatchRecord::getGameScores, null)
+                .set(MatchRecord::getScoreDisplay, "双方退赛")
+                .set(MatchRecord::getRetiredSide, TEAM_MATCH_BOTH_RETIRED));
+        matchLockService.clearMatchLock(childMatchId);
     }
 
     /**

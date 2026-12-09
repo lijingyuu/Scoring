@@ -128,6 +128,14 @@ public class MatchController {
         return ApiResponse.ok(matchService.voidTeamMatchItem(authGuard.requireUserId(), id, req.getReason()));
     }
 
+    /** 团体赛子项作废（双方退赛，子项级入口）：子项无需已开始，未开始时后端创建作废态子场 */
+    @PutMapping("/{id}/team-items/{itemCode}/void")
+    public ApiResponse<MatchSettlementService.VoidResult> voidTeamMatchItemByCode(@PathVariable("id") String id,
+                                                                                  @PathVariable("itemCode") String itemCode,
+                                                                                  @Valid @RequestBody VoidTeamMatchItemReq req) {
+        return ApiResponse.ok(matchService.voidTeamMatchItemByCode(authGuard.requireUserId(), id, itemCode, req.getReason()));
+    }
+
     /** 团体赛父场胜方指定：全部子项已处理且打平挂起后，由后台指定 left/right 胜方并走晋级传播 */
     @PutMapping("/{id}/team-match/decide")
     public ApiResponse<MatchSettlementService.DecideResult> decideTeamMatchWinner(@PathVariable("id") String id,

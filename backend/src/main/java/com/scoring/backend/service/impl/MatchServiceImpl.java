@@ -180,6 +180,12 @@ public class MatchServiceImpl implements MatchService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public MatchSettlementService.VoidResult voidTeamMatchItemByCode(String userId, String parentMatchId, String itemCode, String reason) {
+        return settlementService.voidTeamMatchItemByCode(userId, parentMatchId, itemCode, reason);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public MatchSettlementService.DecideResult decideTeamMatchWinner(String userId, String parentMatchId, String winnerSide, String reason) {
         return settlementService.decideTeamMatchWinner(userId, parentMatchId, winnerSide, reason);
     }

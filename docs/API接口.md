@@ -1723,6 +1723,62 @@ PUT /api/v1/matches/{id}/team-match/decide  🔒
 
 ---
 
+### 6.18 作废团体赛子项（子项级入口，未开始亦可作废）
+
+```
+PUT /api/v1/matches/{id}/team-items/{itemCode}/void  🔒
+```
+
+> `{id}` 为**团体赛父场** id，`{itemCode}` 为子项编码（如苏迪曼杯模板的 `MS/WS/MD/WD/XD`，同 [6.11](#611-开始团体赛子比赛)）。语义与 [6.16](#616-作废团体赛子项双方退赛) 一致（该子项作废：谁都不得分但算「已处理」，父场照常结算），但按**父场 + 子项编码**定位，专为「子项尚未开始、子场不存在」的场景设计——双方在开赛前即双双退赛时，子场级入口（6.16）因 `child_match_id` 为空无法使用。
+>
+> 副作用分两支：**子场已存在**（子项已开始）走与 6.16 完全同一套校验与作废写入；**子场不存在**（子项未开始）由后端按「开始子比赛」（6.11）同一套逻辑创建子场（`stage_type=STAGE_TEAM_CHILD`、继承父场组别、left/right=两队参赛单位），再直接写成作废态 `status=2, winner_id=null, left/right_game_wins=0, game_scores=null, score_display="双方退赛", retired_side="both"`，子项置 `status=2, winner_side="void", child_match_id=新子场`。
+>
+> 之后父场照常结算：作废导致全部子项已处理且打平时父场挂起（响应 `tie=true`），等管理员用 [6.17](#617-指定父场胜方后台) 指定胜方。锁序与 finish 一致（父场行锁 → 子场/子项）；父场或子场存在**他人活动执裁锁**时 409。权限：父场未完赛时创建者/ADMIN/SCORER 可作废（无权限 403），与 6.16 一致。
+
+**请求体** — `VoidTeamMatchItemReq`（与 6.16 同形，复用同一 DTO）
+
+```json
+{ "reason": "双方均弃权退赛" }
+```
+
+| 字段 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| `reason` | string | **是** | 作废原因，≤200 字 |
+
+**响应** — `VoidResult`（与 6.16 同形）
+
+```json
+{
+  "parentMatchId": "p123",
+  "parentSettled": true,
+  "tie": false,
+  "scoreDisplay": "3:1"
+}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `parentMatchId` | string | 父场 id |
+| `parentSettled` | boolean | 本次作废后父场是否已结算（如 3:1 时第 5 项作废 → `true`，`scoreDisplay="3:1"`） |
+| `tie` | boolean | 全部子项已处理但胜项数打平、父场挂起待后台指定胜方 |
+| `scoreDisplay` | string\|null | 父场已结算时的比分文本（如 `"3:1"`）；未结算/挂起为 `null` |
+
+**错误码**
+
+| 状态码 | 场景 | 文案示例 |
+|--------|------|----------|
+| 400 | 非团体赛父场 | 「该比赛不是团体赛父场，无法作废」 |
+| 400 | 子项不存在 | 「子项不存在: {itemCode}」 |
+| 400 | 子项已有结果（winner_side 为 left/right/void，含重复作废） | 「该子项已有结果，无法作废」 |
+| 400 | 子场已正常完赛（有局分） | 「该子场已正常完赛，不能作废」 |
+| 400 | 原因缺失 / 超 200 字 | 「作废原因不能为空」 |
+| 403 | 非创建者且无对应角色授权 | 「仅创建者或裁判可以修改该场比赛」 |
+| 409 | 父场已完赛 | 「父场已完赛，请先重开父场」 |
+| 409 | 子场战报已封存 | 「该子场战报已封存，无法作废」 |
+| 409 | 他人执裁中 | 「比赛 {id} 正在被他人执裁，无法操作」 |
+
+---
+
 ## 7. 枚举字典
 
 ### 7.1 运动类型 (`sportType`)
@@ -2003,6 +2059,7 @@ PUT /api/v1/matches/{id}/team-match/decide  🔒
 | 58 | `POST` | `/api/v1/tournament-import/drafts/{id}/submit` | 🔒 | 校验通过后提交建赛 |
 | 59 | `PUT` | `/api/v1/matches/{id}/void` | 🔒 | 作废团体赛子项（双方退赛），见 6.16 |
 | 60 | `PUT` | `/api/v1/matches/{id}/team-match/decide` | 🔒 | 团体赛父场打平挂起后指定胜方（后台），见 6.17 |
+| 61 | `PUT` | `/api/v1/matches/{id}/team-items/{itemCode}/void` | 🔒 | 作废团体赛子项（子项级入口，未开始亦可作废），见 6.18 |
 
 ---
 
