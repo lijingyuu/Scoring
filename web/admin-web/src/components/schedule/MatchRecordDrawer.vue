@@ -64,6 +64,36 @@
           </div>
         </div>
 
+        <!-- 团体赛子项（父场：逐项状态 + 极端情况修补入口） -->
+        <section v-if="isTeamMatchParent && lineupItems.length" class="drawer-section">
+          <h3 class="section-title">团体赛子项</h3>
+          <div class="team-items-list">
+            <div
+              v-for="item in lineupItems"
+              :key="item.itemCode || item.id"
+              class="team-item-row"
+              :class="{ 'is-void': item.winnerSide === 'void' }"
+            >
+              <div class="team-item-info">
+                <span class="team-item-name">{{ item.itemName || item.name || item.itemCode }}</span>
+                <span class="team-item-score">{{ item.childScoreDisplay || '—' }}</span>
+              </div>
+              <div class="team-item-side">
+                <span v-if="item.winnerSide === 'void'" class="danger-tag">双方退赛</span>
+                <span v-else class="team-item-status">{{ itemStatusText(item) }}</span>
+                <button
+                  v-if="isItemVoidable(item)"
+                  class="secondary-action small"
+                  type="button"
+                  @click="openVoidDialog(item)"
+                >
+                  标记双方退赛
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- 局分明细 -->
         <section class="drawer-section">
           <h3 class="section-title">局分明细</h3>
@@ -180,21 +210,109 @@
           </dl>
         </section>
       </div>
+
+      <!-- 标记双方退赛弹窗 -->
+      <div v-if="voidDialog.visible" class="modal-overlay team-modal-overlay" @click.self="closeVoidDialog">
+        <section class="message-modal" role="dialog" aria-modal="true">
+          <h2>标记双方退赛</h2>
+          <p class="team-void-warning">
+            该操作不可逆：该项不计分，父场将按剩余子项自动结算；若因此打平，需要您指定父场胜方。标错只能通过『重开父场』整体重来。
+          </p>
+          <p class="muted">子项：{{ voidDialog.item ? (voidDialog.item.itemName || voidDialog.item.name || voidDialog.item.itemCode) : '' }}</p>
+          <label class="team-dialog-field">
+            <span>退赛原因（必填，≤200 字）</span>
+            <textarea
+              v-model="voidDialog.reason"
+              rows="3"
+              maxlength="200"
+              placeholder="如：双方队伍均无法继续比赛"
+            />
+          </label>
+          <p v-if="voidDialog.error" class="modal-error-text">{{ voidDialog.error }}</p>
+          <div class="message-modal-actions">
+            <button class="ghost-action" type="button" :disabled="voidDialog.loading" @click="closeVoidDialog">取消</button>
+            <button
+              class="secondary-action danger-action"
+              type="button"
+              :disabled="voidDialog.loading || !voidDialog.reason.trim()"
+              @click="confirmVoidItem"
+            >
+              {{ voidDialog.loading ? '提交中…' : '确认双方退赛' }}
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <!-- 父场打平指定胜方弹窗 -->
+      <div v-if="decideDialog.visible" class="modal-overlay team-modal-overlay" @click.self="closeDecideDialog">
+        <section class="message-modal" role="dialog" aria-modal="true">
+          <h2>父场打平，请指定胜方</h2>
+          <p class="muted">当前总比分：{{ decideDialog.scoreDisplay || '平' }}。请选择父场获胜方并填写判定原因。</p>
+          <div class="side-choice-row">
+            <button
+              type="button"
+              class="secondary-action side-choice-btn"
+              :class="{ active: decideDialog.winnerSide === 'left' }"
+              @click="decideDialog.winnerSide = 'left'"
+            >
+              {{ leftParticipantName }} 胜
+            </button>
+            <button
+              type="button"
+              class="secondary-action side-choice-btn"
+              :class="{ active: decideDialog.winnerSide === 'right' }"
+              @click="decideDialog.winnerSide = 'right'"
+            >
+              {{ rightParticipantName }} 胜
+            </button>
+          </div>
+          <label class="team-dialog-field">
+            <span>判定原因（必填，≤200 字）</span>
+            <textarea
+              v-model="decideDialog.reason"
+              rows="3"
+              maxlength="200"
+              placeholder="如：双方大比分 2:2 平，经组委会裁定由左方晋级"
+            />
+          </label>
+          <p v-if="decideDialog.error" class="modal-error-text">{{ decideDialog.error }}</p>
+          <div class="message-modal-actions">
+            <button class="ghost-action" type="button" :disabled="decideDialog.loading" @click="closeDecideDialog">取消</button>
+            <button
+              class="secondary-action"
+              type="button"
+              :disabled="decideDialog.loading || !decideDialog.winnerSide || !decideDialog.reason.trim()"
+              @click="confirmDecideWinner"
+            >
+              {{ decideDialog.loading ? '提交中…' : '确认判定' }}
+            </button>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { fetchMatchRecord } from '../../services/api'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import {
+  decideTeamMatchWinner,
+  fetchMatchRecord,
+  fetchTeamLineup,
+  voidTeamMatchItem,
+} from '../../services/api'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
   matchId: { type: String, default: '' },
   tournamentName: { type: String, default: '' },
+  /** 赛事每参赛方形式：1 = 团体赛（其余为个人赛） */
+  participantType: { type: [Number, String], default: 0 },
+  /** 团体赛模板：1 = 苏迪曼杯 5 项、3 = 自定义（2 = 接力赛无子项修补） */
+  teamMatchTemplate: { type: [Number, String], default: 0 },
 })
 
-const emit = defineEmits(['update:visible'])
+const emit = defineEmits(['update:visible', 'refresh'])
 
 const loading = ref(false)
 const error = ref('')
@@ -243,6 +361,145 @@ const reportMeta = computed(() => {
   return record.value?.reportMeta || null
 })
 
+// —— 团体赛父场：子项列表 + 双方退赛/打平判定 ——
+const isTeamMatchParent = computed(() => {
+  return Number(props.participantType) === 1 && [1, 3].includes(Number(props.teamMatchTemplate))
+})
+
+const lineup = ref(null)
+
+const lineupItems = computed(() => {
+  return Array.isArray(lineup.value?.items) ? lineup.value.items : []
+})
+
+const voidDialog = reactive({ visible: false, item: null, reason: '', error: '', loading: false })
+const decideDialog = reactive({ visible: false, scoreDisplay: '', winnerSide: '', reason: '', error: '', loading: false })
+
+function itemStatusText(item) {
+  if (item.winnerSide === 'void') return '双方退赛'
+  const status = Number(item.status ?? 0)
+  if (status === 2) {
+    if (item.winnerSide === 'left') return '左胜'
+    if (item.winnerSide === 'right') return '右胜'
+    return '已完赛'
+  }
+  if (status === 1) return '进行中'
+  return '未开始'
+}
+
+/** 可标记双方退赛：未完赛（含未开始/进行中），或单方弃权完赛（有胜方但双方局分均为 0）；已作废/正常完赛不可 */
+function isItemVoidable(item) {
+  if (!item.childMatchId || item.winnerSide === 'void') return false
+  const status = Number(item.status ?? 0)
+  if (status !== 2) return true
+  const leftWins = Number(item.childLeftGameWins ?? 0)
+  const rightWins = Number(item.childRightGameWins ?? 0)
+  return !!item.winnerSide && leftWins === 0 && rightWins === 0
+}
+
+async function fetchLineup() {
+  if (!props.matchId) return
+  try {
+    lineup.value = await fetchTeamLineup(props.matchId)
+  } catch (_) {
+    // 非父场/无权限等场景静默降级：抽屉仍展示普通战报
+    lineup.value = null
+  }
+}
+
+function openVoidDialog(item) {
+  voidDialog.visible = true
+  voidDialog.item = item
+  voidDialog.reason = ''
+  voidDialog.error = ''
+  voidDialog.loading = false
+}
+
+function closeVoidDialog() {
+  if (voidDialog.loading) return
+  voidDialog.visible = false
+  voidDialog.error = ''
+}
+
+async function confirmVoidItem() {
+  const item = voidDialog.item
+  if (!item?.childMatchId || voidDialog.loading) return
+  const reason = voidDialog.reason.trim()
+  if (!reason) {
+    voidDialog.error = '请填写原因'
+    return
+  }
+  if (reason.length > 200) {
+    voidDialog.error = '原因不能超过 200 字'
+    return
+  }
+  voidDialog.loading = true
+  voidDialog.error = ''
+  try {
+    const res = await voidTeamMatchItem(item.childMatchId, reason)
+    voidDialog.visible = false
+    await refreshAfterTeamRepair()
+    if (res?.tie) {
+      decideDialog.visible = true
+      decideDialog.scoreDisplay = res.scoreDisplay || ''
+      decideDialog.winnerSide = ''
+      decideDialog.reason = ''
+      decideDialog.error = ''
+      decideDialog.loading = false
+    }
+  } catch (err) {
+    voidDialog.error = err?.message || '操作失败'
+  } finally {
+    voidDialog.loading = false
+  }
+}
+
+function closeDecideDialog() {
+  if (decideDialog.loading) return
+  decideDialog.visible = false
+  decideDialog.error = ''
+}
+
+async function confirmDecideWinner() {
+  if (!props.matchId || decideDialog.loading) return
+  const winnerSide = decideDialog.winnerSide
+  const reason = decideDialog.reason.trim()
+  if (!winnerSide) {
+    decideDialog.error = '请选择父场胜方'
+    return
+  }
+  if (!reason) {
+    decideDialog.error = '请填写原因'
+    return
+  }
+  if (reason.length > 200) {
+    decideDialog.error = '原因不能超过 200 字'
+    return
+  }
+  decideDialog.loading = true
+  decideDialog.error = ''
+  try {
+    await decideTeamMatchWinner(props.matchId, winnerSide, reason)
+    decideDialog.visible = false
+    await refreshAfterTeamRepair()
+  } catch (err) {
+    decideDialog.error = err?.message || '操作失败'
+  } finally {
+    decideDialog.loading = false
+  }
+}
+
+/** 修补成功后：静默刷新抽屉战报与子项，并通知父页面刷新赛程列表 */
+async function refreshAfterTeamRepair() {
+  try {
+    record.value = await fetchMatchRecord(props.matchId)
+  } catch (_) {
+    // 保留旧战报数据
+  }
+  await fetchLineup()
+  emit('refresh')
+}
+
 function gameWinnerName(game) {
   if (game.winnerSide === 'left') return `${leftParticipantName.value} 胜`
   if (game.winnerSide === 'right') return `${rightParticipantName.value} 胜`
@@ -256,6 +513,9 @@ async function fetchRecord() {
   try {
     const data = await fetchMatchRecord(props.matchId)
     record.value = data
+    if (isTeamMatchParent.value) {
+      await fetchLineup()
+    }
   } catch (err) {
     error.value = err?.message || '加载战报失败'
   } finally {
@@ -269,6 +529,14 @@ function closeDrawer() {
 
 function handleKeyDown(e) {
   if (e.key === 'Escape' && props.visible) {
+    if (voidDialog.visible) {
+      closeVoidDialog()
+      return
+    }
+    if (decideDialog.visible) {
+      closeDecideDialog()
+      return
+    }
     closeDrawer()
   }
 }
@@ -285,6 +553,14 @@ watch(
       document.body.style.overflow = ''
       record.value = null
       error.value = ''
+      lineup.value = null
+      voidDialog.visible = false
+      voidDialog.item = null
+      voidDialog.error = ''
+      voidDialog.loading = false
+      decideDialog.visible = false
+      decideDialog.error = ''
+      decideDialog.loading = false
     }
   },
   { immediate: true },
@@ -299,3 +575,90 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)
 })
 </script>
+
+<style scoped>
+/* 团体赛子项列表（仅本组件使用的新增样式，沿用全局令牌） */
+.team-items-list {
+  display: grid;
+  gap: 8px;
+}
+.team-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.team-item-row.is-void {
+  border-color: rgba(var(--danger-rgb), 0.4);
+}
+.team-item-info {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.team-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--heading);
+}
+.team-item-score {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.team-item-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.team-item-status {
+  font-size: 12px;
+  color: var(--muted);
+}
+/* 抽屉内嵌套弹窗：盖过抽屉面板（抽屉 overlay z-index 1000） */
+.team-modal-overlay {
+  z-index: 1001;
+}
+.team-void-warning {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--danger-rgb), 0.35);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--danger);
+  background: rgba(var(--danger-rgb), 0.12);
+}
+.team-dialog-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.team-dialog-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-deep);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.side-choice-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.side-choice-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.12);
+  font-weight: 600;
+}
+</style>

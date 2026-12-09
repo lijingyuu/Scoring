@@ -290,6 +290,9 @@
       v-model:visible="drawerVisible"
       :match-id="selectedMatchId"
       :tournament-name="tournament?.name"
+      :participant-type="activeDivisionInfo?.participantType ?? tournament?.participantType"
+      :team-match-template="activeDivisionInfo?.teamMatchTemplate ?? tournament?.teamMatchTemplate"
+      @refresh="loadScheduleData"
     />
 
     <!-- 口令认证弹窗 -->

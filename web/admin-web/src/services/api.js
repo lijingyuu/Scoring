@@ -206,6 +206,27 @@ export function fetchMatchRecord(matchId) {
   return apiRequest(`/matches/${encodeURIComponent(matchId)}/record`)
 }
 
+/** 团体赛父场子项列表：GET /matches/{id}/team-lineup → TeamMatchLineupVO（items[] 含 itemCode/name/winnerSide/status/childMatchId/childScoreDisplay） */
+export function fetchTeamLineup(matchId) {
+  return apiRequest(`/matches/${encodeURIComponent(matchId)}/team-lineup`)
+}
+
+/** 团体赛子项标记双方退赛：PUT /matches/{childMatchId}/void，body { reason }；400/403/409 抛后端 message */
+export function voidTeamMatchItem(childMatchId, reason) {
+  return apiRequest(`/matches/${encodeURIComponent(childMatchId)}/void`, {
+    method: 'PUT',
+    body: { reason },
+  })
+}
+
+/** 团体赛父场打平后指定胜方：PUT /matches/{parentMatchId}/team-match/decide，body { winnerSide, reason } */
+export function decideTeamMatchWinner(parentMatchId, winnerSide, reason) {
+  return apiRequest(`/matches/${encodeURIComponent(parentMatchId)}/team-match/decide`, {
+    method: 'PUT',
+    body: { winnerSide, reason },
+  })
+}
+
 export function generateTournamentKnockout(tournamentId, divisionId) {
   if (divisionId) {
     return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/generate-knockout`, {
