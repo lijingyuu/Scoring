@@ -60,6 +60,10 @@
 | 待同步 | — | — | 2026-09-27 | ✅ | 限流阈值“已上线并功能性验证”（`9201360`） | 登录 30 / 写 120 |
 | 待同步 | — | — | 2026-10-28 | ✅ | `88cc4f7` 部署脚本修复后部署 | 排球裁判指南同期上线 |
 | **待同步** | — | — | 2026-10-28 之后 | 待核对 | — | 11 月的 chaos-F1/F2 修复注明“回归绿待部署”；迁移 V34~V36 均未在生产应用 |
+| `20261124-152203` | 待核对（含 `0819736` AI 建赛 P1） | **V33** | 2026-11-24 15:22 | ✅ | 2026-12-09 预检：服务器 `/opt/scoring/app/releases/20261124-152203` 为当前运行版；`flyway_schema_history` V33 成功于 15:22:22 | **此前台账记"最后部署 10-28"有误，实为 11-24 已发**；生产数据快照（12-09）：242 用户 / 85 赛事 / 3,809 场比赛 |
+
+> **待发版（等用户确认）**：`feat/h5`（`fbdc393`）后端相对生产的差异 = **仅一个迁移 V34**（manualFields，纯加法）+ 12 月全部改动（编排器拆分、全局 LLM 日预算、团体赛子项作废/父场判定）；**admin-web 必须同步发**（新版调用 manualFields 端点）。预检已做：Java 17、磁盘 28G 可用、每日 06:25 自动备份存在。
+
 
 > 服务器 `/opt/scoring/app/releases/` 与 `/opt/scoring/backups/` 保存着完整历史，本地没有。**待办：通过发布流程登录服务器执行 `ls -la` 两个目录，把结果同步进本表。**
 
@@ -105,6 +109,7 @@ GitHub 与微信仓库在此之后经历历史重写，同内容提交哈希不�
 - **底版（12-09 定）**：`archive/wip-20261130`（`1d97ff0`）= 2.4.4 + 场分/局分术语统一 + UGC 削减 + V34 manualFields。新主线 **`feat/h5`** = 该底 + 9 个移植的后端结构重构提交 + README 冻结政策；后端全量 952 用例、前端 588 用例全绿
 - **第二波落地（12-09 晚，`feat/h5` tip `3455490`）**：① H5 账号密码登录/注册页（`d19b003`），移除 H5 下伪造 `__web_dev__` token 的死循环分支；② 2.4.4 契约快照测试（`9175f53`）：57 端点清单 `docs/testing/小程序2.4.4契约面.md`，52 端点 / 57 份 golden，`-Dcontract.write=true` 录制；③ dev 标准化 8 提交同步（仓库结构、测试基建移出 src、admin-web Windows 路径修复、docs 入口与归档、.obsidian 取消跟踪）+ 3 个文档修正重新应用；后端 967 / 前端 593 / admin-web 构建全绿。脚本布局随之改为 dev 版：后端唯一入口 `scripts/start-local.ps1`，`backend/start-local.*` 已删
 - **H5 站点上线（12-09）**：`https://app.eunomia.cc/` 200、`/api/v1/tournaments` `code:0`、HTTP→HTTPS 301、登录/注册链路经同域返回后端校验文案；www/api 站点不受影响。部署脚本 `scripts/deploy/deploy-h5.ps1`（本地）+ `deploy-h5-remote.sh`（服务器端）；本机 skill `eunomia-h5-release`。DNS A 记录由用户添加。**待办**：真机验证（横屏遮罩/音频/签名）与低风险比赛试用
+- **团体赛子项「双方退赛」+ 父场打平「指定胜方」（12-09，`983c61b`/`89dbdd4`/`fbdc393`）**：后端零迁移（`winner_side="void"`、`retired_side="both"`，列均 VARCHAR(10)），新端点 `PUT /matches/{child}/void`、`PUT /matches/{parent}/team-match/decide`，打平由 500 改为 409 且自动路径不再回滚子场完赛；admin-web 抽屉提供操作入口；以 `mp/v2.4.4` 源码核对兼容并录 6 份兼容快照。后端全量 981 用例全绿。**代码已就绪，随下次后端发版上线**
 - **真机事故（12-09 11:21）**：用户手机扫码登录/账号登录均失败，服务器日志 `POST /auth/pc/qr-code` 403、0ms。根因：Spring MVC 在 nginx 后按 `scheme=http` 判同源失败 → 走 CORS 白名单 → `app.eunomia.cc` 不在名单（`www` 在，故 admin-web 无恙）。纯 nginx 修复（去 Origin 头），后端未动；**后端根因 `X-Forwarded-Proto` 未被 honour，留待下次后端发版**（`server.forward-headers-strategy=framework`）。教训：对反代站点的冒烟必须带 `Origin` 头
 - **H5 微信扫码登录（12-09，`f248d4c`）**：复用 admin-web 的小程序码票据机制，扫码确认端为线上小程序 2.4.4 的 `pages/auth/pc-confirm`；后端未改。微信内网页授权 / 网站应用微信登录需企业主体（认证服务号 / 开放平台认证）且需 UnionID 打通（后端目前不存 unionid）——待主体类型确认后再议
 - **同日其余**：AI 导入全局每日任务预算 `e02b694`（默认 100，`LLM_DAILY_GLOBAL_JOBS`）；契约快照补齐 57/57（63 份 golden）`ac184f4`；`feat/h5` tip `1926d93`，后端 973 用例全绿
