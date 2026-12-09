@@ -61,7 +61,8 @@ if ($diff) {
   $diff | ForEach-Object { Write-Host ("migration mismatch: {0} {1}" -f $_.SideIndicator, $_.InputObject) }
   throw "Jar migration scripts differ from the source tree. Rebuild with: mvn -B -ntp clean package -DskipTests"
 }
-Write-Host ("Jar migrations match source tree ({0} scripts, max {1})." -f $jarMigrations.Count, $jarMigrations[-1])
+$maxMigration = $jarMigrations | Sort-Object { [int]($_ -replace '^V(\d+)__.*$','$1') } | Select-Object -Last 1
+Write-Host ("Jar migrations match source tree ({0} scripts, max {1})." -f $jarMigrations.Count, $maxMigration)
 
 $remote = "${User}@${HostName}"
 $remoteJar = "/tmp/eunomia-backend-new.jar"
