@@ -94,7 +94,8 @@
           </view>
           <template v-else>
             <view class="referee-row" v-for="item in referees" :key="item.userId">
-              <view class="referee-avatar referee-avatar-fallback">
+              <image class="referee-avatar" v-if="item.avatarUrl" :src="item.avatarUrl" mode="aspectFill" />
+              <view class="referee-avatar referee-avatar-fallback" v-else>
                 <text class="referee-avatar-text">{{ avatarFallback(item) }}</text>
               </view>
               <view class="referee-main">

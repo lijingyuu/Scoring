@@ -46,23 +46,24 @@ describe('auth profile editor', () => {
     await expect(promise).resolves.toBeUndefined()
   })
 
-  it('saves the profile without uploading any avatar image', async () => {
+  it('uploads a temporary avatar before saving the profile', async () => {
     const auth = await loadAuthStore()
+    uploadAvatar.mockResolvedValueOnce('https://api.example.com/uploads/avatars/avatar.png')
     request.mockResolvedValueOnce({
       id: 'user-1',
       nickname: '测试用户',
-      avatarUrl: '',
+      avatarUrl: 'https://api.example.com/uploads/avatars/avatar.png',
       profileCompleted: true,
     })
 
-    await auth.submitProfile('测试用户')
+    await auth.submitProfile('测试用户', 'wxfile://tmp/avatar.png')
 
-    expect(uploadAvatar).not.toHaveBeenCalled()
+    expect(uploadAvatar).toHaveBeenCalledWith('wxfile://tmp/avatar.png')
     expect(request).toHaveBeenCalledWith('/api/v1/auth/profile', {
       method: 'POST',
       data: {
         nickname: '测试用户',
-        avatarUrl: '',
+        avatarUrl: 'https://api.example.com/uploads/avatars/avatar.png',
       },
     })
   })

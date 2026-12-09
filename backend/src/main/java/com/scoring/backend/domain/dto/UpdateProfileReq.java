@@ -9,7 +9,7 @@ public class UpdateProfileReq {
     @Size(max = 64, message = "昵称最长64个字符")
     private String nickname;
 
-    // 审核合规：头像改为可选，前端不再上传用户图片、统一首字母占位；仅保留长度上限
+    // 头像可选：兼容不上传头像的客户端（首字母占位渲染）；小程序/H5 可正常上传。仅保留长度上限
     @Size(max = 512, message = "头像地址过长")
     private String avatarUrl;
 

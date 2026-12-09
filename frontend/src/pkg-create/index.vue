@@ -6,8 +6,8 @@
     </view>
 
     <view class="form-panel">
-      <input class="input" v-model="form.name" maxlength="20" placeholder="比赛名称（必填）" />
-      <input class="input" v-model="form.location" maxlength="20" placeholder="比赛地点（选填）" />
+      <input class="input" v-model="form.name" placeholder="比赛名称（必填）" />
+      <input class="input" v-model="form.location" placeholder="比赛地点（选填）" />
 
       <view class="section">
         <view class="section-title">参赛形式</view>
@@ -147,7 +147,7 @@
         </scroll-view>
 
         <template v-if="activeDivision">
-           <input class="input" v-model="activeDivision.name" maxlength="16" placeholder="组别名称（如：男单组）" />
+           <input class="input" v-model="activeDivision.name" maxlength="64" placeholder="组别名称（如：男单组）" />
           <view class="division-remove-row" v-if="divisionDrafts.length > 1">
             <text
               class="division-remove"
@@ -403,20 +403,20 @@
           <view class="segment-item" :class="{ active: !activeEntryDoubles }" @click="setEntryType('singles')">单打</view>
           <view class="segment-item" :class="{ active: activeEntryDoubles }" @click="setEntryType('doubles')">双打</view>
         </view>
-        <view class="member-list player-rows">
-          <view class="member-row" v-for="(line, index) in playerLines" :key="index">
-            <text class="member-no">{{ index + 1 }}</text>
-            <input
-              class="member-input name"
-              :value="line"
-              :maxlength="activeEntryDoubles ? 32 : 16"
-              :placeholder="activeEntryDoubles ? '选手A 选手B（可前加种子序号）' : '姓名（可前加种子序号，如 1 张三）'"
-              @input="setPlayerLine(index, $event.detail.value)"
-            />
-            <view class="member-toggle player-remove" @click="removePlayerLine(index)">×</view>
-          </view>
-          <button class="sample-btn add-player-btn" @click="addPlayerLine">添加{{ activeEntryDoubles ? '组合' : '选手' }}</button>
-        </view>
+        <template v-if="divisionMode && activeDivision">
+          <textarea
+            class="textarea player-textarea"
+            v-model="activeDivision.playersText"
+            :placeholder="playerTextareaPlaceholder"
+          />
+        </template>
+        <template v-else-if="!divisionMode">
+          <textarea
+            class="textarea player-textarea"
+            v-model="form.players"
+            :placeholder="playerTextareaPlaceholder"
+          />
+        </template>
         <text class="hint">{{ playerInputHint }}</text>
       </view>
 
@@ -464,22 +464,39 @@
           <text class="editor-close" @click="closeEditor">x</text>
         </view>
         <scroll-view class="editor-scroll" scroll-y>
-          <input class="input" v-model="teamDraft.name" maxlength="12" placeholder="队伍名称" />
+          <input class="input" v-model="teamDraft.name" placeholder="队伍名称" />
 
-          <view class="draft-tools">
-            <button class="sample-btn" @click="fillTestMembers('A')">样例A</button>
-            <button class="sample-btn" @click="fillTestMembers('B')">样例B</button>
-            <button class="sample-btn" @click="fillTestMembers('C')">样例C</button>
-            <button class="sample-btn" @click="addDraftMember">添加成员</button>
+          <view class="segment editor-mode-segment">
+            <view class="segment-item" :class="{ active: editorTab === 'paste' }" @click="editorTab = 'paste'">快速粘贴</view>
+            <view class="segment-item" :class="{ active: editorTab === 'manual' }" @click="editorTab = 'manual'">逐个输入</view>
           </view>
 
-          <view class="member-list">
-            <view class="member-row" v-for="(member, index) in visibleDraftMembers" :key="index">
-              <text class="member-no">{{ index + 1 }}</text>
-              <input class="member-input name" v-model="member.name" :maxlength="MAX_MEMBER_NAME_LENGTH" :placeholder="memberPlaceholder(index)" />
-              <view class="member-toggle captain" :class="{ active: teamDraft.captainIndex === index }" @click="setCaptain(index)">队长</view>
+          <template v-if="editorTab === 'paste'">
+            <textarea
+              class="textarea paste-textarea"
+              v-model="quickPasteText"
+              :maxlength="-1"
+              placeholder="每行一名队员，也可用逗号、顿号、空格分隔；行首序号自动忽略，第一名默认队长"
+            />
+            <button class="primary-btn paste-btn" @click="applyQuickPaste">生成名单</button>
+          </template>
+
+          <template v-else>
+            <view class="draft-tools">
+              <button class="sample-btn" @click="fillTestMembers('A')">样例A</button>
+              <button class="sample-btn" @click="fillTestMembers('B')">样例B</button>
+              <button class="sample-btn" @click="fillTestMembers('C')">样例C</button>
+              <button class="sample-btn" @click="addDraftMember">添加成员</button>
             </view>
-          </view>
+
+            <view class="member-list">
+              <view class="member-row" v-for="(member, index) in visibleDraftMembers" :key="index">
+                <text class="member-no">{{ index + 1 }}</text>
+                <input class="member-input name" v-model="member.name" :placeholder="memberPlaceholder(index)" />
+                <view class="member-toggle captain" :class="{ active: teamDraft.captainIndex === index }" @click="setCaptain(index)">队长</view>
+              </view>
+            </view>
+          </template>
         </scroll-view>
         <view class="editor-footer">
           <button class="ghost-btn" @click="closeEditor">取消</button>
@@ -500,7 +517,7 @@ import { guardProfileBeforeAction, requireProfile } from '@/store/auth'
 import { navigateBackOrHome } from '@/utils/back-navigation'
 import { useActionLock } from '@/utils/interaction-guard'
 import { request } from '@/utils/request'
-import { MAX_MEMBER_NAME_LENGTH } from './team-paste'
+import { MAX_MEMBER_NAME_LENGTH, parseTeamPasteNames } from './team-paste'
 import {
   RANKING_CUSTOM_INPUT_PREFIX,
   RANKING_CUSTOM_RESULT_PREFIX,
@@ -557,6 +574,9 @@ const pageStyle = buildBasePortraitPageStyle()
 const submitting = ref(false)
 const editorVisible = ref(false)
 const editingIndex = ref(-1)
+// 队伍弹窗录入方式：paste=快速粘贴 / manual=逐个输入；新建默认快速粘贴，编辑已有队伍默认逐个输入
+const editorTab = ref('paste')
+const quickPasteText = ref('')
 const seed = ref(1)
 const { begin: beginNav } = useActionLock(500)
 const customRankingKey = 'create_badminton_ranking'
@@ -696,6 +716,20 @@ function setEntryType(type) {
     form.entryType = normalized
   }
 }
+
+const playerTextareaPlaceholder = computed(() => {
+  if (activeEntryDoubles.value) {
+    const suffix = '，两名选手用空格、逗号或 / 分隔，例如：1 张三 李四'
+    if (divisionMode.value && activeDivision.value) {
+      return '每行一组双打（' + (activeDivision.value.name.trim() || '当前组别') + '）' + suffix
+    }
+    return '每行一组双打' + suffix
+  }
+  if (divisionMode.value && activeDivision.value) {
+    return '每行一名选手（' + (activeDivision.value.name.trim() || '当前组别') + '），可在前面加种子序号，例如：1 张三'
+  }
+  return '每行一名选手，可在前面加种子序号，例如：1 张三'
+})
 
 const playerInputHint = computed(() => (activeEntryDoubles.value
   ? '每行一组（两名选手），行首可加种子序号；组合名将自动生成为「选手A/选手B」'
@@ -1152,37 +1186,6 @@ function parsePlayerEntries(text, playerCount) {
   return { entries, error }
 }
 
-// 审核合规：选手录入由自由多行 textarea 改为逐行单行受限输入。
-// 仍以 playersText 为唯一数据源（逐行拼回换行文本），
-// parsePlayerEntries / 创建 payload / 草稿恢复全部保持不变。
-const playersTextModel = computed({
-  get: () => (divisionMode.value && activeDivision.value ? activeDivision.value.playersText : form.players),
-  set: (value) => {
-    if (divisionMode.value && activeDivision.value) activeDivision.value.playersText = value
-    else form.players = value
-  },
-})
-const playerLines = computed(() => {
-  const text = playersTextModel.value || ''
-  return text === '' ? [''] : text.split('\n')
-})
-function writePlayerLines(lines) {
-  playersTextModel.value = lines.join('\n')
-}
-function setPlayerLine(index, value) {
-  const lines = playerLines.value.slice()
-  lines[index] = value
-  writePlayerLines(lines)
-}
-function addPlayerLine() {
-  writePlayerLines([...playerLines.value, ''])
-}
-function removePlayerLine(index) {
-  const lines = playerLines.value.slice()
-  lines.splice(index, 1)
-  writePlayerLines(lines.length ? lines : [''])
-}
-
 function createEmptyDraft() {
   return {
     name: '',
@@ -1197,11 +1200,14 @@ function resetDraft() {
   teamDraft.name = fresh.name
   teamDraft.captainIndex = fresh.captainIndex
   teamDraft.members.splice(0, teamDraft.members.length, ...fresh.members)
+  quickPasteText.value = ''
 }
 
 function openEditor(index = -1) {
   editingIndex.value = index
   resetDraft()
+  // 编辑已有队伍默认回到逐个输入，避免空粘贴框误触「生成名单」覆盖现有成员
+  editorTab.value = index >= 0 ? 'manual' : 'paste'
   if (index >= 0) {
     const team = form.teams[index]
     teamDraft.name = team.name
@@ -1237,6 +1243,28 @@ function fillTestMembers(prefix) {
   })
   teamDraft.captainIndex = 0
   uni.showToast({ title: '已填入样例' + prefix, icon: 'none' })
+}
+
+/**
+ * 快速粘贴：整段名单解析为成员并整批替换草稿（照 fillTestMembers 的写入模式），
+ * 第一名默认队长；随后切回逐个输入页供检查微调，
+ * 人数/队长校验仍由 saveTeam→validateTeam 把关。
+ */
+function applyQuickPaste() {
+  const names = parseTeamPasteNames(quickPasteText.value)
+  if (!names.length) {
+    uni.showToast({ title: '请先粘贴队员名单', icon: 'none' })
+    return
+  }
+  const tooLongIndex = names.findIndex((name) => name.length > MAX_MEMBER_NAME_LENGTH)
+  if (tooLongIndex >= 0) {
+    uni.showToast({ title: '第 ' + (tooLongIndex + 1) + ' 名队员姓名过长', icon: 'none' })
+    return
+  }
+  teamDraft.members.splice(0, teamDraft.members.length, ...names.map((name) => ({ name })))
+  teamDraft.captainIndex = 0
+  editorTab.value = 'manual'
+  uni.showToast({ title: '已填入 ' + names.length + ' 名队员', icon: 'none' })
 }
 
 function setCaptain(index) {
@@ -2222,16 +2250,6 @@ onShow(async () => {
 .member-toggle.captain.active {
   background: #ff8c00;
   color: #142130;
-}
-
-.player-remove {
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 28rpx;
-}
-
-.add-player-btn {
-  align-self: flex-start;
-  margin-top: 4rpx;
 }
 
 .footer-bar {
