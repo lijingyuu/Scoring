@@ -1,0 +1,174 @@
+{
+  "draft" : {
+    "crossCheck" : {
+      "disagreements" : [ ]
+    },
+    "divisions" : [ {
+      "drawMode" : null,
+      "excluded" : null,
+      "groups" : null,
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "设男子单打组别",
+          "ref" : 1,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : "男子单打"
+      },
+      "playerCount" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "男子单打",
+          "ref" : 1,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : 1
+      },
+      "players" : [ {
+        "members" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : 1,
+            "quote" : "1 张三",
+            "ref" : 1,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "张三"
+        },
+        "seed" : {
+          "confidence" : null,
+          "evidence" : null,
+          "value" : null
+        }
+      }, {
+        "members" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : 1,
+            "quote" : "2 李四",
+            "ref" : 1,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "李四"
+        },
+        "seed" : {
+          "confidence" : null,
+          "evidence" : null,
+          "value" : null
+        }
+      } ],
+      "ruleMapping" : {
+        "drawMode" : null,
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "单打采用单淘汰制，一局 21 分定胜负",
+          "ref" : 1,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "groups" : null,
+        "knockoutRounds" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 1
+        },
+        "knockoutSlots" : null,
+        "qualifiersPerGroup" : null,
+        "rankingPriorities" : null,
+        "roundRobinRounds" : null,
+        "roundRules" : [ ],
+        "rule" : {
+          "bestOf" : 1,
+          "capPoint" : 30,
+          "decidingPointsToWin" : null,
+          "enableDeuce" : true,
+          "forceFullGames" : false,
+          "gamesToWin" : 1,
+          "pointsToWin" : 21
+        },
+        "status" : "OK",
+        "thirdPlaceEnabled" : null,
+        "tournamentType" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : 0
+        },
+        "unmappableReasons" : null
+      }
+    } ],
+    "drawMode" : null,
+    "extractionFailures" : null,
+    "groups" : null,
+    "meta" : {
+      "docType" : "PDF_TEXT",
+      "fileHash" : "hash-a,hash-b",
+      "fileName" : "规程.pdf,名单.pdf",
+      "files" : [ {
+        "docType" : "PDF_TEXT",
+        "fileHash" : "hash-a",
+        "fileName" : "规程.pdf",
+        "pageCount" : 1
+      }, {
+        "docType" : "PDF_TEXT",
+        "fileHash" : "hash-b",
+        "fileName" : "名单.pdf",
+        "pageCount" : 1
+      } ],
+      "pageCount" : 2
+    },
+    "participantType" : {
+      "confidence" : "high",
+      "evidence" : [ {
+        "file" : null,
+        "quote" : "设男子单打组别",
+        "ref" : 1,
+        "sheet" : null,
+        "source" : "page"
+      } ],
+      "value" : 0
+    },
+    "ruleMapping" : null,
+    "schemaVersion" : 1,
+    "sportType" : {
+      "confidence" : "high",
+      "evidence" : [ {
+        "file" : null,
+        "quote" : "2026 年春季羽毛球赛竞赛规程",
+        "ref" : 1,
+        "sheet" : null,
+        "source" : "page"
+      } ],
+      "value" : 0
+    },
+    "stats" : {
+      "disagreementCount" : 0,
+      "lowConfidenceCount" : 0,
+      "nullCount" : 2
+    },
+    "teams" : null,
+    "tournament" : {
+      "location" : null,
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "2026 年春季羽毛球赛竞赛规程",
+          "ref" : 1,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : "2026 年春季羽毛球赛"
+      }
+    }
+  },
+  "failures" : [ ]
+}

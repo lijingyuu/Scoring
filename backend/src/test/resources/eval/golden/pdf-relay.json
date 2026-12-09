@@ -1,0 +1,186 @@
+{
+  "draft" : {
+    "crossCheck" : {
+      "disagreements" : [ ]
+    },
+    "divisions" : null,
+    "drawMode" : null,
+    "extractionFailures" : null,
+    "groups" : null,
+    "meta" : {
+      "docType" : "PDF_TEXT",
+      "fileHash" : "sha256:fake-r",
+      "fileName" : "示例-羽毛球团体接力秩序册.pdf",
+      "files" : null,
+      "pageCount" : 4
+    },
+    "participantType" : {
+      "confidence" : "high",
+      "evidence" : [ {
+        "file" : null,
+        "quote" : "参赛队伍",
+        "ref" : 1,
+        "sheet" : null,
+        "source" : "page"
+      } ],
+      "value" : 1
+    },
+    "ruleMapping" : {
+      "drawMode" : null,
+      "evidence" : null,
+      "groups" : null,
+      "knockoutRounds" : null,
+      "knockoutSlots" : null,
+      "qualifiersPerGroup" : null,
+      "rankingPriorities" : null,
+      "roundRobinRounds" : null,
+      "roundRules" : null,
+      "rule" : null,
+      "status" : "UNMAPPABLE",
+      "thirdPlaceEnabled" : null,
+      "tournamentType" : null,
+      "unmappableReasons" : [ {
+        "field" : "teamMatchTemplate",
+        "nearestSuggestion" : "接力/追分赛制（关键词「接力」）引擎不支持，请改用人工建赛",
+        "rawText" : "团体赛采用接力赛制，每队轮转出场，追分至 21 分定胜负"
+      } ]
+    },
+    "schemaVersion" : 1,
+    "sportType" : {
+      "confidence" : "high",
+      "evidence" : [ {
+        "file" : null,
+        "quote" : "2026 秋季羽毛球团体对抗赛规程",
+        "ref" : 1,
+        "sheet" : null,
+        "source" : "page"
+      } ],
+      "value" : 0
+    },
+    "stats" : {
+      "disagreementCount" : 0,
+      "lowConfidenceCount" : 0,
+      "nullCount" : 0
+    },
+    "teams" : [ {
+      "members" : [ {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : true
+        },
+        "jerseyNumber" : null,
+        "libero" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "张三(队长)",
+            "ref" : 3,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "张三"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : null,
+        "libero" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "李四",
+            "ref" : 3,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "李四"
+        }
+      } ],
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "甲队名单",
+          "ref" : 3,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : "甲队"
+      },
+      "seed" : null
+    }, {
+      "members" : [ {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : true
+        },
+        "jerseyNumber" : null,
+        "libero" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "王五(队长)",
+            "ref" : 4,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "王五"
+        }
+      }, {
+        "captain" : {
+          "confidence" : "high",
+          "evidence" : null,
+          "value" : false
+        },
+        "jerseyNumber" : null,
+        "libero" : null,
+        "name" : {
+          "confidence" : "high",
+          "evidence" : [ {
+            "file" : null,
+            "quote" : "赵六",
+            "ref" : 4,
+            "sheet" : null,
+            "source" : "page"
+          } ],
+          "value" : "赵六"
+        }
+      } ],
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "乙队名单",
+          "ref" : 4,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : "乙队"
+      },
+      "seed" : null
+    } ],
+    "tournament" : {
+      "location" : null,
+      "name" : {
+        "confidence" : "high",
+        "evidence" : [ {
+          "file" : null,
+          "quote" : "2026 秋季羽毛球团体对抗赛",
+          "ref" : 1,
+          "sheet" : null,
+          "source" : "page"
+        } ],
+        "value" : "2026 秋季羽毛球团体对抗赛"
+      }
+    }
+  },
+  "failures" : [ ]
+}
