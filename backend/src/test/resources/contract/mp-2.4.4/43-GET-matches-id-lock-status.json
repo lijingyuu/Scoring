@@ -1,0 +1,13 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "lockExpireTime" : "<ts>",
+      "locked" : true,
+      "sameAccount" : true,
+      "sameToken" : true
+    },
+    "message" : "success"
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "bestOf" : 3,
+      "capPoint" : 30,
+      "creator" : true,
+      "currentStage" : 1,
+      "decidingPointsToWin" : null,
+      "divisionId" : "t-mp244-1D01",
+      "divisionName" : "默认组别",
+      "enableDeuce" : true,
+      "gamesToWin" : 2,
+      "knockoutGenerated" : false,
+      "knockoutRounds" : 1,
+      "knockoutSlots" : 2,
+      "participantType" : 1,
+      "players" : [ {
+        "createTime" : "<ts>",
+        "divisionId" : "t-mp244-1D01",
+        "groupNo" : 1,
+        "groupPosition" : 1,
+        "id" : "p-a",
+        "members" : null,
+        "name" : "王小虎",
+        "seedRank" : 1,
+        "tournamentId" : "t-mp244-1"
+      }, {
+        "createTime" : "<ts>",
+        "divisionId" : "t-mp244-1D01",
+        "groupNo" : 1,
+        "groupPosition" : 2,
+        "id" : "p-b",
+        "members" : null,
+        "name" : "李大海",
+        "seedRank" : 2,
+        "tournamentId" : "t-mp244-1"
+      }, {
+        "createTime" : "<ts>",
+        "divisionId" : "t-mp244-1D01",
+        "groupNo" : 1,
+        "groupPosition" : 3,
+        "id" : "p-c",
+        "members" : null,
+        "name" : "赵小刚",
+        "seedRank" : 3,
+        "tournamentId" : "t-mp244-1"
+      }, {
+        "createTime" : "<ts>",
+        "divisionId" : "t-mp244-1D01",
+        "groupNo" : 1,
+        "groupPosition" : 4,
+        "id" : "p-d",
+        "members" : null,
+        "name" : "钱小强",
+        "seedRank" : 4,
+        "tournamentId" : "t-mp244-1"
+      } ],
+      "pointsToWin" : 21,
+      "qualifiersPerGroup" : 2,
+      "roundRobinRounds" : 1,
+      "roundRuleEnabled" : false,
+      "roundRules" : [ ],
+      "sortOrder" : 0,
+      "sportType" : 0,
+      "status" : 1,
+      "thirdPlaceBestOf" : null,
+      "thirdPlaceCapPoint" : null,
+      "thirdPlaceDecidingPointsToWin" : null,
+      "thirdPlaceEnableDeuce" : null,
+      "thirdPlaceEnabled" : false,
+      "thirdPlaceGamesToWin" : null,
+      "thirdPlacePointsToWin" : null,
+      "tournamentId" : "t-mp244-1",
+      "tournamentName" : "快照测试杯",
+      "tournamentType" : 1
+    },
+    "message" : "success"
+  }
+}

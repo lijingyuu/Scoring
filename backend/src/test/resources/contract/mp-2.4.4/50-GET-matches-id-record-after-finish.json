@@ -1,0 +1,496 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "bestOf" : 3,
+      "canRestartMatch" : true,
+      "capPoint" : 30,
+      "decidingPointsToWin" : null,
+      "divisionId" : "t-mp244-1D01",
+      "divisionName" : "默认组别",
+      "enableDeuce" : true,
+      "events" : [ ],
+      "forceFullGames" : false,
+      "gameScores" : [ {
+        "gameNo" : 1,
+        "leftScore" : 21,
+        "rightScore" : 15,
+        "winnerSide" : "left"
+      }, {
+        "gameNo" : 2,
+        "leftScore" : 21,
+        "rightScore" : 18,
+        "winnerSide" : "left"
+      } ],
+      "gamesToWin" : 2,
+      "left" : {
+        "id" : "p-a",
+        "members" : [ {
+          "captain" : false,
+          "id" : "tm-left-1",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员1"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-2",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员2"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-3",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员3"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-4",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员4"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-5",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员5"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-6",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员6"
+        } ],
+        "name" : "王小虎"
+      },
+      "leftGameWins" : 2,
+      "lineupSnapshots" : [ ],
+      "location" : "一馆",
+      "matchId" : "m-mp244-1",
+      "matchIndex" : 1,
+      "matchRole" : 0,
+      "playerCountPerParticipant" : 1,
+      "pointsToWin" : 21,
+      "reportMeta" : {
+        "assistantRefereeName" : "",
+        "chiefRefereeName" : "裁判长甲",
+        "decidingSetCoinToss" : {
+          "chooseSideTeam" : "",
+          "enabled" : false,
+          "serveTeam" : ""
+        },
+        "initialCoinToss" : {
+          "chooseSideTeam" : "",
+          "enabled" : true,
+          "serveTeam" : ""
+        },
+        "matchTimeText" : "2026-01-01 10:30",
+        "matchTypeLabel" : "男单决赛",
+        "notes" : "快照测试战报",
+        "reportSignatures" : {
+          "assistantReferee" : "",
+          "chiefReferee" : "",
+          "leftParticipant" : "sign-left-p",
+          "matchDateText" : "2026-01-01",
+          "referee" : "sign-referee",
+          "rightParticipant" : "sign-right-p"
+        },
+        "reportState" : {
+          "sealedAt" : "",
+          "sealedBy" : "",
+          "status" : "draft"
+        },
+        "signatures" : {
+          "acaptainLabel" : "A队队长",
+          "assistantRefereeLabel" : "副裁",
+          "assistantRefereeName" : "",
+          "bcaptainLabel" : "B队队长",
+          "chiefRefereeLabel" : "主裁",
+          "chiefRefereeName" : "裁判长甲"
+        }
+      },
+      "reportRender" : {
+        "coinTossBlocks" : [ {
+          "gameNo" : 1,
+          "label" : "猜边结果",
+          "text" : "猜边结果：待补充"
+        } ],
+        "games" : [ {
+          "gameNo" : 1,
+          "leftRotationGrid" : [ {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 0
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 1
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 2
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 3
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 4
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 5
+          } ],
+          "leftTeamLabel" : "A队",
+          "played" : true,
+          "rightRotationGrid" : [ {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 0
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 1
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 2
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 3
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 4
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 5
+          } ],
+          "rightTeamLabel" : "B队",
+          "timeoutLines" : [ ],
+          "title" : "第1局"
+        }, {
+          "gameNo" : 2,
+          "leftRotationGrid" : [ {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 0
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 1
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 2
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 3
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 4
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 5
+          } ],
+          "leftTeamLabel" : "A队",
+          "played" : true,
+          "rightRotationGrid" : [ {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 0
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 1
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 2
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 3
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 4
+          }, {
+            "primaryJerseyNumber" : null,
+            "secondaryJerseyNumber" : null,
+            "slashed" : false,
+            "slotIndex" : 5
+          } ],
+          "rightTeamLabel" : "B队",
+          "timeoutLines" : [ ],
+          "title" : "第2局"
+        } ],
+        "header" : {
+          "gameScores" : [ {
+            "gameNo" : 1,
+            "leftScore" : 21,
+            "rightScore" : 15,
+            "winnerSide" : "left"
+          }, {
+            "gameNo" : 2,
+            "leftScore" : 21,
+            "rightScore" : 18,
+            "winnerSide" : "left"
+          } ],
+          "leftGameWins" : 2,
+          "leftTeamName" : "王小虎",
+          "matchTimeText" : "2026-01-01 10:30",
+          "matchTypeLabel" : "男单决赛",
+          "rightGameWins" : 0,
+          "rightTeamName" : "李大海",
+          "scoreSummaryText" : "A队 2:0 B队，A队获胜",
+          "scoreWinnerText" : "A队获胜",
+          "teamSummaryText" : "A队：王小虎 / B队：李大海",
+          "tournamentName" : "快照测试杯"
+        },
+        "notes" : "快照测试战报",
+        "roster" : {
+          "leftRows" : [ [ {
+            "captain" : false,
+            "id" : "tm-left-1",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "虎队员1"
+          }, {
+            "captain" : false,
+            "id" : "tm-left-2",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "虎队员2"
+          }, {
+            "captain" : false,
+            "id" : "tm-left-3",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "虎队员3"
+          }, {
+            "captain" : false,
+            "id" : "tm-left-4",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "虎队员4"
+          }, {
+            "captain" : false,
+            "id" : "tm-left-5",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "虎队员5"
+          }, {
+            "captain" : false,
+            "id" : "tm-left-6",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "虎队员6"
+          } ] ],
+          "rightRows" : [ [ {
+            "captain" : false,
+            "id" : "tm-right-1",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "海队员1"
+          }, {
+            "captain" : false,
+            "id" : "tm-right-2",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "海队员2"
+          }, {
+            "captain" : false,
+            "id" : "tm-right-3",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "海队员3"
+          }, {
+            "captain" : false,
+            "id" : "tm-right-4",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "海队员4"
+          }, {
+            "captain" : false,
+            "id" : "tm-right-5",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "海队员5"
+          }, {
+            "captain" : false,
+            "id" : "tm-right-6",
+            "jerseyNumber" : null,
+            "libero" : false,
+            "name" : "海队员6"
+          } ] ]
+        },
+        "signatures" : {
+          "acaptainLabel" : "A队队长",
+          "assistantRefereeLabel" : "副裁",
+          "assistantRefereeName" : "",
+          "bcaptainLabel" : "B队队长",
+          "chiefRefereeLabel" : "主裁",
+          "chiefRefereeName" : "裁判长甲"
+        }
+      },
+      "retiredSide" : null,
+      "right" : {
+        "id" : "p-b",
+        "members" : [ {
+          "captain" : false,
+          "id" : "tm-right-1",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员1"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-2",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员2"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-3",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员3"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-4",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员4"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-5",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员5"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-6",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员6"
+        } ],
+        "name" : "李大海"
+      },
+      "rightGameWins" : 0,
+      "rosterSnapshot" : {
+        "leftMembers" : [ {
+          "captain" : false,
+          "id" : "tm-left-1",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员1"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-2",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员2"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-3",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员3"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-4",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员4"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-5",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员5"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-6",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员6"
+        } ],
+        "rightMembers" : [ {
+          "captain" : false,
+          "id" : "tm-right-1",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员1"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-2",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员2"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-3",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员3"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-4",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员4"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-5",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员5"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-6",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员6"
+        } ]
+      },
+      "roundNum" : 1,
+      "scoreDisplay" : "21:15, 21:18",
+      "status" : 2,
+      "tournamentId" : "t-mp244-1",
+      "tournamentName" : "快照测试杯",
+      "winnerSide" : "left"
+    },
+    "message" : "success"
+  }
+}

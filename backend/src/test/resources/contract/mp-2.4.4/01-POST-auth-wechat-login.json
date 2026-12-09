@@ -1,0 +1,11 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "profileCompleted" : false,
+      "token" : "mp-244-stub-token"
+    },
+    "message" : "success"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "allGroupMatchesFinished" : true,
+      "hasUnresolvedTie" : false,
+      "id" : "t-mp244-1",
+      "knockoutSlots" : 2,
+      "matches" : [ {
+        "leftPlayer" : {
+          "groupNo" : 1,
+          "groupRank" : 1,
+          "playerId" : "p-a",
+          "playerName" : "王小虎",
+          "seedRank" : 1
+        },
+        "rightPlayer" : {
+          "groupNo" : 1,
+          "groupRank" : 2,
+          "playerId" : "p-b",
+          "playerName" : "李大海",
+          "seedRank" : 2
+        },
+        "slotIndex" : 0
+      } ],
+      "qualifiersPerGroup" : 2
+    },
+    "message" : "success"
+  }
+}

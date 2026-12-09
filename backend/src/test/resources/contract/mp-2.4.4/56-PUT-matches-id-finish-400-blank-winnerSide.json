@@ -1,0 +1,8 @@
+{
+  "status" : 400,
+  "body" : {
+    "code" : 400,
+    "data" : null,
+    "message" : "winnerSide不能为空"
+  }
+}

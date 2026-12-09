@@ -1,0 +1,32 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "config" : {
+        "left" : {
+          "court" : [ "tm-left-1", "tm-left-2", "tm-left-3", "tm-left-4", "tm-left-5", "tm-left-6" ],
+          "libero1Id" : "",
+          "libero2Id" : "",
+          "middlePairIndexes" : [ ]
+        },
+        "right" : {
+          "court" : [ "tm-right-1", "tm-right-2", "tm-right-3", "tm-right-4", "tm-right-5", "tm-right-6" ],
+          "libero1Id" : "",
+          "libero2Id" : "",
+          "middlePairIndexes" : [ ]
+        },
+        "serveSide" : "left"
+      },
+      "effectiveFromGameNo" : 1,
+      "exists" : true,
+      "gameNo" : 1,
+      "reportMeta" : {
+        "assistantRefereeName" : "",
+        "chiefRefereeName" : "",
+        "matchTimeText" : ""
+      }
+    },
+    "message" : "success"
+  }
+}

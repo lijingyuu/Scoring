@@ -1,0 +1,23 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "canUpdate" : true,
+      "configVersion" : 1,
+      "creator" : true,
+      "divisionId" : "t-mp244-1D01",
+      "locked" : false,
+      "lockedAt" : null,
+      "mathType" : "DIFFERENCE",
+      "pointsSystemEnabled" : false,
+      "priorities" : [ "MATCH_WINS", "NET_GAMES", "POINT_WIN_RATE" ],
+      "systemFallbackCriterion" : null,
+      "template" : "BADMINTON_COMMON_1",
+      "tournamentId" : "t-mp244-1",
+      "twoWayTieH2HFirst" : false,
+      "withdrawPolicy" : "DELETE_ALL"
+    },
+    "message" : "success"
+  }
+}

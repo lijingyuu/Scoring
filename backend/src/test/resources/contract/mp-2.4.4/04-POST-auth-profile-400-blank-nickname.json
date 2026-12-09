@@ -1,0 +1,8 @@
+{
+  "status" : 400,
+  "body" : {
+    "code" : 400,
+    "data" : null,
+    "message" : "昵称不能为空"
+  }
+}

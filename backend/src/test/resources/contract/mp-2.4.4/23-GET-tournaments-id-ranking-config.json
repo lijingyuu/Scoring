@@ -1,0 +1,23 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "canUpdate" : true,
+      "configVersion" : 1,
+      "creator" : true,
+      "divisionId" : "t-mp244-1D01",
+      "locked" : false,
+      "lockedAt" : null,
+      "mathType" : "DIFFERENCE",
+      "pointsSystemEnabled" : false,
+      "priorities" : [ "MATCH_WINS", "NET_GAMES", "NET_POINTS", "HEAD_TO_HEAD" ],
+      "systemFallbackCriterion" : null,
+      "template" : "CUSTOM",
+      "tournamentId" : "t-mp244-1",
+      "twoWayTieH2HFirst" : false,
+      "withdrawPolicy" : "NONE"
+    },
+    "message" : "success"
+  }
+}

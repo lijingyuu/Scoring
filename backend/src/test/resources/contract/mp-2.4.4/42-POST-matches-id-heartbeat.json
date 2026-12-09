@@ -1,0 +1,15 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "editable" : true,
+      "kicked" : null,
+      "lockExpireTime" : "<ts>",
+      "lockedByUserId" : "user-creator",
+      "sameSession" : true,
+      "success" : true
+    },
+    "message" : "success"
+  }
+}

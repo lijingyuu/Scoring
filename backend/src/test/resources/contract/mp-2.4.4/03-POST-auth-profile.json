@@ -1,0 +1,13 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "avatarUrl" : "https://example.com/new-avatar.png",
+      "id" : "user-creator",
+      "nickname" : "新昵称",
+      "profileCompleted" : true
+    },
+    "message" : "success"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "grantRole" : "SCORER",
+      "granted" : true,
+      "referees" : [ ]
+    },
+    "message" : "success"
+  }
+}

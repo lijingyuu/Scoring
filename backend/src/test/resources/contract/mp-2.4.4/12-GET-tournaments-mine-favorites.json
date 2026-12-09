@@ -1,0 +1,26 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : [ {
+      "bestOf" : 3,
+      "createTime" : "<ts>",
+      "creator" : true,
+      "divisionCount" : 1,
+      "favorite" : true,
+      "favoriteCount" : 1,
+      "id" : "t-mp244-1",
+      "knockoutSlots" : 2,
+      "location" : "一馆",
+      "name" : "快照测试杯",
+      "participantType" : 0,
+      "pointsToWin" : 21,
+      "roundRobinRounds" : 1,
+      "sportType" : 0,
+      "status" : 1,
+      "teamMatchTemplate" : 0,
+      "tournamentType" : 1
+    } ],
+    "message" : "success"
+  }
+}

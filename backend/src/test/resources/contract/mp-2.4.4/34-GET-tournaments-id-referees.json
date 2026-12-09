@@ -1,0 +1,14 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : [ {
+      "avatarUrl" : "https://example.com/avatar-user-referee.png",
+      "grantRole" : "SCORER",
+      "grantedAt" : "<ts>",
+      "nickname" : "小红",
+      "userId" : "user-referee"
+    } ],
+    "message" : "success"
+  }
+}

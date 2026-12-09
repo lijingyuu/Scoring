@@ -1,0 +1,119 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : {
+      "canEdit" : true,
+      "creator" : true,
+      "participantType" : 1,
+      "sportType" : 0,
+      "started" : true,
+      "teamMatchItems" : [ ],
+      "teamMatchTemplate" : 0,
+      "teams" : [ {
+        "captainName" : "-",
+        "id" : "p-a",
+        "memberCount" : 6,
+        "members" : [ {
+          "captain" : false,
+          "id" : "tm-left-1",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员1"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-2",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员2"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-3",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员3"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-4",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员4"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-5",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员5"
+        }, {
+          "captain" : false,
+          "id" : "tm-left-6",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "虎队员6"
+        } ],
+        "name" : "王小虎",
+        "seedRank" : 1
+      }, {
+        "captainName" : "-",
+        "id" : "p-b",
+        "memberCount" : 6,
+        "members" : [ {
+          "captain" : false,
+          "id" : "tm-right-1",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员1"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-2",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员2"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-3",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员3"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-4",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员4"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-5",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员5"
+        }, {
+          "captain" : false,
+          "id" : "tm-right-6",
+          "jerseyNumber" : null,
+          "libero" : false,
+          "name" : "海队员6"
+        } ],
+        "name" : "李大海",
+        "seedRank" : 2
+      }, {
+        "captainName" : "-",
+        "id" : "p-c",
+        "memberCount" : 0,
+        "members" : [ ],
+        "name" : "赵小刚",
+        "seedRank" : 3
+      }, {
+        "captainName" : "-",
+        "id" : "p-d",
+        "memberCount" : 0,
+        "members" : [ ],
+        "name" : "钱小强",
+        "seedRank" : 4
+      } ],
+      "tournamentId" : "t-mp244-1",
+      "tournamentStatus" : 1
+    },
+    "message" : "success"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "status" : 409,
+  "body" : {
+    "code" : 409,
+    "data" : null,
+    "message" : "淘汰赛已生成，无需重复操作"
+  }
+}

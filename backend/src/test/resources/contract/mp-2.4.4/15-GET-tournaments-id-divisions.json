@@ -1,0 +1,30 @@
+{
+  "status" : 200,
+  "body" : {
+    "code" : 0,
+    "data" : [ {
+      "bestOf" : 3,
+      "capPoint" : 30,
+      "currentStage" : 1,
+      "decidingPointsToWin" : null,
+      "divisionId" : "t-mp244-1D01",
+      "drawMode" : 0,
+      "enableDeuce" : true,
+      "gamesToWin" : 2,
+      "groupStageStarted" : true,
+      "knockoutGenerated" : false,
+      "knockoutRounds" : 1,
+      "knockoutSlots" : 2,
+      "name" : "默认组别",
+      "playerCount" : 4,
+      "pointsToWin" : 21,
+      "qualifiersPerGroup" : 2,
+      "roundRobinRounds" : 1,
+      "sortOrder" : 0,
+      "status" : 1,
+      "thirdPlaceEnabled" : false,
+      "tournamentType" : 1
+    } ],
+    "message" : "success"
+  }
+}
