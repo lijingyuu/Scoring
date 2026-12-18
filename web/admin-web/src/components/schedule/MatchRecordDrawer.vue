@@ -295,22 +295,32 @@
 
       <!-- 父场打平指定胜方弹窗 -->
       <div v-if="decideDialog.visible" class="modal-overlay team-modal-overlay" @click.self="closeDecideDialog">
-        <section class="message-modal" role="dialog" aria-modal="true">
-          <h2>父场打平，请指定胜方</h2>
-          <p class="muted">当前总比分：{{ decideDialog.scoreDisplay || '平' }}。请选择父场获胜方并填写判定原因。</p>
-          <div class="side-choice-row">
+        <section class="message-modal decision-modal" role="dialog" aria-modal="true" aria-labelledby="decision-title">
+          <h2 id="decision-title">父场打平，请指定胜方</h2>
+          <TeamDecisionStats
+            v-if="teamItemsState === 'B'"
+            :items="lineupItems"
+            :left-name="leftParticipantName"
+            :right-name="rightParticipantName"
+          />
+          <p v-else role="alert">未能核实子项结果，请关闭弹窗后重新加载战报。</p>
+          <div class="side-choice-row" role="group" aria-label="选择父场胜方">
             <button
               type="button"
-              class="secondary-action side-choice-btn"
+              class="ghost-action side-choice-btn"
               :class="{ active: decideDialog.winnerSide === 'left' }"
+              :aria-pressed="decideDialog.winnerSide === 'left'"
+              :disabled="decideDialog.loading"
               @click="decideDialog.winnerSide = 'left'"
             >
               {{ leftParticipantName }} 胜
             </button>
             <button
               type="button"
-              class="secondary-action side-choice-btn"
+              class="ghost-action side-choice-btn"
               :class="{ active: decideDialog.winnerSide === 'right' }"
+              :aria-pressed="decideDialog.winnerSide === 'right'"
+              :disabled="decideDialog.loading"
               @click="decideDialog.winnerSide = 'right'"
             >
               {{ rightParticipantName }} 胜
@@ -320,18 +330,19 @@
             <span>判定原因（必填，≤200 字）</span>
             <textarea
               v-model="decideDialog.reason"
-              rows="3"
+              rows="2"
               maxlength="200"
-              placeholder="如：双方大比分 2:2 平，经组委会裁定由左方晋级"
+              :disabled="decideDialog.loading"
+              placeholder="如：双方 2:2，按竞赛规程比较胜局数，左队获胜"
             />
           </label>
           <p v-if="decideDialog.error" class="modal-error-text">{{ decideDialog.error }}</p>
           <div class="message-modal-actions">
             <button class="ghost-action" type="button" :disabled="decideDialog.loading" @click="closeDecideDialog">取消</button>
             <button
-              class="secondary-action"
+              class="primary-action"
               type="button"
-              :disabled="decideDialog.loading || !decideDialog.winnerSide || !decideDialog.reason.trim()"
+              :disabled="teamItemsState !== 'B' || decideDialog.loading || !decideDialog.winnerSide || !decideDialog.reason.trim()"
               @click="confirmDecideWinner"
             >
               {{ decideDialog.loading ? '提交中…' : '确认判定' }}
@@ -345,6 +356,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import TeamDecisionStats from './TeamDecisionStats.vue'
 import {
   acquireMatchLock,
   decideTeamMatchWinner,
@@ -461,10 +473,10 @@ const actionableItemCount = computed(() => lineupItems.value.filter((item) => is
 const teamItemsState = computed(() => {
   if (!lineupItems.value.length) return null
   if (parentFinished.value) return 'D'
+  // 已打平的父场即使包含单方弃权子项，关闭弹窗后也应能重新指定胜方。
+  if (allItemsSettled.value && teamItemWins.value.leftWins === teamItemWins.value.rightWins) return 'B'
   if (actionableItemCount.value > 0) return 'A'
-  if (allItemsSettled.value) {
-    return teamItemWins.value.leftWins === teamItemWins.value.rightWins ? 'B' : 'C'
-  }
+  if (allItemsSettled.value) return 'C'
   return null
 })
 
@@ -485,7 +497,7 @@ const teamItemsHint = computed(() => {
 })
 
 const voidDialog = reactive({ visible: false, item: null, reason: '', error: '', loading: false })
-const decideDialog = reactive({ visible: false, scoreDisplay: '', winnerSide: '', reason: '', error: '', loading: false })
+const decideDialog = reactive({ visible: false, winnerSide: '', reason: '', error: '', loading: false })
 
 function itemStatusText(item) {
   if (item.winnerSide === 'void') return '双方退赛'
@@ -555,17 +567,12 @@ async function confirmVoidItem() {
   voidDialog.loading = true
   voidDialog.error = ''
   try {
-    const res = await voidTeamItemByCode(record.value.matchId, item.itemCode, reason)
+    const matchId = record.value.matchId
+    const res = await voidTeamItemByCode(matchId, item.itemCode, reason)
+    if (!props.visible || props.matchId !== matchId) return
     voidDialog.visible = false
     await refreshAfterTeamRepair()
-    if (res?.tie) {
-      decideDialog.visible = true
-      decideDialog.scoreDisplay = res.scoreDisplay || ''
-      decideDialog.winnerSide = ''
-      decideDialog.reason = ''
-      decideDialog.error = ''
-      decideDialog.loading = false
-    }
+    if (res?.tie && props.visible && props.matchId === matchId) openDecideDialog()
   } catch (err) {
     voidDialog.error = err?.message || '操作失败'
   } finally {
@@ -579,11 +586,9 @@ function closeDecideDialog() {
   decideDialog.error = ''
 }
 
-/** B 状态入口：直接打开父场胜方判定对话框（复用作废后打平的同一对话框） */
+/** 作废后打平与从战报重新打开共用同一套统计和判定流程。 */
 function openDecideDialog() {
-  const wins = teamItemWins.value
   decideDialog.visible = true
-  decideDialog.scoreDisplay = `${wins.leftWins}:${wins.rightWins}`
   decideDialog.winnerSide = ''
   decideDialog.reason = ''
   decideDialog.error = ''
@@ -652,7 +657,7 @@ async function confirmRestartParent() {
 }
 
 async function confirmDecideWinner() {
-  if (!props.matchId || decideDialog.loading) return
+  if (!props.matchId || teamItemsState.value !== 'B' || decideDialog.loading) return
   const winnerSide = decideDialog.winnerSide
   const reason = decideDialog.reason.trim()
   if (!winnerSide) {
@@ -739,6 +744,7 @@ function handleKeyDown(e) {
 watch(
   () => [props.visible, props.matchId],
   ([nextVisible, nextMatchId]) => {
+    decideDialog.visible = false
     if (nextVisible) {
       document.body.style.overflow = 'hidden'
       if (nextMatchId) {
@@ -753,7 +759,6 @@ watch(
       voidDialog.item = null
       voidDialog.error = ''
       voidDialog.loading = false
-      decideDialog.visible = false
       decideDialog.error = ''
       decideDialog.loading = false
       restartDialog.visible = false
@@ -879,15 +884,35 @@ onUnmounted(() => {
   font: inherit;
   resize: vertical;
 }
+.decision-modal {
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 14px;
+}
+.decision-modal h2 {
+  font-size: 20px;
+}
+.decision-modal textarea {
+  min-height: 64px;
+}
 .side-choice-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
-.side-choice-btn.active {
-  color: var(--accent);
+.side-choice-btn {
+  overflow-wrap: anywhere;
+  padding: 8px;
+  font-size: 14px;
+}
+.side-choice-btn:hover {
   border-color: var(--accent);
-  background: rgba(var(--accent-rgb), 0.12);
-  font-weight: 600;
+}
+.side-choice-btn.active {
+  color: var(--ink);
+  border-color: var(--accent);
+  background: var(--accent);
 }
 </style>
