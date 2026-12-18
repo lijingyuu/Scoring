@@ -38,7 +38,7 @@
 
       <template v-else>
         <!-- AI 一键建赛入口卡 -->
-        <section class="panel ai-import-entry">
+        <section v-if="aiImportEnabled" class="panel ai-import-entry">
           <div class="panel-head">
             <h2>AI 一键建赛</h2>
           </div>
@@ -125,6 +125,8 @@ import {
 import TournamentTable from '../components/TournamentTable.vue'
 import ThemeSwitcher from '../components/ThemeSwitcher.vue'
 import ConfirmDialog from '../components/manage/ConfirmDialog.vue'
+
+const aiImportEnabled = import.meta.env.VITE_AI_IMPORT_ENABLED === 'true'
 
 const router = useRouter()
 const profile = ref(null)

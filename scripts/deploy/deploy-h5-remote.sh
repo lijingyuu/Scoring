@@ -48,6 +48,7 @@ LOCATIONS="$(cat <<'LOC'
     # avatar/file upload headroom (backend multipart limit is lower)
     client_max_body_size 20m;
 
+    location ^~ /api/v1/tournament-import { return 404; }
     location /api/ {
         proxy_pass http://127.0.0.1:8080/api/;
         proxy_set_header Host $host;

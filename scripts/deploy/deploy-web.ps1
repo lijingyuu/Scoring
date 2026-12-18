@@ -83,6 +83,7 @@ $bashLines = @(
   '    root /opt/scoring/web/admin/current;',
   '    index index.html;',
   '',
+  '    location ^~ /api/v1/tournament-import { return 404; }',
   '    location /api/ {',
   '        proxy_pass http://127.0.0.1:8080;',
   '        proxy_set_header Host $host;',
