@@ -54,13 +54,14 @@
             height: `${layout.cardHeight}px`,
           }"
         >
-          <span v-if="isThirdPlace(node.match)" class="third-place-badge">🥉 季军赛</span>
+          <span v-if="isThirdPlace(node.match)" class="third-place-badge">季军赛</span>
           <MatchCard
             :match="node.match"
             :left-name="getParticipantName(node.match, 'left')"
             :right-name="getParticipantName(node.match, 'right')"
             :is-team-match="isTeamMatch"
             :is-volleyball="isVolleyball"
+            :repairable="repairable"
             @click-match="onMatchClick"
           />
         </div>
@@ -106,6 +107,7 @@ const props = defineProps({
   players: { type: Array, default: () => [] },
   isTeamMatch: { type: Boolean, default: false },
   isVolleyball: { type: Boolean, default: false },
+  repairable: Boolean,
 })
 
 const emit = defineEmits(['click-match'])
@@ -132,7 +134,7 @@ const playerMap = computed(() => {
 const layout = computed(() => {
   return buildKnockoutBracketLayout(props.matches, {
     cardWidth: 260,
-    cardHeight: 104,
+    cardHeight: 136,
   })
 })
 

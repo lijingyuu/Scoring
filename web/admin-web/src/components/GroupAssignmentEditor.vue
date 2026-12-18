@@ -1,96 +1,112 @@
 <template>
   <div class="group-assignment-editor">
     <div class="group-assignment-toolbar">
-      <span class="muted">
-        共 {{ groupCount }} 个小组 · 已分组 {{ placedCount }}/{{ roster.length }} · 每组至少 {{ minPerGroup }} 人
-      </span>
-      <span class="group-assignment-toolbar-actions">
+      <div aria-live="polite">
+        <strong>已分组 {{ placedCount }} / {{ roster.length }}</strong>
+        <span class="muted"> · {{ groupCount }} 组 · 每组至少 {{ minPerGroup }} 个参赛单位</span>
+      </div>
+      <div v-if="!disabled" class="group-assignment-toolbar-actions">
         <button
-          v-if="!disabled && placedCount > 0"
+          v-if="placedCount > 0"
           class="ghost-action small"
           :class="{ 'is-armed': clearArmed }"
           type="button"
           @click="onClearClick"
-        >
-          {{ clearArmed ? '再点一次确认清空' : '清空分组' }}
-        </button>
-        <button v-if="!disabled && remainingCount > 0" class="ghost-action small" type="button" @click="fillRandom">
-          剩余随机分配
-        </button>
-      </span>
+        >{{ clearArmed ? '再次点击确认清空' : '清空分组' }}</button>
+        <button v-if="remainingCount > 0" class="ghost-action small" type="button" @click="fillRandom">剩余随机分配</button>
+      </div>
     </div>
 
-    <p v-if="suggestionText" class="group-suggestion">
-      参考分配（{{ roster.length }} 人 ÷ {{ groupCount }} 组）：{{ suggestionText }}，「剩余随机分配」会按此分布补齐
+    <p v-if="!disabled" class="group-suggestion">
+      <span v-if="suggestionText">建议{{ suggestionText }}。</span>选中小组后从名单添加，组内顺序即座次。点击成员可换组或调整座次。
     </p>
-
     <div class="group-assignment-grid">
       <div
         v-for="(group, groupIndex) in groups"
         :key="groupIndex"
         class="group-column"
-        :class="{ 'is-active': !disabled && activeGroup === groupIndex, 'is-short': group.length < minPerGroup }"
+        :class="{ 'is-active': !disabled && activeGroup === groupIndex }"
         @click="selectGroup(groupIndex)"
       >
-        <div class="group-column-head">
-          <span class="group-column-title">第 {{ groupIndex + 1 }} 组</span>
-          <span class="group-column-count" :class="{ 'is-short': group.length < minPerGroup }">
-            {{ group.length }}/{{ minPerGroup }} 人
-          </span>
-        </div>
-        <p v-if="group.length < minPerGroup" class="group-column-short-hint">
-          还差 {{ minPerGroup - group.length }} 人
-        </p>
+        <button
+          type="button"
+          class="group-column-head"
+          :disabled="disabled"
+          :aria-pressed="!disabled && activeGroup === groupIndex"
+        >
+          <strong>第 {{ groupIndex + 1 }} 组</strong>
+          <span v-if="group.length < minPerGroup" class="group-short">还差 {{ minPerGroup - group.length }} 名</span>
+          <span v-else>{{ group.length }} 名</span>
+        </button>
         <div class="group-member-list">
-          <p v-if="!group.length" class="group-member-empty muted">点本组标题选中后，从下方名单加入</p>
-          <div v-for="(key, memberIndex) in group" :key="`${groupIndex}-${key}-${memberIndex}`" class="group-member">
-            <span class="group-member-name" :title="labelOf(key)">{{ labelOf(key) }}</span>
-            <button
-              v-if="!disabled"
-              class="group-member-remove"
-              type="button"
-              aria-label="移出本组"
-              @click.stop="removeMember(groupIndex, memberIndex)"
-            ></button>
+          <p v-if="!group.length" class="group-member-empty muted">{{ disabled ? '暂无成员' : '从名单添加成员' }}</p>
+          <div v-for="(key, memberIndex) in group" :key="key" class="group-member">
+            <div class="member-row">
+              <span class="position">{{ memberIndex + 1 }}</span>
+              <button
+                type="button"
+                class="group-member-name"
+                :disabled="disabled"
+                :aria-expanded="editing === key"
+                @click.stop="toggleMember(key, groupIndex)"
+              >
+                {{ labelOf(key) }}
+              </button>
+              <button
+                v-if="!disabled"
+                class="group-member-remove"
+                type="button"
+                :aria-label="'将' + labelOf(key) + '移出本组'"
+                title="移出本组"
+                @click.stop="removeMember(groupIndex, memberIndex)"
+              >×</button>
+            </div>
+            <div v-if="!disabled && editing === key" class="member-tools" @click.stop>
+              <button type="button" :disabled="!memberIndex" @click="move(groupIndex, memberIndex, groupIndex, memberIndex - 1)">上移</button>
+              <button type="button" :disabled="memberIndex === group.length - 1" @click="move(groupIndex, memberIndex, groupIndex, memberIndex + 1)">下移</button>
+              <select
+                v-if="groups.length > 1"
+                :aria-label="'移动' + labelOf(key) + '到其他组'"
+                @change="move(groupIndex, memberIndex, Number($event.target.value))"
+              >
+                <option value="" disabled selected>换组</option>
+                <option v-for="(_, target) in groups" :key="target" :value="target" :disabled="target === groupIndex">
+                  第 {{ target + 1 }} 组
+                </option>
+              </select>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
     <p v-if="!disabled && !roster.length" class="muted">请先录入参赛名单，再安排小组。</p>
-
-    <!-- 吸底名单面板：点名单加入高亮组末尾；只列未分组者 -->
-    <div v-if="!disabled && roster.length" class="group-palette" :class="{ 'is-collapsed': paletteCollapsed }">
+    <div v-if="!disabled && remainingCount" class="group-palette">
       <div class="group-palette-head">
-        <span>
-          点击名单加入「第 {{ activeGroup + 1 }} 组」末尾（组内顺序即组内座次） · 未分组 {{ remainingCount }} 人
-        </span>
-        <span class="group-palette-actions">
-          <span v-if="!paletteCollapsed" class="muted">点组标题切换目标组；组内成员点 × 移出</span>
-          <button class="ghost-action small" type="button" @click="paletteCollapsed = !paletteCollapsed">
-            {{ paletteCollapsed ? '展开面板 ▲' : '收起面板 ▼' }}
-          </button>
-        </span>
-      </div>
-      <div v-if="!paletteCollapsed" class="group-palette-grid">
-        <p v-if="!remainingItems.length" class="muted palette-empty">所有名单项都已分组。</p>
-        <button
-          v-for="item in remainingItems"
-          :key="item.key"
-          type="button"
-          class="palette-tile"
-          :title="item.label"
-          @click="assign(item.key)"
-        >
-          {{ item.label }}
+        <strong aria-live="polite">加入第 {{ activeGroup + 1 }} 组 · 待分组 {{ remainingCount }} 名</strong>
+        <button class="ghost-action small" type="button" :aria-expanded="!paletteCollapsed" @click="paletteCollapsed = !paletteCollapsed">
+          {{ paletteCollapsed ? '展开名单' : '收起名单' }}
         </button>
       </div>
+      <template v-if="!paletteCollapsed">
+        <input v-if="roster.length > 8" v-model="search" type="search" aria-label="搜索未分组名单" placeholder="搜索姓名或队名" />
+        <div class="group-palette-grid">
+          <p v-if="!filteredItems.length" class="muted">没有匹配的选手</p>
+          <button
+            v-for="item in filteredItems"
+            :key="item.key"
+            type="button"
+            class="palette-tile"
+            @click="assign(item.key)"
+          >{{ item.label }}</button>
+        </div>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 
 const props = defineProps({
   // 二维数组：每个元素是一个小组的成员 key 数组，组内顺序即组内座次
@@ -117,6 +133,11 @@ const placedCount = computed(() => groupMembers.value.length)
 const usedKeys = computed(() => new Set(groupMembers.value))
 const remainingItems = computed(() => props.roster.filter((item) => !usedKeys.value.has(String(item.key))))
 const remainingCount = computed(() => remainingItems.value.length)
+const search = ref('')
+const filteredItems = computed(() => {
+  const query = search.value.trim().toLowerCase()
+  return remainingItems.value.filter(item => String(item.label).toLowerCase().includes(query))
+})
 
 /**
  * 均分参考提示：总人数 ÷ 组数的地板除结果（余数组多 1 人），
@@ -141,6 +162,22 @@ function labelOf(key) {
 
 // —— 目标组选中：点组标题切换，点名单追加到该组末尾 ——
 const activeGroup = ref(0)
+const editing = ref(null)
+
+function toggleMember(key, groupIndex) {
+  if (props.disabled) return
+  activeGroup.value = groupIndex
+  editing.value = editing.value === key ? null : key
+}
+
+function move(source, index, target, position) {
+  if (props.disabled) return
+  const next = groups.value.map(group => group.slice())
+  const [member] = next[source].splice(index, 1)
+  next[target].splice(position ?? next[target].length, 0, member)
+  if (source !== target) selectGroup(target)
+  emitGroups(next)
+}
 
 watch(() => Number(props.groupCount) || 0, (count) => {
   if (activeGroup.value >= count) activeGroup.value = 0
@@ -149,9 +186,12 @@ watch(() => Number(props.groupCount) || 0, (count) => {
 function selectGroup(groupIndex) {
   if (props.disabled) return
   activeGroup.value = groupIndex
+  editing.value = null
+  paletteCollapsed.value = false
 }
 
 function emitGroups(next) {
+  search.value = ''
   emit('update:modelValue', next)
 }
 
@@ -167,6 +207,8 @@ function removeMember(groupIndex, memberIndex) {
   if (props.disabled) return
   const next = groups.value.map((group) => group.slice())
   next[groupIndex].splice(memberIndex, 1)
+  editing.value = null
+  paletteCollapsed.value = false
   emitGroups(next)
 }
 
@@ -218,219 +260,221 @@ function onClearClick() {
   clearTimeout(clearDisarmTimer)
   emitGroups(groups.value.map(() => []))
   activeGroup.value = 0
+  editing.value = null
+  paletteCollapsed.value = false
 }
 
 const paletteCollapsed = ref(false)
+onUnmounted(() => clearTimeout(clearDisarmTimer))
 </script>
 
 <style scoped>
-.group-assignment-toolbar {
+.group-assignment-editor {
+  container-type: inline-size;
+  color: var(--text);
+  font-size: 14px;
+}
+.group-assignment-toolbar, .group-assignment-toolbar-actions, .group-palette-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 8px 12px;
 }
-
-.group-assignment-toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.group-assignment-toolbar {
+  margin-block: 12px;
 }
-
+.group-assignment-toolbar strong, .group-palette-head strong {
+  color: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
 .group-assignment-toolbar-actions .is-armed {
   color: var(--danger);
-  border-color: rgba(var(--danger-rgb), 0.62);
+  border-color: currentColor;
 }
-
-.group-suggestion {
-  margin: 0 0 10px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.group-assignment-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 10px 12px;
-}
-
-.group-column {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  gap: 6px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(var(--inset-rgb), 0.12);
-  cursor: pointer;
-}
-
-.group-column.is-active {
-  border-color: rgba(var(--focus-rgb), 0.85);
-  box-shadow: 0 0 0 2px rgba(var(--focus-rgb), 0.4);
-}
-
-.group-column.is-short {
-  border-color: rgba(var(--danger-rgb), 0.52);
-}
-
-.group-column-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.group-column-title {
-  font-weight: 800;
-  font-size: 13px;
-}
-
-.group-column.is-short .group-column-title {
-  color: var(--danger);
-}
-
-.group-column-count {
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.group-column-count.is-short {
-  color: var(--danger);
-}
-
-.group-column-short-hint {
-  margin: 0;
-  color: var(--danger);
-  font-size: 12px;
-}
-
-.group-member-list {
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  max-height: 220px;
-  overflow-y: auto;
-}
-
-.group-member {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 5px 8px;
-  border: 1px solid rgba(var(--tint-rgb), 0.28);
-  border-radius: 6px;
-  background: rgba(var(--tint-rgb), 0.08);
-  font-size: 13px;
-}
-
-.group-member-name {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.group-member-remove {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.group-member-remove::before {
-  content: '×';
-}
-
-.group-member-remove:hover {
-  border-color: rgba(var(--danger-rgb), 0.62);
-  color: var(--danger);
-}
-
-.group-member-empty {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* 吸底名单面板：滚动分组时始终可见；可收起成一行 */
 .group-palette {
   position: sticky;
   bottom: 8px;
   z-index: 6;
-  margin-top: 12px;
-  padding: 10px 12px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(var(--bg-deep-rgb), 0.97);
-  box-shadow: 0 -8px 22px rgba(0, 0, 0, 0.35);
+  background: var(--panel-solid);
+  box-shadow: 0 4px 24px rgb(0 28 19 / 10%);
 }
-
-.group-palette.is-collapsed {
-  padding: 6px 12px;
+.group-palette-head strong {
+  color: var(--accent);
 }
-
-.group-palette.is-collapsed .group-palette-head {
-  margin-bottom: 0;
+.group-palette input[type="search"] {
+  min-width: 0;
+  width: min(280px, 100%);
+  font-size: 14px;
+  min-height: 36px;
+  padding: 6px 10px;
 }
-
-.group-palette-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-  font-size: 13px;
-}
-
-.group-palette-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-}
-
 .group-palette-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
   gap: 8px;
-  max-height: 176px;
+  margin-top: 10px;
+  max-height: min(24vh, 192px);
   overflow-y: auto;
+  padding: 2px;
 }
-
-.palette-empty {
+.group-palette-grid p {
   grid-column: 1 / -1;
-  margin: 0;
+}
+.palette-tile {
+  min-width: 0;
+  padding: 8px 10px;
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--heading);
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.palette-tile:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+@container (max-width: 520px) {
+  .group-palette {
+    padding: 10px;
+  }
+  .group-palette-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .group-palette-head {
+    gap: 6px;
+  }
+}
+.group-suggestion {
+  margin-bottom: 14px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.group-assignment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(232px, 100%), 1fr));
+  gap: 12px;
+}
+.group-column {
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.group-column.is-active {
+  background: rgba(var(--accent-rgb), .06);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.group-column-head, .member-row, .member-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.group-column-head, .group-member-name, .group-member-remove {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0;
+}
+.group-column-head {
+  width: 100%;
+  justify-content: space-between;
+  padding: 8px;
+  color: var(--muted);
   font-size: 13px;
 }
-
-.palette-tile {
-  padding: 7px 8px;
+.group-column-head strong {
+  color: var(--heading);
+  font-size: 15px;
+}
+.is-active .group-column-head strong, .group-member-name[aria-expanded="true"], .group-member-name:not(:disabled):hover {
+  color: var(--accent);
+}
+.group-short {
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.group-member-list {
+  display: grid;
+  gap: 4px;
+  max-height: min(50vh, 400px);
+  overflow-y: auto;
+}
+.group-member {
+  background: var(--panel-solid);
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: rgba(var(--tint-rgb), 0.06);
-  color: inherit;
-  font-size: 12px;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
+  padding: 0 4px 0 9px;
 }
-
-.palette-tile:hover {
-  border-color: rgba(var(--focus-rgb), 0.75);
-  background: rgba(var(--focus-rgb), 0.12);
+.position {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  min-width: 1.5ch;
+  color: var(--muted);
+}
+.group-member-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding-block: 6px;
+}
+.group-member-name:disabled, .group-column-head:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.member-tools {
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-block: 0 6px;
+}
+.member-tools button, .member-tools select {
+  flex: 1 0 auto;
+  width: auto;
+  padding: 4px 6px;
+  font-size: 13px;
+  min-height: 32px;
+  height: auto;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.member-tools button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.group-member-remove {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 6px;
+  font-size: 20px;
+  color: var(--muted);
+}
+.group-member-remove:hover {
+  background: rgba(var(--danger-rgb), .07);
+  color: var(--danger);
+}
+.group-member-empty {
+  padding: 16px 6px;
+  text-align: center;
+  font-size: 13px;
+}
+.group-palette input {
+  margin-top: 8px;
 }
 </style>

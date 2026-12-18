@@ -2,7 +2,7 @@
   <div class="division-form-panel">
     <div class="division-card-head">
       <span class="division-index">组别 {{ index }}</span>
-      <input v-model.trim="draft.name" class="division-name-input" maxlength="64" placeholder="例如 男单组" />
+      <input v-model.trim="draft.name" class="division-name-input" maxlength="64" :aria-label="`组别 ${index} 名称`" required placeholder="填写组别名称，例如男单组" />
       <button v-if="canRemove" class="text-action danger" type="button" @click="emit('remove')">删除组别</button>
     </div>
 
@@ -61,7 +61,7 @@
             :disabled="!canEnableManualDraw"
             @change="toggleManualDraw"
           />
-          <span>手动安排签位（默认自动抽签）</span>
+          <span>手动安排签位</span>
         </span>
         <small v-if="manualDrawUnavailableReason" class="muted">{{ manualDrawUnavailableReason }}</small>
       </label>
@@ -74,7 +74,7 @@
             :disabled="!canEnableManualGroups"
             @change="toggleManualGroups"
           />
-          <span>手动安排小组名单（默认自动分组）</span>
+          <span>手动安排分组</span>
         </span>
         <small v-if="manualGroupsUnavailableReason" class="muted">{{ manualGroupsUnavailableReason }}</small>
       </label>
@@ -194,7 +194,7 @@
         <span class="muted">容量 {{ manualCapacity }} 个签位 · {{ playerCount }} 个参赛单位</span>
       </div>
       <p class="muted">
-        容量由淘汰轮数决定（2 的轮数幂）。点击签位选中后，在下方名单面板点名单项填入（自动跳到下一空位），「轮空位」填空签；也可点「剩余随机填入」随机补齐。同一场比赛的两个签位不能都是轮空。名单内容即身份：改名/增删名单行后，相关签位会变为「未选择」，需重新安排。
+        容量由淘汰轮数决定。同一场比赛不能双方轮空。更改名单后，请重新核对受影响的签位。
       </p>
       <p v-if="!manualDrawValidation.ok" class="error-text">{{ manualDrawValidation.message }}</p>
       <DrawSlotEditor v-model="draft.manualSlots" :roster="roster" />
@@ -213,7 +213,7 @@
         </span>
       </div>
       <p class="muted">
-        小组数量固定为「淘汰名额 ÷ 每组出线」（{{ draft.knockoutSlots }} ÷ {{ draft.qualifiersPerGroup }}），每组人数不少于 {{ manualMinPerGroup }} 人，组间允许不均。点组标题选中目标组后，在下方名单面板点名单项加入该组末尾（组内顺序即组内座次）；组内成员点 × 移出，也可点「剩余随机分配」随机补人。
+        {{ draft.knockoutSlots }} 个淘汰名额，每组出线 {{ draft.qualifiersPerGroup }} 名。各组人数可不同。
       </p>
       <p v-if="!manualGroupCount" class="error-text">淘汰名额需能被每组出线整除，请先调整上方「淘汰名额 / 每组出线」。</p>
       <p v-else-if="!manualGroupsValidation.ok" class="error-text">{{ manualGroupsValidation.message }}</p>
@@ -572,6 +572,38 @@ watch(
 </script>
 
 <style scoped>
+.division-form-panel {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.division-form-panel label:not(.inline-toggle) {
+  min-width: 0;
+  gap: 6px;
+}
+.division-form-panel label:not(.inline-toggle) > span {
+  font-size: 14px;
+  padding: 0;
+}
+.division-form-panel .inline-toggle {
+  min-height: 42px;
+}
+.division-form-panel .field-grid {
+  margin: 0;
+  align-items: start;
+}
+.division-round-rule-panel {
+  margin: 0;
+}
+.division-form-panel .division-third-place {
+  align-self: start;
+  margin-top: 24px;
+}
+.division-form-panel .division-manual-section {
+  scroll-margin-top: 82px;
+}
 .division-card-head {
   display: flex;
   align-items: center;
@@ -583,6 +615,7 @@ watch(
 }
 .division-card-head .division-name-input {
   flex: 1;
+  min-width: 0;
 }
 .division-rule-grid,
 .division-players-label {
@@ -614,18 +647,18 @@ watch(
 .division-knockout-rule {
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px dashed rgba(var(--slate-rgb), 0.12);
+  border-top: 1px solid var(--line);
 }
 .division-knockout-rule-title {
   margin: 0 0 8px;
   font-size: 13px;
   font-weight: 600;
-  color: rgba(var(--slate-rgb), 0.72);
+  color: var(--text);
 }
 .division-manual-section {
   margin-top: 12px;
   padding-top: 12px;
-  border-top: 1px dashed rgba(var(--slate-rgb), 0.12);
+  border-top: 1px solid var(--line);
   display: grid;
   gap: 8px;
 }
@@ -655,5 +688,14 @@ watch(
   100% {
     box-shadow: none;
   }
+}
+@media (max-width: 720px) {
+  .division-form-panel .field-grid.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .division-form-panel .field-grid.three, .division-ranking-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .division-form-panel .division-third-place { margin-top: 0; }
 }
 </style>

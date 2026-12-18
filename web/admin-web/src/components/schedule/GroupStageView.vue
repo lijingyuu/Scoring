@@ -3,7 +3,6 @@
     <!-- 淘汰赛状态提示条（仅小组+淘汰赛有） -->
     <div v-if="knockoutBanner" class="group-knockout-banner" :class="knockoutBanner.type">
       <div class="banner-content">
-        <span class="banner-icon">{{ knockoutBanner.icon }}</span>
         <div class="banner-text">
           <strong>{{ knockoutBanner.title }}</strong>
           <p>{{ knockoutBanner.desc }}</p>
@@ -120,6 +119,7 @@
                 :right-name="getPlayerName(m.rightPlayerId)"
                 :is-team-match="isTeamMatch"
                 :is-volleyball="isVolleyball"
+                :repairable="repairable"
                 @click-match="$emit('click-match', m)"
               />
             </div>
@@ -188,6 +188,7 @@ const props = defineProps({
   tournamentInfo: { type: Object, default: () => ({}) },
   isTeamMatch: { type: Boolean, default: false },
   isVolleyball: { type: Boolean, default: false },
+  repairable: Boolean,
 })
 
 const emit = defineEmits(['click-match', 'switch-to-knockout', 'refresh-schedule'])
@@ -210,7 +211,7 @@ const groups = computed(() => {
 })
 
 const qualifiersPerGroup = computed(() => {
-  return Number(props.groupsData?.qualifiersPerGroup || props.tournamentInfo?.qualifiersPerGroup || 0)
+  return Number(props.groupsData?.qualifiersPerGroup || props.standingsData?.qualifiersPerGroup || props.tournamentInfo?.qualifiersPerGroup || 0)
 })
 
 const knockoutGenerated = computed(() => {
@@ -270,32 +271,22 @@ const knockoutBanner = computed(() => {
   if (knockoutGenerated.value) {
     return {
       type: 'info',
-      icon: '🏆',
       title: '淘汰赛已生成',
       desc: '小组赛晋级资格已确认，淘汰赛对阵图已就绪。',
     }
   }
-  if (!allGroupMatchesFinished.value) {
-    return {
-      type: 'pending',
-      icon: '⏳',
-      title: '小组赛进行中',
-      desc: '所有小组赛场次全部结束后，将根据积分榜名次生成后续淘汰赛对阵。',
-    }
-  }
+  if (!allGroupMatchesFinished.value) return null
   if (hasUnresolvedTie.value) {
     return {
       type: 'warn',
-      icon: '⚠️',
       title: '存在同分待裁定',
-      desc: '积分榜存在无法自动判定的并列名次，请通过「确认出线名单」人工裁定后方可生成淘汰赛。',
+      desc: '有并列名次影响出线，请先确认出线名单。',
     }
   }
   return {
     type: 'ready',
-    icon: '✨',
     title: '小组赛已全部打完',
-    desc: '出线名单已决出，赛务管理员可点击「预览并生成淘汰赛」查看预估对阵并确认生成。',
+    desc: '出线名单已确定，赛务管理员可预览并生成淘汰赛。',
   }
 })
 

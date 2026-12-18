@@ -9,10 +9,15 @@
       'is-clickable': isClickable,
     }"
     :title="cardTooltip"
+    role="button"
+    tabindex="0"
+    :aria-label="[groupLabel, stageLabel, leftName, '对阵', rightName, statusBadgeText, scoreDetailsText, cardTooltip].filter(Boolean).join('，')"
+    @keydown.enter.prevent="handleClick"
+    @keydown.space.prevent="handleClick"
     @click="handleClick"
   >
     <div class="match-card-header">
-      <span class="match-stage-label">{{ stageLabel }}</span>
+      <span class="match-stage-label">{{ groupLabel }} {{ stageLabel }}</span>
       <span class="match-status-badge" :class="statusBadgeClass">
         <span v-if="isLive" class="live-dot" />
         {{ statusBadgeText }}
@@ -71,9 +76,9 @@
     </div>
 
     <!-- 底部比分或提示 -->
-    <div v-if="scoreDetailsText" class="match-card-footer">
+    <div v-if="scoreDetailsText || isClickable" class="match-card-footer">
       <span class="score-display-text">{{ scoreDetailsText }}</span>
-      <span v-if="isFinished" class="view-record-hint">查看战报 &rarr;</span>
+      <span v-if="isClickable" class="view-record-hint">{{ isFinished ? '查看战报' : '查看子项' }} &rarr;</span>
     </div>
   </div>
 </template>
@@ -88,13 +93,15 @@ const props = defineProps({
   rightName: { type: String, default: '待定' },
   isTeamMatch: { type: Boolean, default: false },
   isVolleyball: { type: Boolean, default: false },
+  repairable: Boolean,
+  groupLabel: String,
 })
 
 const emit = defineEmits(['click-match'])
 
 const status = computed(() => Number(props.match?.status ?? 0))
 const isLive = computed(() => status.value === 1)
-const isFinished = computed(() => status.value === 2)
+const isFinished = computed(() => status.value === 2 || status.value === 3)
 const isPending = computed(() => status.value === 0)
 
 const isBye = computed(() => {
@@ -102,7 +109,8 @@ const isBye = computed(() => {
   return score.includes('轮空') || (isFinished.value && (!props.match?.leftPlayerId || !props.match?.rightPlayerId))
 })
 
-const isClickable = computed(() => isFinished.value)
+const isClickable = computed(() => isFinished.value ||
+  (props.repairable && props.match.leftPlayerId && props.match.rightPlayerId))
 
 const winnerSide = computed(() => {
   if (props.match?.winnerSide) return props.match.winnerSide
@@ -196,6 +204,7 @@ const scoreDetailsText = computed(() => {
 
 const cardTooltip = computed(() => {
   if (isFinished.value) return '点击查看赛后战报明细'
+  if (isClickable.value) return '查看团体赛子项及处理选项'
   if (isLive.value) return '比赛进行中（现场执裁在微信小程序端进行）'
   return '比赛尚未开始'
 })
@@ -204,3 +213,37 @@ function handleClick() {
   emit('click-match', props.match)
 }
 </script>
+
+<style scoped>
+.schedule-match-card {
+  background: var(--panel-solid, var(--bg-deep));
+  padding: 10px 12px;
+  min-height: 110px;
+  font-variant-numeric: tabular-nums;
+  cursor: help;
+}
+.schedule-match-card.is-clickable:hover {
+  box-shadow: 0 3px 10px rgba(var(--accent-rgb), .1);
+}
+.status-live { border-color: rgba(var(--accent-rgb), .55); }
+.match-status-badge, .match-stage-label, .match-card-footer { font-size: 12px; }
+.match-card-body { gap: 1px; }
+.participant-row {
+  padding: 4px 6px;
+  min-height: 26px;
+  line-height: 1.25;
+}
+.participant-row.is-loser { opacity: 1; }
+.participant-info { flex-direction: row; gap: 4px; }
+.single-name, .doubles-name, .doubles-name.sub {
+  color: var(--text);
+  font-size: 14px;
+}
+.single-name.is-placeholder { color: var(--muted); }
+.doubles-name.sub::before { content: '/ '; color: var(--muted); }
+.is-winner .score-badge { color: var(--accent); }
+.score-badge { font-size: 15px; }
+.match-card-footer { gap: 4px; min-width: 0; }
+.score-display-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.view-record-hint { opacity: 1; flex-shrink: 0; }
+</style>

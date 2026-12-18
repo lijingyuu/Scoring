@@ -1,46 +1,33 @@
 <template>
   <div class="app-shell">
-    <header class="app-header">
-      <RouterLink class="brand-link" to="/lobby">
-        <strong>Eunomia</strong>
-      </RouterLink>
-      <nav class="app-nav">
-        <RouterLink to="/lobby">赛事大厅</RouterLink>
-        <RouterLink to="/create">创建比赛</RouterLink>
-      </nav>
-      <div class="account-area">
-        <ThemeSwitcher />
-        <div class="user-pill">{{ profile?.nickname || '工作台用户' }}</div>
-        <button class="ghost-action small" @click="logout">退出登录</button>
-      </div>
-    </header>
+    <AppHeader :nickname="profile?.nickname || '工作台用户'" @logout="logout" />
 
     <main class="content">
       <div class="topbar">
         <div>
-          <p class="eyebrow">手写分组</p>
+          <p class="eyebrow">赛事编排 · 小组赛</p>
           <h1>调整分组</h1>
         </div>
         <button class="ghost-action" type="button" @click="router.push('/lobby')">返回赛事大厅</button>
       </div>
 
-      <p v-if="error" class="error-text">{{ error }}</p>
-      <p v-if="success" class="success-text">{{ success }}</p>
-      <p v-if="loading" class="muted">组别加载中…</p>
+      <p v-if="loading" class="panel muted" role="status">组别加载中…</p>
+      <div v-else-if="error && !bracket" class="panel editor-error" role="alert">
+        <p class="error-text">{{ error }}</p>
+        <button class="ghost-action small" type="button" @click="retryLoad">重新加载</button>
+      </div>
 
       <template v-else-if="manualGroupDivisions.length">
         <section v-if="manualGroupDivisions.length > 1" class="panel">
-          <div class="panel-head">
-            <h2>选择组别</h2>
-            <span class="muted">共 {{ manualGroupDivisions.length }} 个手写分组组别</span>
-          </div>
-          <div class="group-division-tabs">
+          <div class="division-tabs" role="group" aria-label="选择组别">
             <button
               v-for="division in manualGroupDivisions"
               :key="division.divisionId"
               type="button"
               class="ghost-action small"
               :class="{ active: String(division.divisionId) === String(activeDivisionId) }"
+              :aria-pressed="String(division.divisionId) === String(activeDivisionId)"
+              :disabled="saving || bracketLoading"
               @click="selectDivision(division)"
             >
               {{ division.name || '未命名组别' }}
@@ -49,29 +36,18 @@
         </section>
 
         <section class="panel">
-          <div class="panel-head">
+          <div class="panel-head editor-header">
             <h2>{{ activeDivisionName }}</h2>
-            <span class="muted">
-              当前抽签方式：手写分组
-              <template v-if="groupCount"> · {{ groupCount }} 个小组 · 每组至少 {{ minPerGroup }} 人</template>
-              <template v-if="roster.length"> · {{ roster.length }} 个参赛单位</template>
-            </span>
+            <span v-if="!bracketLoading" class="muted">手写分组 · {{ activeDivision?.knockoutSlots ?? '—' }} 个淘汰名额 · 每组出线 {{ activeDivision?.qualifiersPerGroup ?? '—' }} 名</span>
           </div>
 
-          <p v-if="bracketLoading" class="group-bracket-loading">名单加载中…</p>
+          <p v-if="bracketLoading" role="status" class="editor-note">名单加载中…</p>
           <template v-else-if="roster.length || groupCount">
-            <p class="group-assignment-hint">
-              组数为「淘汰名额 ÷ 每组出线」（{{ activeDivision?.knockoutSlots ?? '-' }} ÷ {{ activeDivision?.qualifiersPerGroup ?? '-' }}），
-              每组人数不少于 {{ minPerGroup }} 人；组内顺序即组内座次，保存后立即生效。小组赛开赛后不可再调整（由服务端校验）。
+            <p v-if="!groupCount" class="error-text" role="alert">
+              无法确定小组数量。请确认淘汰名额能被每组出线名额整除。
             </p>
-            <p v-if="!groupCount" class="error-text group-assignment-validation">
-              无法确定小组数量：请先确认该组别的淘汰名额与每组出线配置（淘汰名额需能被每组出线整除）。
-            </p>
-            <p v-else-if="groupStageLocked" class="error-text group-assignment-validation">
-              小组赛已有开赛记录，分组不可再调整（保存由服务端校验拦截）。
-            </p>
-            <p v-else-if="unassignedPlayers.length" class="group-unassigned-hint">
-              有 {{ unassignedPlayers.length }} 名选手尚未分组（下方名单面板可加入小组）：{{ unassignedNames }}
+            <p v-else-if="groupStageLocked" class="editor-note">
+              小组赛已开赛，当前分组仅供查阅。
             </p>
             <GroupAssignmentEditor
               v-if="groupCount"
@@ -79,32 +55,35 @@
               :roster="roster"
               :group-count="groupCount"
               :min-per-group="minPerGroup"
-              :disabled="groupStageLocked"
+              :disabled="groupStageLocked || saving"
+              @update:model-value="clearFeedback"
             />
-            <p v-if="groupCount && !validation.ok" class="error-text group-assignment-validation">{{ validation.message }}</p>
-            <div class="group-assignment-submit">
+            <div v-if="groupCount && !groupStageLocked" class="editor-submit">
+              <p v-if="!validation.ok" class="error-text" role="alert">{{ validation.message }}</p>
+              <p v-else-if="success" class="success-text" role="status">{{ success }}</p>
+              <p v-else-if="error" class="error-text" role="alert">{{ error }}</p>
+              <p v-else class="muted" role="status">{{ dirty ? '有未保存的更改' : '暂无更改' }}</p>
+              <button v-if="dirty" class="ghost-action" type="button" :disabled="saving" @click="restore">还原</button>
               <button
-                class="secondary-action match-submit-action"
+                class="primary-action"
                 type="button"
-                :disabled="saving || groupStageLocked || !validation.ok"
+                :disabled="saving || !dirty || !validation.ok"
                 @click="submitGroups"
-              >
-                {{ saving ? '保存中...' : '保存分组' }}
-              </button>
+              >{{ saving ? '保存中…' : '保存分组' }}</button>
             </div>
           </template>
           <p v-else class="muted">未能从签表中读取该组别的参赛名单，请确认该组别已生成小组分组。</p>
         </section>
       </template>
 
-      <p v-else class="panel">该赛事没有可调整分组的手写分组组别（仅「小组赛 + 淘汰赛」且启用「手写分组」、淘汰赛尚未生成的组别可调整）。</p>
+      <p v-else class="panel">暂无可调整的组别。仅支持已启用手写分组且未生成淘汰赛的小组赛。</p>
     </main>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   clearToken,
   fetchDivisionBracket,
@@ -113,7 +92,7 @@ import {
   updateDivisionGroupAssignments,
 } from '../services/api'
 import GroupAssignmentEditor from '../components/GroupAssignmentEditor.vue'
-import ThemeSwitcher from '../components/ThemeSwitcher.vue'
+import AppHeader from '../components/AppHeader.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -129,6 +108,34 @@ const bracketLoading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const success = ref('')
+const dirty = computed(() => !!bracket.value && JSON.stringify(groups.value) !== JSON.stringify(deriveGroups(bracket.value)))
+
+function clearFeedback() {
+  success.value = ''
+  error.value = ''
+}
+
+function restore() {
+  groups.value = deriveGroups(bracket.value)
+  clearFeedback()
+}
+
+function canLeave() {
+  return !dirty.value || window.confirm('分组调整还没有保存。确定放弃本次更改？')
+}
+
+onBeforeRouteLeave(to => to.path === '/login' || canLeave())
+
+async function retryLoad() {
+  if (activeDivision.value) {
+    await loadBracket(activeDivisionId.value)
+    return
+  }
+  loading.value = true
+  clearFeedback()
+  await loadDivisions()
+  if (manualGroupDivisions.value.length) await selectDivision(manualGroupDivisions.value[0])
+}
 
 function isBlank(value) {
   return value === null || value === undefined || value === ''
@@ -168,14 +175,6 @@ const groupCount = computed(() => {
 const minPerGroup = computed(() => Math.max(2, Number(activeDivision.value?.qualifiersPerGroup) || 2))
 
 const rosterKeys = computed(() => roster.value.map((item) => item.key))
-
-/** 当前无小组的选手（groupNo 为空或越界）：在下方面板可分组，不阻塞页面 */
-const unassignedPlayers = computed(() => (bracket.value?.players || []).filter((player) => {
-  if (isBlank(player.groupNo)) return true
-  const groupNo = Number(player.groupNo)
-  return !Number.isInteger(groupNo) || groupNo < 1 || (groupCount.value > 0 && groupNo > groupCount.value)
-}))
-const unassignedNames = computed(() => unassignedPlayers.value.map((player) => player.name || '未命名选手').join('、'))
 
 // 提交前客户端校验：组数 / 每组下限 / 全覆盖 / 无重复（服务端守卫仍会兜底）
 const validation = computed(() => {
@@ -264,12 +263,14 @@ async function loadBracket(divisionId) {
 
 async function selectDivision(division) {
   if (String(division.divisionId) === String(activeDivisionId.value) && bracket.value) return
+  if (saving.value || bracketLoading.value || !canLeave()) return
   activeDivisionId.value = division.divisionId
   success.value = ''
   await loadBracket(division.divisionId)
 }
 
 async function submitGroups() {
+  if (saving.value || !dirty.value) return
   if (groupStageLocked.value) {
     error.value = '小组赛已开赛，分组不可再调整'
     return
@@ -302,16 +303,14 @@ async function submitGroups() {
       // 保留原保存失败信息
     }
     error.value = reason
-    if (!groupStageLocked.value) {
-      // 子表痕迹（赛前保存过的阵容/布阵配置）前端不可见：仍显示可编辑时给出终态提示
-      error.value = `${reason}（提示：服务端存在页面看不到的开赛痕迹，例如赛前保存过阵容/布阵配置，请联系创建者核查）`
-    }
+    if (bracket.value) error.value = reason + '。已重新加载最新分组，请核对后再调整。'
   } finally {
     saving.value = false
   }
 }
 
 function logout() {
+  if (!canLeave()) return
   clearToken()
   router.replace('/login')
 }
@@ -329,53 +328,55 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.topbar h1 {
-  font-size: 24px;
-}
-
-.group-division-tabs {
+.division-tabs, .editor-header, .editor-submit, .editor-error {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  align-items: center;
+  gap: 12px;
 }
-
-.group-division-tabs .active {
+.division-tabs {
+  gap: 8px;
+}
+.division-tabs button {
+  overflow-wrap: anywhere;
+}
+.division-tabs button.active {
+  background: var(--accent);
   color: var(--ink);
   border-color: var(--accent);
-  background: var(--accent);
 }
-
-.group-bracket-loading {
-  margin-top: 12px;
+.editor-header {
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.editor-header h2 {
+  overflow-wrap: anywhere;
+}
+.editor-note, .editor-header span {
   color: var(--muted);
+  line-height: 1.6;
+  font-size: 14px;
 }
-
-.group-assignment-hint {
-  margin: 12px 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.group-unassigned-hint {
-  margin: 12px 0;
-  padding: 8px 10px;
-  border: 1px solid rgba(var(--warn-rgb), 0.5);
-  border-radius: 6px;
-  background: var(--warn-bg);
-  color: var(--warn-ink);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.group-assignment-validation {
-  margin: 12px 0 0;
-}
-
-.group-assignment-submit {
-  display: flex;
+.editor-submit {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
   justify-content: flex-end;
-  margin-top: 14px;
+}
+.editor-submit p, .editor-error p {
+  flex: 1 1 180px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+@media (max-width: 540px) {
+  .editor-submit p {
+    flex-basis: 100%;
+  }
+  .editor-submit button {
+    flex: 1;
+  }
 }
 </style>

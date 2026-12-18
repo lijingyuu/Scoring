@@ -1,103 +1,97 @@
 <template>
   <div class="draw-slot-editor">
     <div class="draw-slot-toolbar">
-      <span class="muted">
-        共 {{ slotCount }} 个签位 · {{ matches.length }} 场比赛 · 轮空 {{ byeCount }} 个
-      </span>
-      <span class="draw-slot-toolbar-actions">
+      <div aria-live="polite">
+        <strong>已安排 {{ placedCount }} / {{ roster.length }}</strong>
+        <span class="muted"> · {{ slotCount }} 个签位 · {{ matches.length }} 场<span v-if="allowBye"> · {{ byeCount }} 个轮空</span></span>
+      </div>
+      <div v-if="!disabled" class="draw-slot-toolbar-actions">
         <button
-          v-if="!disabled && placedCount > 0"
+          v-if="placedCount || byeCount"
           class="ghost-action small"
           :class="{ 'is-armed': clearArmed }"
           type="button"
           @click="onClearClick"
-        >
-          {{ clearArmed ? '再点一次确认清空' : '一键清空' }}
-        </button>
-        <button v-if="!disabled" class="ghost-action small" type="button" @click="fillRandom">剩余随机填入</button>
-      </span>
-    </div>
-
-    <div class="draw-match-grid">
-      <template v-for="item in gridItems" :key="item.type === 'divider' ? item.key : item.match.index">
-        <div v-if="item.type === 'divider'" class="draw-grid-divider" :class="item.kind"></div>
-        <div
-          v-else
-          :ref="(el) => setMatchRef(el, item.match.index)"
-          class="draw-match"
-          :class="{ 'has-bye-conflict': bothByeIndexes.includes(item.match.index), 'is-incomplete': isIncomplete(item.match.index) }"
-          :title="bothByeIndexes.includes(item.match.index) ? '第 ' + (item.match.index + 1) + ' 场两个签位都是轮空，请调整' : undefined"
-        >
-          <div class="draw-match-side">
-            <span class="draw-match-char">第</span>
-            <span class="draw-match-num">{{ item.match.number }}</span>
-            <span class="draw-match-char">场</span>
-          </div>
-          <div class="draw-slot-cell">
-            <span class="draw-slot-num">{{ item.match.index * 2 + 1 }}号位</span>
-            <button
-              type="button"
-              class="draw-slot-btn"
-              :class="slotClass(item.match.index * 2)"
-              :disabled="disabled"
-              @click="onSlotClick(item.match.index * 2)"
-            >
-              {{ slotText(item.match.index * 2) }}
-            </button>
-          </div>
-          <span class="draw-slot-vs">vs</span>
-          <div class="draw-slot-cell">
-            <span class="draw-slot-num">{{ item.match.index * 2 + 2 }}号位</span>
-            <button
-              type="button"
-              class="draw-slot-btn"
-              :class="slotClass(item.match.index * 2 + 1)"
-              :disabled="disabled"
-              @click="onSlotClick(item.match.index * 2 + 1)"
-            >
-              {{ slotText(item.match.index * 2 + 1) }}
-            </button>
-          </div>
-        </div>
-      </template>
-    </div>
-
-    <p v-if="!disabled && !roster.length" class="muted">请先录入参赛名单，再安排签位。</p>
-
-    <!-- 吸底人员面板：点名单填入高亮签位，自动跳到下一空位；可收起成一行 -->
-    <div v-if="!disabled && roster.length" class="draw-palette" :class="{ 'is-collapsed': paletteCollapsed }">
-      <div class="draw-palette-head">
-        <span>
-          点击名单填入高亮签位（当前 {{ activeSlotLabel }}） · 已安排 {{ placedCount }}/{{ roster.length }}
-        </span>
-        <span class="draw-palette-actions">
-          <span v-if="!paletteCollapsed" class="muted">点签位切换高亮；再点一次已高亮的签位可清空</span>
-          <button class="ghost-action small" type="button" @click="paletteCollapsed = !paletteCollapsed">
-            {{ paletteCollapsed ? '展开面板 ▲' : '收起面板 ▼' }}
-          </button>
-        </span>
+        >{{ clearArmed ? '再次点击确认清空' : '清空签位' }}</button>
+        <button v-if="placedCount < roster.length || validation.hasEmpty" class="ghost-action small" type="button" @click="fillRandom">剩余随机填入</button>
       </div>
-      <div v-if="!paletteCollapsed" class="draw-palette-grid">
-        <button v-if="allowBye" type="button" class="palette-tile palette-tile-bye" @click="assignBye">轮空位</button>
-        <button
-          v-for="item in paletteItems"
-          :key="item.key"
-          type="button"
-          class="palette-tile"
-          :class="{ 'is-used': usedKeys.has(String(item.key)) }"
-          :disabled="usedKeys.has(String(item.key))"
-          :title="item.label"
-          @click="assign(item.key)"
-        >
-          {{ item.label }}
-        </button>
+    </div>
+    <p v-if="!disabled && roster.length" class="slot-guide">
+      选中签位后从名单填入，再点已选签位可清空。<span v-if="placedCount > 0">在名单中选择已有签位的选手可直接交换。</span>
+    </p>
+    <div class="draw-board" :class="{ 'has-roster': !disabled && roster.length }">
+      <div class="draw-match-grid">
+        <template v-for="item in gridItems" :key="item.type === 'divider' ? item.key : item.match.index">
+          <div v-if="item.type === 'divider'" class="draw-grid-divider" :class="item.kind"></div>
+          <div
+            v-else
+            :ref="(el) => setMatchRef(el, item.match.index)"
+            class="draw-match"
+            :class="{ 'has-bye-conflict': bothByeIndexes.includes(item.match.index) }"
+          >
+            <div class="draw-match-heading">
+              <strong>第 {{ item.match.number }} 场</strong>
+              <span v-if="bothByeIndexes.includes(item.match.index)" class="conflict">双方不能同时轮空</span>
+              <span v-else-if="isIncomplete(item.match.index)" class="muted">待安排</span>
+            </div>
+            <template v-for="index in [item.match.index * 2, item.match.index * 2 + 1]" :key="index">
+              <span v-if="index % 2" class="draw-slot-vs">VS</span>
+              <button
+                type="button"
+                class="draw-slot-btn"
+                :class="slotClass(index)"
+                :disabled="disabled"
+                :aria-pressed="activeSlot === index"
+                :title="slotText(index)"
+                @click="onSlotClick(index)"
+              >
+                <span class="draw-slot-num">{{ index + 1 }} 号</span>
+                <span class="draw-slot-name">{{ slotText(index) }}</span>
+              </button>
+            </template>
+          </div>
+        </template>
+      </div>
+
+      <p v-if="!disabled && !roster.length" class="muted">请先录入参赛名单，再安排签位。</p>
+      <div v-if="!disabled && roster.length" class="draw-palette">
+        <div class="draw-palette-head">
+          <strong aria-live="polite">调整 {{ activeSlotLabel }}</strong>
+          <button class="ghost-action small" type="button" :aria-expanded="!paletteCollapsed" @click="paletteCollapsed = !paletteCollapsed">
+            {{ paletteCollapsed ? '展开名单' : '收起名单' }}
+          </button>
+        </div>
+        <template v-if="!paletteCollapsed">
+          <div class="draw-palette-tools">
+            <input v-if="roster.length > 8" v-model="search" type="search" aria-label="搜索参赛名单" placeholder="搜索姓名或队名" />
+            <button v-if="allowBye" type="button" class="palette-tile palette-tile-bye" @click="assignBye">设为轮空</button>
+            <span v-if="!allowBye" class="muted">出线签位不可轮空</span>
+          </div>
+          <div class="draw-palette-grid">
+            <button
+              v-for="item in paletteItems"
+              :key="item.key"
+              type="button"
+              class="palette-tile"
+              :class="{ 'is-used': usedKeys.has(String(item.key)) }"
+              :disabled="positionOf(item.key) === activeSlot"
+              :title="item.label"
+              @click="assign(item.key)"
+            >
+              <span>{{ item.label }}</span>
+              <small v-if="positionOf(item.key) === activeSlot">当前签位</small>
+              <small v-else-if="usedKeys.has(String(item.key))">换 {{ positionOf(item.key) + 1 }} 号</small>
+            </button>
+            <p v-if="!paletteItems.length" class="muted">没有匹配的选手</p>
+          </div>
+        </template>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { DRAW_SLOT_BYE, DRAW_SLOT_EMPTY, fillUnplacedSlotsRandomly, validateDrawSlots } from '../utils/drawSlots'
 
 const props = defineProps({
@@ -130,12 +124,19 @@ const usedKeys = computed(() => new Set(
     .map((slot) => String(slot)),
 ))
 
-/** 面板顺序：轮空位固定第一，未使用的选手按原顺序在前，已使用的沉到末尾（变灰禁用） */
+const search = ref('')
+const positions = computed(() => new Map(props.modelValue.map((key, index) => [String(key), index])))
+function positionOf(key) {
+  return positions.value.get(String(key))
+}
 const paletteItems = computed(() => {
   const unused = []
   const used = []
+  const query = search.value.trim().toLowerCase()
   for (const item of props.roster) {
-    (usedKeys.value.has(String(item.key)) ? used : unused).push(item)
+    if (query && !String(item.label).toLowerCase().includes(query)) continue
+    const target = usedKeys.value.has(String(item.key)) ? used : unused
+    target.push(item)
   }
   return [...unused, ...used]
 })
@@ -159,6 +160,7 @@ function onClearClick() {
   clearTimeout(clearDisarmTimer)
   emit('update:modelValue', props.modelValue.map(() => DRAW_SLOT_EMPTY))
   activeSlot.value = 0
+  search.value = ''
 }
 
 // —— 分区线：1/2 处粗线对半切分，1/4 与 3/4 处细线；只落在整行边界（每行两场） ——
@@ -228,6 +230,7 @@ function onSlotClick(index) {
     return
   }
   activeSlot.value = index
+  paletteCollapsed.value = false
 }
 
 /** 入位后自动跳到下一个「未选择」签位（循环扫描） */
@@ -237,9 +240,7 @@ function advanceFrom(next, from) {
     const index = (from + step) % total
     if (next[index] === DRAW_SLOT_EMPTY) {
       activeSlot.value = index
-      // 填完一整排（左右两张卡）进入下一排第一个签位时，把新排滚到屏幕第二行，
-      // 刚填完的那一排留在第一行方便回改；填排内右侧卡时不触发，避免抖动
-      if (index % 4 === 0) scrollActiveRowIntoPlace()
+      if (Math.floor(index / 2) !== Math.floor((from - 1) / 2)) scrollActiveRowIntoPlace()
       return
     }
   }
@@ -269,6 +270,10 @@ function scrollActiveRowIntoPlace() {
   // 让刚填完的一排完整露出来，新排是其下方第一个内容行（视觉第二行）
   const headerHeight = document.querySelector('.app-header')?.offsetHeight ?? 0
   const viewTop = scroller ? scroller.getBoundingClientRect().top : 0
+  const viewBottom = scroller ? scroller.getBoundingClientRect().bottom : window.innerHeight
+  const palette = el.closest('.draw-board')?.querySelector('.draw-palette')?.getBoundingClientRect()
+  const paletteTop = palette && palette.left < rect.right ? palette.top : viewBottom
+  if (rect.top >= viewTop + headerHeight && rect.bottom <= Math.min(viewBottom, paletteTop)) return
   const targetTop = viewTop + headerHeight + rowHeight + 8
   const delta = rect.top - targetTop
   if (Math.abs(delta) < 24) return
@@ -278,7 +283,11 @@ function scrollActiveRowIntoPlace() {
 function assign(key) {
   if (props.disabled) return
   const next = props.modelValue.slice()
+  const from = positionOf(key)
+  if (from === activeSlot.value) return
+  if (from !== undefined) next[from] = next[activeSlot.value]
   next[activeSlot.value] = key
+  search.value = ''
   emit('update:modelValue', next)
   advanceFrom(next, activeSlot.value + 1)
 }
@@ -294,6 +303,10 @@ function assignBye() {
 // —— 场次卡片定位（供父级“去处理”跳转） ——
 const matchRefs = new Map()
 let flashTimer = null
+onUnmounted(() => {
+  clearTimeout(clearDisarmTimer)
+  clearTimeout(flashTimer)
+})
 
 function setMatchRef(el, index) {
   if (el) matchRefs.set(index, el)
@@ -328,246 +341,272 @@ function fillRandom() {
 </script>
 
 <style scoped>
-.draw-slot-toolbar {
+.draw-slot-editor {
+  container-type: inline-size;
+  color: var(--text);
+  font-size: 14px;
+}
+.draw-slot-toolbar, .draw-slot-toolbar-actions, .draw-palette-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 8px 12px;
 }
-
-.draw-slot-toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.draw-slot-toolbar {
+  margin-block: 12px;
 }
-
+.draw-slot-toolbar strong, .draw-palette-head strong {
+  color: var(--heading);
+  font-variant-numeric: tabular-nums;
+}
 .draw-slot-toolbar-actions .is-armed {
   color: var(--danger);
-  border-color: rgba(var(--danger-rgb), 0.62);
+  border-color: currentColor;
 }
-
+.draw-palette {
+  position: sticky;
+  bottom: 8px;
+  z-index: 6;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel-solid);
+  box-shadow: 0 4px 24px rgb(0 28 19 / 10%);
+}
+.draw-palette-head strong {
+  color: var(--accent);
+}
+.draw-palette input[type="search"] {
+  min-width: 0;
+  width: min(280px, 100%);
+  font-size: 14px;
+  min-height: 36px;
+  padding: 6px 10px;
+}
+.draw-palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  max-height: min(24vh, 192px);
+  overflow-y: auto;
+  padding: 2px;
+}
+.draw-palette-grid p {
+  grid-column: 1 / -1;
+}
+.palette-tile {
+  min-width: 0;
+  padding: 8px 10px;
+  min-height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--heading);
+  font-size: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.palette-tile:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+@container (max-width: 520px) {
+  .draw-palette {
+    padding: 10px;
+  }
+  .draw-palette-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .draw-palette-head {
+    gap: 6px;
+  }
+}
+.slot-guide {
+  color: var(--muted);
+  line-height: 1.65;
+  margin-bottom: 14px;
+}
 .draw-match-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
+  gap: 12px;
 }
-
-/* 分区线：跨两列；half=对半粗线，quarter=1/4 细线 */
 .draw-grid-divider {
   grid-column: 1 / -1;
-  height: 0;
-  margin: 4px 0;
-  border-top: 3px solid rgba(var(--slate-rgb), 0.3);
+  margin: 2px 0;
+  border-top: 1px solid var(--line);
 }
-
 .draw-grid-divider.half {
-  border-top-width: 5px;
-  border-top-color: rgba(var(--slate-rgb), 0.55);
+  border-top-width: 3px;
 }
-
-/* 单行卡片：纵向“第N场” | 签位 | vs | 签位，vs 与两个签位按钮垂直居中对齐 */
 .draw-match {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) 26px minmax(0, 1fr);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(var(--inset-rgb), 0.12);
+  border-radius: 10px;
+  background: var(--panel-solid);
+  scroll-margin-block: 90px 36vh;
 }
-
-.draw-match.has-bye-conflict {
-  border-color: rgba(var(--danger-rgb), 0.62);
-  background: rgba(var(--danger-rgb), 0.1);
-}
-
-.draw-match.is-incomplete {
-  border-color: rgba(var(--warn-rgb), 0.5);
-}
-
-/* 三行式“第 / N / 场”：flex 均分布局，间距完全对称 */
-.draw-match-side {
+.draw-match-heading {
+  grid-column: 1 / -1;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 3px;
-  align-self: stretch;
-  border-right: 1px dashed var(--line);
+  justify-content: space-between;
+  font-size: 13px;
 }
-
-.draw-match-char,
-.draw-match-num {
-  font-weight: 800;
-  line-height: 1;
-  color: var(--muted);
-  white-space: nowrap;
+.draw-match-heading strong {
+  color: var(--heading);
 }
-
-.draw-match-char {
-  font-size: 12px;
+.draw-match.has-bye-conflict {
+  border-color: var(--danger);
 }
-
-.draw-match-num {
-  font-size: 10px;
-}
-
-.draw-match.has-bye-conflict .draw-match-char,
-.draw-match.has-bye-conflict .draw-match-num {
+.conflict {
   color: var(--danger);
 }
-
 .draw-match-flash {
   animation: draw-match-flash 1.5s ease;
 }
-
 @keyframes draw-match-flash {
   0%, 60% {
-    box-shadow: 0 0 0 3px rgba(var(--danger-rgb), 0.55);
-    border-color: rgba(var(--danger-rgb), 0.9);
+    box-shadow: 0 0 0 3px rgba(var(--danger-rgb), 0.42);
+    border-color: var(--danger);
   }
   100% {
     box-shadow: none;
   }
 }
-
-.draw-slot-cell {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.draw-slot-num {
-  flex: none;
-  min-width: 42px;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: right;
-  white-space: nowrap;
-}
-
 .draw-slot-btn {
   min-width: 0;
-  width: 100%;
-  min-height: 34px;
-  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  min-height: 42px;
   border: 1px dashed var(--line);
-  border-radius: 7px;
-  background: rgba(var(--tint-rgb), 0.04);
-  color: var(--muted);
-  font-size: 13px;
+  border-radius: 8px;
+  background: var(--bg);
   text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
+  color: var(--muted);
 }
-
+.draw-slot-num {
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 12px;
+}
+.draw-slot-name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
 .draw-slot-btn.is-filled {
   border-style: solid;
-  border-color: rgba(var(--tint-rgb), 0.42);
-  background: rgba(var(--tint-rgb), 0.09);
-  color: inherit;
+  color: var(--heading);
 }
-
-.draw-slot-btn.is-bye {
-  border-style: dashed;
-  background: rgba(var(--inset-rgb), 0.18);
-  color: var(--muted);
+.draw-slot-btn.is-bye .draw-slot-name {
+  font-weight: 400;
 }
-
+.draw-slot-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
 .draw-slot-btn.is-active {
-  border-color: rgba(var(--focus-rgb), 0.85);
-  box-shadow: 0 0 0 2px rgba(var(--focus-rgb), 0.55);
+  border: 1px solid var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: rgba(var(--accent-rgb), .08);
+  color: var(--accent);
 }
-
-.draw-slot-btn:disabled {
-  cursor: default;
-}
-
 .draw-slot-vs {
   color: var(--muted);
   font-size: 12px;
-  font-weight: 800;
-  text-align: center;
+  font-weight: 700;
+  align-self: center;
 }
-
-/* 吸底人员面板：滚动签表时始终可见；可收起成一行 */
-.draw-palette {
-  position: sticky;
-  bottom: 8px;
-  z-index: 6;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(var(--bg-deep-rgb), 0.97);
-  box-shadow: 0 -8px 22px rgba(0, 0, 0, 0.35);
+.draw-palette-tools {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
-
-.draw-palette.is-collapsed {
-  padding: 6px 12px;
+.draw-palette-tools:not(:empty) {
+  margin-top: 8px;
 }
-
-.draw-palette.is-collapsed .draw-palette-head {
-  margin-bottom: 0;
-}
-
-.draw-palette-head {
+.palette-tile {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
-  font-size: 13px;
-}
-
-.draw-palette-actions {
-  display: flex;
-  align-items: center;
+  justify-content: center;
   gap: 6px;
+}
+.palette-tile.is-used {
+  justify-content: space-between;
+}
+.palette-tile small {
+  font-size: 12px;
+  color: var(--muted);
   flex: none;
 }
-
-.draw-palette-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-  gap: 8px;
-  max-height: 176px;
-  overflow-y: auto;
-}
-
-.palette-tile {
-  padding: 7px 8px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: rgba(var(--tint-rgb), 0.06);
-  color: inherit;
-  font-size: 12px;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.palette-tile:hover:not(:disabled) {
-  border-color: rgba(var(--focus-rgb), 0.75);
-  background: rgba(var(--focus-rgb), 0.12);
-}
-
-.palette-tile.is-used {
-  opacity: 0.38;
-  text-decoration: line-through;
-  cursor: default;
-}
-
 .palette-tile-bye {
+  flex: none;
   border-style: dashed;
-  background: rgba(var(--inset-rgb), 0.2);
-  color: var(--muted);
+}
+@container (max-width: 760px) {
+  .draw-match-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width: 420px) {
+  .draw-slot-btn {
+    display: grid;
+    gap: 3px;
+  }
+  .palette-tile.is-used {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .draw-palette-grid {
+    max-height: min(17vh, 126px);
+  }
+}
+@container (min-width: 984px) {
+  .draw-board.has-roster {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 30cqw, 380px);
+    align-items: start;
+    gap: 16px;
+  }
+  .draw-palette {
+    margin: 0;
+    padding: 12px;
+    top: 82px;
+    bottom: auto;
+    box-shadow: none;
+    background: var(--bg);
+  }
+  .draw-palette-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: min(50vh, 544px);
+  }
+  .palette-tile {
+    background: var(--panel-solid);
+  }
+  .palette-tile.is-used {
+    flex-direction: column;
+    gap: 3px;
+  }
+  .draw-slot-btn {
+    flex-direction: column;
+    gap: 3px;
+    align-items: flex-start;
+    justify-content: center;
+  }
+}
+@media (max-height: 540px) {
+  .draw-palette {
+    position: static;
+  }
 }
 </style>

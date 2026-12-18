@@ -77,6 +77,7 @@
               :right-name="getPlayerName(m.rightPlayerId)"
               :is-team-match="isTeamMatch"
               :is-volleyball="isVolleyball"
+              :repairable="repairable"
               @click-match="$emit('click-match', m)"
             />
           </div>
@@ -108,6 +109,7 @@ const props = defineProps({
   tournamentInfo: { type: Object, default: () => ({}) },
   isTeamMatch: { type: Boolean, default: false },
   isVolleyball: { type: Boolean, default: false },
+  repairable: Boolean,
 })
 
 defineEmits(['click-match'])

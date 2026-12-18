@@ -1,23 +1,24 @@
 <template>
-  <div ref="rootEl" class="theme-switcher">
+  <div ref="rootEl" class="theme-switcher" @keydown.esc="open = false; toggle?.focus()" @focusout="closeOnBlur">
     <button
       class="ghost-action small theme-toggle"
       type="button"
       :aria-expanded="open"
-      aria-label="切换配色主题"
+      ref="toggle"
+      :aria-label="'切换配色主题，当前为' + currentTheme.label"
+      :title="'切换主题 · ' + currentTheme.label"
       @click="open = !open"
     >
-      ◐ {{ currentTheme.label }}
+      <UiIcon name="theme" :size="19" /><span>主题</span>
     </button>
-    <div v-if="open" class="theme-menu" role="listbox" aria-label="配色主题">
+    <div v-if="open" class="theme-menu" role="group" aria-label="配色主题">
       <button
         v-for="theme in THEMES"
         :key="theme.id"
         type="button"
         class="theme-option"
         :class="{ active: theme.id === currentId }"
-        role="option"
-        :aria-selected="theme.id === currentId"
+        :aria-pressed="theme.id === currentId"
         @click="apply(theme.id)"
       >
         <span class="theme-swatches">
@@ -32,11 +33,16 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { DEFAULT_THEME, THEMES, THEME_KEY, normalizeTheme } from '../themes'
+import { THEMES, THEME_KEY, normalizeTheme } from '../themes'
+import UiIcon from './UiIcon.vue'
 
 const currentId = ref(normalizeTheme(localStorage.getItem(THEME_KEY)))
 const open = ref(false)
 const rootEl = ref(null)
+const toggle = ref(null)
+function closeOnBlur(event) {
+  if (event.relatedTarget && !rootEl.value?.contains(event.relatedTarget)) open.value = false
+}
 const currentTheme = computed(() => THEMES.find((theme) => theme.id === currentId.value) || THEMES[0])
 
 function apply(themeId) {
@@ -44,6 +50,7 @@ function apply(themeId) {
   document.documentElement.dataset.theme = themeId
   localStorage.setItem(THEME_KEY, themeId)
   open.value = false
+  toggle.value?.focus()
 }
 
 function onDocClick(event) {
@@ -66,7 +73,17 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
 
 .theme-toggle {
   white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  padding: 6px;
+  color: var(--muted);
+  font-weight: 500;
 }
+.theme-toggle:hover { color: var(--accent); }
+@media (max-width: 760px) { .theme-toggle span { display: none; } }
 
 .theme-menu {
   position: absolute;
@@ -80,8 +97,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocClick))
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: rgba(var(--bg-deep-rgb), 0.98);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  background: var(--panel-solid);
+  box-shadow: var(--popup-shadow);
   overflow-y: auto;
 }
 

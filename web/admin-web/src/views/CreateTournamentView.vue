@@ -1,49 +1,29 @@
 <template>
   <div class="app-shell">
-    <header class="app-header">
-      <RouterLink class="brand-link" to="/lobby">
-        <strong>Eunomia</strong>
-      </RouterLink>
-      <nav class="app-nav">
-        <RouterLink to="/lobby">赛事大厅</RouterLink>
-        <RouterLink to="/create">创建比赛</RouterLink>
-      </nav>
-      <div class="account-area">
-        <ThemeSwitcher />
-        <div class="user-pill">{{ profile?.nickname || '工作台用户' }}</div>
-        <button class="ghost-action small" @click="logout">退出登录</button>
-      </div>
-    </header>
+    <AppHeader :nickname="profile?.nickname || '工作台用户'" @logout="logout" />
 
-    <main class="content">
-      <p v-if="success" class="success-text">{{ success }}</p>
+    <main class="content create-page">
+      <h1>创建比赛</h1>
+      <p v-if="success" role="status" class="success-text">{{ success }}</p>
       <!-- §9-5：未完善资料的新用户在提交时必被后端拒——进入页面就给出引导，避免填完整表单才失败 -->
       <p v-if="profile && !profile.profileCompleted" class="profile-incomplete-banner">
         你的账号还未完善资料：请先打开微信小程序「我的」页设置昵称与头像，完成后再提交创建。
       </p>
 
-      <div class="create-layout" :class="{ 'has-side-panel': showPlayerSidePanel, 'has-team-side-panel': showTeamSidePanel }">
+      <div class="create-layout">
         <div class="create-main">
           <section class="form-grid">
-            <div class="panel">
-              <h2>基础信息</h2>
+            <div ref="basicPanel" class="panel">
+              <h2><span class="section-no">01</span>基础信息</h2>
               <div class="field-grid tournament-basic-grid">
-                <label>
-                  <span>赛事名称</span>
-                  <input v-model.trim="form.name" placeholder="例如 2026 春季赛" />
+                <label class="wide-field">
+                  <span>赛事名称 <em aria-hidden="true">*</em></span>
+                  <input v-model.trim="form.name" required placeholder="例如 2026 春季赛" />
                 </label>
                 <label>
                   <span>地点</span>
                   <input v-model.trim="form.location" placeholder="可选" />
                 </label>
-               <label>
-                 <span>裁判密码</span>
-                 <input v-model.trim="form.refereePassword" maxlength="16" placeholder="不少于8位数字，可选" />
-               </label>
-               <label>
-                 <span>赛务编排密码</span>
-                 <input v-model.trim="form.adminRefereePassword" maxlength="16" placeholder="不少于8位数字，可选，用于出线与排签管理" />
-               </label>
                <label>
                  <span>运动</span>
                  <select v-model.number="form.sportType" @change="syncSportDefaults">
@@ -59,10 +39,10 @@
                   </select>
                 </label>
                 <label v-if="form.sportType === 0 && form.participantType === 0" class="division-toggle-field">
-                  <span>多组别</span>
+                  <span>组别设置</span>
                   <span class="inline-toggle division-toggle">
                     <input type="checkbox" :checked="divisionsEnabled" @change="toggleDivisionsEnabled" />
-                    <span>同一赛事分男单/女单等多个组别</span>
+                    <span>分设多个组别</span>
                   </span>
                 </label>
                 <label v-if="isBadmintonTeam">
@@ -73,11 +53,26 @@
                   </select>
                 </label>
               </div>
+              <details ref="accessPanel" class="access-options">
+                <summary>裁判与赛务密码 <span>{{ form.refereePassword || form.adminRefereePassword ? '已填写' : '可选' }}</span></summary>
+                <div class="field-grid">
+                  <label>
+                    <span>裁判密码</span>
+                    <input v-model.trim="form.refereePassword" maxlength="16" inputmode="numeric" placeholder="8–12 位数字" />
+                    <small>用于现场执裁和记分</small>
+                  </label>
+                  <label>
+                    <span>赛务编排密码</span>
+                    <input v-model.trim="form.adminRefereePassword" maxlength="16" inputmode="numeric" placeholder="8–12 位数字，须与裁判密码不同" />
+                    <small>用于出线和排签管理，需同时设置裁判密码</small>
+                  </label>
+                </div>
+              </details>
             </div>
 
-            <div v-if="!divisionMode" class="panel rule-config-panel">
-              <h2>赛制与规则</h2>
-              <div class="field-grid three">
+            <div v-if="!divisionMode" ref="rulesPanel" class="panel rule-config-panel">
+              <h2><span class="section-no">02</span>赛制与规则</h2>
+              <div class="field-grid three" :class="{ 'knockout-format': form.tournamentType === 0 }">
                 <label class="rule-type-field">
                   <span>赛制</span>
                   <select v-model.number="form.tournamentType">
@@ -107,7 +102,7 @@
                       :disabled="!canEnableManualDraw"
                       @change="toggleManualDraw"
                     />
-                    <span>手动安排签位（默认自动抽签）</span>
+                    <span>手动安排签位</span>
                   </span>
                   <small v-if="manualDrawUnavailableReason" class="muted">{{ manualDrawUnavailableReason }}</small>
                 </label>
@@ -120,7 +115,7 @@
                       :disabled="!canEnableManualGroups"
                       @change="toggleManualGroups"
                     />
-                    <span>手动安排小组名单（默认自动分组）</span>
+                    <span>手动安排分组</span>
                   </span>
                   <small v-if="manualGroupsUnavailableReason" class="muted">{{ manualGroupsUnavailableReason }}</small>
                 </label>
@@ -232,21 +227,22 @@
             </div>
           </section>
 
-          <section v-if="divisionMode" class="panel divisions-panel">
+          <section v-if="divisionMode" ref="divisionsPanel" class="panel divisions-panel">
             <div class="panel-head">
-              <h2>组别设置</h2>
+              <h2><span class="section-no">02</span>组别设置</h2>
               <span class="muted">{{ divisionDrafts.length }} 个组别</span>
             </div>
-            <div class="division-tabs" role="tablist">
+            <div class="division-tabs" role="group" aria-label="选择组别">
               <button
                 v-for="(d, dIndex) in divisionDrafts"
                 :key="d.localId"
                 type="button"
-                class="ghost-action small"
+                class="ghost-action small division-tab"
+                :aria-pressed="d.localId === activeDivisionLocalId"
                 :class="{ active: d.localId === activeDivisionLocalId, 'has-problem': divisionProblemIds.has(d.localId) }"
                 @click="selectDivisionTab(d.localId)"
               >
-                {{ d.name || `组别 ${dIndex + 1}` }}
+                {{ d.name || `组别 ${dIndex + 1}` }} · {{ countDivisionPlayers(d.playersText) }} 人
               </button>
               <button
                 class="ghost-action small division-tab-add"
@@ -269,28 +265,27 @@
             </div>
           </section>
 
-          <section v-if="isIndividual && !divisionMode" class="panel player-paste-panel">
+          <section v-if="isIndividual && !divisionMode" ref="rosterPanel" class="panel player-paste-panel">
             <div class="panel-head">
-              <h2>选手名单粘贴板</h2>
-              <span class="muted">{{ players.length }} 人</span>
+              <h2><span class="section-no">03</span>选手名单</h2>
+              <span class="muted">已录入 {{ participantCount }} 人</span>
             </div>
             <textarea
               v-model="playerPaste"
+              aria-label="粘贴选手名单"
               class="player-paste-input"
-              placeholder="每行一名选手。行首数字表示种子，可写 1张三、1 张三、1.张三、1、张三；不写数字则种子为空。"
+              placeholder="1 张三&#10;2 李四&#10;王五"
             ></textarea>
             <div class="player-paste-actions">
-              <button class="secondary-action" @click="applyPlayersPaste">生成选手列表</button>
-              <button class="secondary-action match-submit-action" :disabled="submitting" @click="onSubmitClick">
-                {{ submitting ? '创建中...' : '生成比赛' }}
-              </button>
+              <small>每行一名选手，种子序号可省略。{{ players.length ? '重新生成会替换当前名单。' : '' }}</small>
+              <button class="secondary-action" :disabled="!playerPaste.trim()" @click="applyPlayersPaste">{{ players.length ? '重新生成名单' : '生成选手列表' }}</button>
             </div>
           </section>
 
-          <section v-else class="panel team-paste-panel">
+          <section v-else-if="!divisionMode" ref="rosterPanel" class="panel team-paste-panel">
             <div class="panel-head">
-              <h2>队伍队员名单粘贴板</h2>
-              <span class="muted">{{ teams.length }} 队</span>
+              <h2><span class="section-no">03</span>参赛队伍</h2>
+              <span class="muted">已添加 {{ teams.length }} 队</span>
             </div>
             <div class="quick-team-form">
               <label>
@@ -305,10 +300,8 @@
                 ></textarea>
               </label>
               <div class="team-paste-actions">
-                <button class="ghost-action" @click="quickAddTeam">快捷添加队伍</button>
-                <button class="secondary-action match-submit-action" :disabled="submitting" @click="onSubmitClick">
-                  {{ submitting ? '创建中...' : '生成比赛' }}
-                </button>
+                <small>首位队员默认为队长，可在队伍详情中更改。</small>
+                <button class="secondary-action" @click="quickAddTeam">添加队伍</button>
               </div>
             </div>
 
@@ -333,7 +326,7 @@
                   <label class="team-seed-cell" title="种子序号" @click.stop>
                     <input v-model.number="team.seed" class="team-seed-input" type="number" min="1" placeholder="-" />
                   </label>
-                  <span class="team-name-cell">{{ team.name }}</span>
+                  <button class="team-name-cell" type="button" :aria-pressed="selectedTeamId === team.id">{{ team.name }}</button>
                   <button class="text-action danger" type="button" @click.stop="requestDeleteTeam(team.id)">移除队伍</button>
                 </div>
               </div>
@@ -342,13 +335,13 @@
 
           <section v-if="manualDrawEnabled" ref="manualDrawPanel" class="panel manual-draw-panel" :class="{ 'manual-panel-flash': manualPanelFlash }">
             <div class="panel-head">
-              <h2>手写签表</h2>
+              <h2><span class="section-no">04</span>手写签表</h2>
               <span class="muted">
                 容量 {{ manualCapacity }} 个签位 · {{ manualParticipantCount }} 个参赛单位
               </span>
             </div>
             <p class="muted">
-              容量取不小于参赛单位数的最小 2 的幂。点击签位选中后，在下方名单面板点名单项填入（自动跳到下一空位），「轮空位」填空签；也可点「剩余随机填入」随机补齐。同一场比赛的两个签位不能都是轮空。名单内容即身份：改名/增删名单后，相关签位会变为「未选择」，需重新安排。
+              同一场比赛不能双方轮空。更改名单后，请重新核对受影响的签位。
             </p>
             <p v-if="!manualDrawValidation.ok" class="error-text">{{ manualDrawValidation.message }}</p>
             <DrawSlotEditor v-model="manualSlots" :roster="manualRoster" :flash-match="editorFlashMatch" :flash-nonce="editorFlashNonce" />
@@ -361,13 +354,13 @@
             :class="{ 'manual-panel-flash': manualGroupsPanelFlash }"
           >
             <div class="panel-head">
-              <h2>手写分组</h2>
+              <h2><span class="section-no">04</span>手写分组</h2>
               <span class="muted">
                 {{ manualGroupCount }} 个小组 · {{ manualParticipantCount }} 个参赛单位 · 每组至少 {{ manualMinPerGroup }} 人
               </span>
             </div>
             <p class="muted">
-              小组数量固定为「淘汰名额 ÷ 每组出线」（{{ form.knockoutSlots }} ÷ {{ form.qualifiersPerGroup }}），每组人数不少于 {{ manualMinPerGroup }} 人，组间允许不均。点组标题选中目标组后，在下方名单面板点名单项加入该组末尾（组内顺序即组内座次）；组内成员点 × 移出，也可点「剩余随机分配」随机补人。
+              {{ form.knockoutSlots }} 个淘汰名额，每组出线 {{ form.qualifiersPerGroup }} 名。各组人数可不同。
             </p>
             <p v-if="!groupCountValid" class="error-text">淘汰名额需能被每组出线整除，请先调整上方「淘汰名额 / 每组出线」。</p>
             <p v-else-if="!manualGroupsValidation.ok" class="error-text">{{ manualGroupsValidation.message }}</p>
@@ -382,8 +375,37 @@
 
         </div>
 
-        <aside v-if="showTeamSidePanel" class="team-side-panel">
-          <section class="panel team-detail-panel">
+        <aside class="creation-rail">
+          <section class="panel creation-overview">
+            <h2>赛事概览</h2>
+            <nav aria-label="跳转到创建比赛的对应区域">
+              <button type="button" @click="jumpTo(basicPanel)">
+                <span>基础信息</span><strong>{{ isVolleyball ? '排球团体赛' : isIndividual ? '羽毛球个人赛' : '羽毛球团体赛' }}</strong>
+              </button>
+              <button v-if="divisionMode" type="button" @click="jumpTo(divisionsPanel)">
+                <span>组别设置</span><strong>{{ divisionDrafts.length }} 组 · {{ divisionEntries }} 人次</strong>
+              </button>
+              <template v-else>
+                <button type="button" @click="jumpTo(rulesPanel)">
+                  <span>赛制与规则</span><strong>{{ formatSummary }}</strong>
+                </button>
+                <button type="button" @click="jumpTo(rosterPanel)">
+                  <span>参赛名单</span><strong>{{ participantCount }} {{ isIndividual ? '人' : '队' }}</strong>
+                </button>
+                <button v-if="manualDrawEnabled" type="button" @click="scrollToManualPanel">
+                  <span>手写签表</span><strong>{{ manualDrawValidation.ok ? '已完成' : '未完成' }}</strong>
+                </button>
+                <button v-if="manualGroupsEnabled" type="button" @click="scrollToManualGroupsPanel">
+                  <span>手写分组</span><strong>{{ manualGroupsValidation.ok ? '已完成' : '未完成' }}</strong>
+                </button>
+              </template>
+            </nav>
+            <p v-if="rosterHint" class="roster-hint" role="status">{{ rosterHint }}</p>
+            <button class="primary-action match-submit-action" :disabled="submitting || !!success" @click="onSubmitClick">
+              {{ success ? '已创建' : submitting ? '创建中…' : '生成比赛' }}
+            </button>
+          </section>
+          <section v-if="showTeamSidePanel" class="panel team-detail-panel">
             <div class="team-detail-head">
               <div v-if="editingTeamName" class="team-name-editor">
                 <input v-model.trim="teamNameDraft" placeholder="队伍名称" @keyup.enter="confirmTeamNameEdit" />
@@ -433,18 +455,15 @@
               </button>
             </div>
           </section>
-        </aside>
-
-        <aside v-if="showPlayerSidePanel" class="player-side-panel">
-          <section class="panel player-list-panel">
+          <section v-if="showPlayerSidePanel" class="panel player-list-panel">
             <div class="panel-head">
               <h2>选手名单</h2>
-              <span class="muted">{{ players.length }} 人</span>
+              <span class="muted">{{ participantCount }} 人</span>
             </div>
             <div class="editable-list player-table">
               <div class="row header"><span>种子</span><span>姓名</span></div>
               <div v-for="(player, index) in players" :key="index" class="row">
-                <input v-model.number="player.seed" type="number" placeholder="-" />
+                <input v-model.number="player.seed" type="number" :aria-label="`第 ${index+1} 位种子序号`" placeholder="-" />
                 <div class="name-cell">
                   <input v-model.trim="player.name" placeholder="选手姓名" />
                   <button class="icon-remove" type="button" aria-label="删除选手" @click="players.splice(index, 1)"></button>
@@ -458,11 +477,12 @@
     </main>
 
     <div v-if="modalError" class="modal-overlay" @click.self="dismissModalError">
-      <section class="message-modal">
-        <h2>信息不完整</h2>
+      <section class="message-modal" role="alertdialog" aria-labelledby="creation-error">
+        <h2 id="creation-error">请检查赛事信息</h2>
         <p>{{ modalError }}</p>
         <div class="message-modal-actions">
           <button v-if="modalErrorDivisionId" class="ghost-action" type="button" @click="jumpToModalErrorDivision">去处理</button>
+          <button v-else-if="errorPanel" class="ghost-action" type="button" @click="jumpToError">去处理</button>
           <button class="secondary-action" type="button" @click="dismissModalError">知道了</button>
         </div>
       </section>
@@ -552,7 +572,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { clearToken, createTournament, fetchMe } from '../services/api'
 import DrawSlotEditor from '../components/DrawSlotEditor.vue'
 import RoundRuleDrawer from '../components/RoundRuleDrawer.vue'
@@ -565,7 +585,7 @@ import {
   roundRuleScopeKey,
   validateSegmentCoverage,
 } from '../utils/roundRules'
-import ThemeSwitcher from '../components/ThemeSwitcher.vue'
+import AppHeader from '../components/AppHeader.vue'
 import GroupAssignmentEditor from '../components/GroupAssignmentEditor.vue'
 import DivisionFormPanel from '../components/DivisionFormPanel.vue'
 import {
@@ -592,8 +612,15 @@ const router = useRouter()
 const submitting = ref(false)
 const success = ref('')
 const modalError = ref('')
+const basicPanel = ref(null)
+const accessPanel = ref(null)
+const rulesPanel = ref(null)
+const rosterPanel = ref(null)
+const divisionsPanel = ref(null)
+const errorPanel = ref(null)
 const profile = ref(null)
 const playerPaste = ref('')
+const lastGeneratedPaste = ref('')
 const playerListVisible = ref(false)
 const quickTeamName = ref('')
 const teamPaste = ref('')
@@ -830,6 +857,34 @@ const selectedTeam = computed(() => teams.find((team) => team.id === selectedTea
 const showTeamSidePanel = computed(() => !isIndividual.value && !!selectedTeam.value)
 const pendingDeleteTeam = computed(() => teams.find((team) => team.id === pendingDeleteTeamId.value) || null)
 const participantCount = computed(() => (isIndividual.value ? players.filter((player) => player.name).length : teams.length))
+const divisionEntries = computed(() => divisionDrafts.reduce((sum, d) => sum + countDivisionPlayers(d.playersText), 0))
+const formatSummary = computed(() => {
+  if (form.tournamentType === 1) return '小组 + 淘汰'
+  if (form.tournamentType === 2) return form.roundRobinRounds === 2 ? '双循环' : '单循环'
+  return form.knockoutRounds ? `淘汰赛 · ${form.knockoutRounds} 轮` : '淘汰赛'
+})
+const rosterHint = computed(() => {
+  if (divisionMode.value) return ''
+  if (isIndividual.value && playerPaste.value.trim() && playerPaste.value !== lastGeneratedPaste.value) {
+    return players.length ? '粘贴内容已更改，重新生成后才会更新名单。' : '请点击「生成选手列表」录入名单。'
+  }
+  if (!isIndividual.value && (quickTeamName.value || teamPaste.value.trim())) return '正在填写的队伍尚未添加。'
+  if (participantCount.value >= 2) return validateKnockoutRounds(participantCount.value)
+  return ''
+})
+
+function jumpTo(panel) {
+  if (!panel) return
+  if (panel === accessPanel.value) panel.open = true
+  panel.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  panel.querySelector('input:not(:disabled), textarea, select, button')?.focus({ preventScroll: true })
+}
+
+function jumpToError() {
+  const panel = errorPanel.value
+  dismissModalError()
+  nextTick(() => jumpTo(panel))
+}
 const showRankingConfig = computed(() => form.tournamentType === 1)
 const knockoutStageSize = computed(() => (form.tournamentType === 1 ? Number(form.knockoutSlots) : participantCount.value))
 const canEnableThirdPlace = computed(() => form.tournamentType !== 2 && knockoutStageSize.value >= 4)
@@ -1024,6 +1079,7 @@ function jumpToDivisionManualProblem() {
 
 function dismissModalError() {
   modalError.value = ''
+  errorPanel.value = null
   modalErrorDivisionId.value = null
 }
 
@@ -1462,6 +1518,7 @@ function syncTemplateDefaults() {
 }
 
 function applyPlayersPaste() {
+  lastGeneratedPaste.value = playerPaste.value
   const parsed = playerPaste.value
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -1492,6 +1549,7 @@ function quickAddTeam() {
     .filter(Boolean)
     .map((line, index) => parseTeamMemberLine(line, index))
   if (!quickTeamName.value || !members.length) {
+    errorPanel.value = rosterPanel.value
     modalError.value = !quickTeamName.value ? '请先填写队名' : '请粘贴队员名单'
     return
   }
@@ -1924,8 +1982,7 @@ function buildPayload() {
 }
 
 async function submit() {
-  modalError.value = ''
-  modalErrorDivisionId.value = null
+  dismissModalError()
   success.value = ''
   const validationError = validate()
   if (validationError) {
@@ -1934,6 +1991,12 @@ async function submit() {
     if (lastErrorDivisionLocalId.value != null) {
       modalErrorDivisionId.value = lastErrorDivisionLocalId.value
       divisionProblemIds.value = new Set([lastErrorDivisionLocalId.value])
+    } else if (!profile.value || profile.value.profileCompleted) {
+      if (!form.name) errorPanel.value = basicPanel.value
+      else if (validationError.includes('密码')) errorPanel.value = accessPanel.value
+      else if (divisionMode.value) errorPanel.value = divisionsPanel.value
+      else if (/淘汰轮数|淘汰名额|出线|赛段|分轮规则/.test(validationError)) errorPanel.value = rulesPanel.value
+      else errorPanel.value = rosterPanel.value
     }
     return
   }
@@ -2033,6 +2096,211 @@ watch(divisionsEnabled, (enabled) => {
 onMounted(loadProfile)
 </script>
 <style scoped>
+.create-page h1 {
+  margin: 0 0 20px;
+}
+.create-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 27vw, 380px);
+  align-items: start;
+  gap: 20px;
+}
+.create-main .panel, .access-options, .divisions-panel > div {
+  scroll-margin-top: 82px;
+  min-width: 0;
+}
+.create-page .panel { margin-bottom: 0; }
+.create-main h2::before, .creation-rail h2::before {
+  display: none;
+}
+.create-main h2, .creation-rail h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  margin: 0;
+}
+.section-no {
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.tournament-basic-grid, .rule-config-panel > .field-grid, .access-options .field-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.wide-field {
+  grid-column: span 2;
+}
+.wide-field em {
+  color: var(--danger);
+}
+.create-main label:not(.inline-toggle) {
+  min-width: 0;
+  gap: 7px;
+}
+.create-main label:not(.inline-toggle) > span {
+  padding-left: 0;
+  font-size: 14px;
+}
+.create-page .inline-toggle {
+  min-height: 42px;
+  font-size: 14px;
+  justify-self: stretch;
+}
+.create-page small {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.create-page small.error-text {
+  color: var(--danger);
+}
+.tournament-basic-grid {
+  margin-top: 18px;
+}
+.access-options {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.access-options summary {
+  color: var(--text);
+  cursor: pointer;
+  font-size: 14px;
+}
+.access-options summary span {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.access-options .field-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 14px;
+}
+.rule-config-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.rule-config-panel .base-rule-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.rule-config-panel .field-grid, .rule-config-panel .round-rule-panel {
+  margin-top: 0;
+}
+.rule-config-panel .rule-cap-field input {
+  width: 100%;
+}
+.rule-config-panel .is-overridden label > span,
+.rule-config-panel .is-overridden input, .rule-config-panel .is-overridden select {
+  color: var(--muted);
+}
+.rule-config-panel .manual-draw-toggle-field, .rule-config-panel .manual-groups-toggle-field {
+  order: 1;
+}
+.manual-draw-panel {
+  margin-top: 18px;
+}
+.player-paste-actions, .team-paste-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.team-name-cell {
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.creation-rail {
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 84px;
+  max-height: calc(100dvh - 100px);
+  gap: 18px;
+  min-width: 0;
+}
+.creation-rail .panel {
+  padding: 18px;
+}
+.creation-overview {
+  flex: none;
+}
+.creation-overview nav {
+  margin: 12px 0 18px;
+}
+.creation-overview nav button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 0;
+  text-align: left;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+}
+.creation-overview nav button::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border-top: 1px solid;
+  border-right: 1px solid;
+  margin-right: 3px;
+}
+.creation-overview nav strong {
+  margin-left: auto;
+  color: var(--heading);
+  font-weight: 600;
+}
+.creation-overview nav button:hover,
+.creation-overview nav button:hover strong {
+  color: var(--accent);
+}
+.match-submit-action {
+  width: 100%;
+}
+.roster-hint {
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  border-radius: 6px;
+  padding: 8px;
+}
+.creation-rail .player-table {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.creation-rail .player-table .row {
+  grid-template-columns: 60px minmax(0, 1fr);
+}
+.creation-rail .row.header {
+  position: sticky;
+  top: -18px;
+  background: var(--panel-solid);
+  z-index: 1;
+}
+.creation-rail .row input {
+  min-width: 0;
+}
+.creation-rail .row input:focus {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.creation-rail .team-title-line h2 {
+  overflow-wrap: anywhere;
+}
 .profile-incomplete-banner {
   margin: 12px 0;
   padding: 10px 14px;
@@ -2042,9 +2310,6 @@ onMounted(loadProfile)
   border-radius: 8px;
   font-size: 14px;
   line-height: 1.6;
-}
-.division-toggle-field {
-  grid-column: 1 / -1;
 }
 .division-toggle span {
   font-weight: normal;
@@ -2114,4 +2379,29 @@ onMounted(loadProfile)
   line-height: 1.5;
 }
 
+@media (min-width: 1141px) {
+  .rule-config-panel .knockout-format {
+    grid-template-columns: 1fr 1.25fr .9fr 1fr;
+  }
+}
+@media (max-width: 1140px) {
+  .rule-config-panel > .field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 920px), (max-height: 640px) {
+  .create-layout { grid-template-columns: minmax(0, 1fr); }
+  .creation-rail { position: static; max-height: none; }
+  .creation-overview { order: 1; }
+  .creation-rail .player-list-panel, .creation-rail .team-detail-panel { max-height: 440px; }
+}
+@media (max-width: 640px) {
+  .tournament-basic-grid, .rule-config-panel > .field-grid.three,
+  .rule-config-panel .ranking-template-panel, .access-options .field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wide-field { grid-column: auto; }
+  .create-page .panel-head { flex-wrap: wrap; gap: 6px; }
+  .team-list .team-list-item { grid-template-columns: 64px minmax(0, 1fr) auto; padding: 4px 6px; gap: 6px; }
+}
 </style>

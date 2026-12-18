@@ -2,15 +2,19 @@
   <div class="manage-block">
     <div class="manage-block-head">
       <h3>{{ isTeamMatch ? '队伍与队员' : '选手名单' }}</h3>
-      <span class="muted">开赛后仍可修改，改动实时生效于签表与战报；已入比赛记录（阵容/团体子场）的队员不可删除</span>
+      <span class="muted">开赛后仍可修改，有比赛记录的队员不可删除</span>
     </div>
-    <p class="muted manage-desc">已封存战报按封存时的名单快照展示，此处修改不影响已封存战报。</p>
+    <p class="muted manage-desc">修改将同步到签表与战报，已封存的战报不受影响。</p>
 
     <p v-if="listError" class="error-text">{{ listError }}</p>
     <p v-else-if="loading" class="muted manage-loading">正在加载名单…</p>
 
     <template v-else>
-      <div v-if="teams.length" class="table-wrap">
+      <div v-if="teams.length" class="roster-find">
+        <input v-model="teamQuery" type="search" :placeholder="isTeamMatch ? '搜索队名或队员' : '搜索选手'" aria-label="搜索参赛名单" />
+        <span class="muted" aria-live="polite">{{ filteredTeams.length }} / {{ teams.length }} {{ isTeamMatch ? '队' : '人' }}</span>
+      </div>
+      <div v-if="filteredTeams.length" class="table-wrap">
         <table class="teams-table">
           <thead>
             <tr>
@@ -21,7 +25,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="team in teams" :key="team.id">
+            <tr v-for="team in filteredTeams" :key="team.id">
               <td><strong>{{ team.name || '未命名' }}</strong></td>
               <td v-if="isTeamMatch">{{ team.captainName || '-' }}</td>
               <td v-if="isTeamMatch">{{ team.memberCount ?? (team.members || []).length }}</td>
@@ -32,7 +36,7 @@
           </tbody>
         </table>
       </div>
-      <p v-else class="muted manage-empty">暂无名单数据</p>
+      <p v-else class="muted manage-empty">{{ teams.length ? '没有找到匹配的参赛方，请更换关键词。' : '暂无名单数据' }}</p>
     </template>
 
     <!-- 编辑弹窗 -->
@@ -80,7 +84,7 @@
               </template>
             </div>
             <p class="muted member-hint">
-              可修改姓名{{ volleyball ? '与号码' : '' }}、更换队长（点「设为队长」，原队长自动撤销）；「删除」仅本地标记，点「保存修改」后生效，已入比赛记录的队员删除会被后端拒绝。
+              更换队长后原队长自动卸任。删除队员在保存后生效，保存前可撤销。
             </p>
           </div>
 
@@ -153,6 +157,13 @@ const props = defineProps({
 const emit = defineEmits(['saved'])
 
 const teams = ref([])
+const teamQuery = ref('')
+const filteredTeams = computed(() => {
+  const term = teamQuery.value.trim().toLowerCase()
+  if (!term) return teams.value
+  return teams.value.filter(team => [team.name, team.captainName, ...(team.members || []).map(m => m.name)]
+    .some(name => String(name || '').toLowerCase().includes(term)))
+})
 const loading = ref(false)
 const listError = ref('')
 

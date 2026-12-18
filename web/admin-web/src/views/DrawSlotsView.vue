@@ -1,46 +1,33 @@
 <template>
   <div class="app-shell">
-    <header class="app-header">
-      <RouterLink class="brand-link" to="/lobby">
-        <strong>Eunomia</strong>
-      </RouterLink>
-      <nav class="app-nav">
-        <RouterLink to="/lobby">赛事大厅</RouterLink>
-        <RouterLink to="/create">创建比赛</RouterLink>
-      </nav>
-      <div class="account-area">
-        <ThemeSwitcher />
-        <div class="user-pill">{{ profile?.nickname || '工作台用户' }}</div>
-        <button class="ghost-action small" @click="logout">退出登录</button>
-      </div>
-    </header>
+    <AppHeader :nickname="profile?.nickname || '工作台用户'" @logout="logout" />
 
     <main class="content">
       <div class="topbar">
         <div>
-          <p class="eyebrow">手写签表</p>
+          <p class="eyebrow">赛事编排 · 淘汰赛</p>
           <h1>调整签位</h1>
         </div>
         <button class="ghost-action" type="button" @click="router.push('/lobby')">返回赛事大厅</button>
       </div>
 
-      <p v-if="error" class="error-text">{{ error }}</p>
-      <p v-if="success" class="success-text">{{ success }}</p>
-      <p v-if="loading" class="muted">组别加载中…</p>
+      <p v-if="loading" class="panel muted" role="status">组别加载中…</p>
+      <div v-else-if="error && !bracket" class="panel editor-error" role="alert">
+        <p class="error-text">{{ error }}</p>
+        <button class="ghost-action small" type="button" @click="retryLoad">重新加载</button>
+      </div>
 
       <template v-else-if="knockoutDivisions.length">
         <section v-if="knockoutDivisions.length > 1" class="panel">
-          <div class="panel-head">
-            <h2>选择组别</h2>
-            <span class="muted">共 {{ knockoutDivisions.length }} 个可调整签位的组别</span>
-          </div>
-          <div class="draw-division-tabs">
+          <div class="division-tabs" role="group" aria-label="选择组别">
             <button
               v-for="division in knockoutDivisions"
               :key="division.divisionId"
               type="button"
               class="ghost-action small"
               :class="{ active: String(division.divisionId) === String(activeDivisionId) }"
+              :aria-pressed="String(division.divisionId) === String(activeDivisionId)"
+              :disabled="saving || bracketLoading"
               @click="selectDivision(division)"
             >
               {{ division.name || '未命名组别' }}
@@ -49,40 +36,38 @@
         </section>
 
         <section class="panel">
-          <div class="panel-head">
+          <div class="panel-head editor-header">
             <h2>{{ activeDivisionName }}</h2>
-            <span class="muted">
-              当前抽签方式：{{ drawModeText(activeDivision?.drawMode) }}
-              <template v-if="activeDivision?.playerCount"> · {{ activeDivision.playerCount }} 个参赛单位</template>
-            </span>
+            <span v-if="!bracketLoading" class="muted">{{ isManualGroupDivision ? '小组出线签位' : drawModeText(activeDivision?.drawMode) }} · {{ roster.length }} 个参赛单位</span>
           </div>
 
-          <p v-if="bracketLoading" class="draw-bracket-loading">签表加载中…</p>
+          <p v-if="bracketLoading" role="status" class="editor-note">签表加载中…</p>
           <template v-else-if="slots.length >= 2">
             <template v-if="editable">
-              <p class="draw-slot-hint">
-                <template v-if="isManualGroupDivision">
-                  这是小组+淘汰赛的出线签位（无轮空）：点击签位选中后，在下方名单面板点选手填入；出线选手必须全部安排且不能有空位，签位集合需与当前出线选手一致，保存后签表立即更新。
-                </template>
-                <template v-else>
-                  点击签位选中后，在下方名单面板点选手填入或选「轮空位」；同一场比赛的两个签位不能都是轮空，保存后签表立即更新。
-                </template>
-              </p>
-              <DrawSlotEditor v-model="slots" :roster="roster" :allow-bye="!isManualGroupDivision" />
-              <p v-if="validationError" class="error-text draw-slot-validation">{{ validationError }}</p>
-              <div class="draw-slot-submit">
+              <p class="editor-note">{{ isManualGroupDivision ? '仅可调换已出线的参赛单位，不能轮空。' : '每场至少安排一名选手，保存后立即更新首轮对阵。' }}</p>
+              <DrawSlotEditor
+                v-model="slots"
+                :roster="roster"
+                :disabled="saving"
+                :allow-bye="!isManualGroupDivision"
+                @update:model-value="clearFeedback"
+              />
+              <div class="editor-submit">
+                <p v-if="validationError" class="error-text" role="alert">{{ validationError }}</p>
+                <p v-else-if="success" class="success-text" role="status">{{ success }}</p>
+                <p v-else-if="error" class="error-text" role="alert">{{ error }}</p>
+                <p v-else class="muted" role="status">{{ dirty ? '有未保存的更改' : '暂无更改' }}</p>
+                <button v-if="dirty" class="ghost-action" type="button" :disabled="saving" @click="restore">还原</button>
                 <button
-                  class="secondary-action match-submit-action"
+                  class="primary-action"
                   type="button"
-                  :disabled="saving || !!validationError"
+                  :disabled="saving || !dirty || !!validationError"
                   @click="submitSlots"
-                >
-                  {{ saving ? '保存中...' : '保存签位' }}
-                </button>
+                >{{ saving ? '保存中…' : '保存签位' }}</button>
               </div>
             </template>
             <template v-else>
-              <p class="draw-slot-locked">已有比赛开始，签表不可编辑</p>
+              <p class="draw-slot-locked">比赛已开始或正在执裁，当前签表仅供查阅。</p>
               <div class="bracket-readonly">
                 <div v-for="round in bracketRounds" :key="round.roundNum" class="bracket-round">
                   <h3>第 {{ round.roundNum }} 轮</h3>
@@ -100,7 +85,7 @@
               </div>
             </template>
           </template>
-          <p v-else class="muted">未能从签表中推导出签位，请确认该组别已生成纯淘汰签表。</p>
+          <p v-else class="muted">暂无首轮签位，请先生成淘汰赛赛程。</p>
         </section>
       </template>
 
@@ -111,7 +96,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   clearToken,
   fetchDivisionBracket,
@@ -120,7 +105,7 @@ import {
   updateDivisionDrawSlots,
 } from '../services/api'
 import DrawSlotEditor from '../components/DrawSlotEditor.vue'
-import ThemeSwitcher from '../components/ThemeSwitcher.vue'
+import AppHeader from '../components/AppHeader.vue'
 import { DRAW_SLOT_EMPTY, validateDrawSlots } from '../utils/drawSlots'
 
 const route = useRoute()
@@ -137,6 +122,34 @@ const bracketLoading = ref(false)
 const saving = ref(false)
 const error = ref('')
 const success = ref('')
+const dirty = computed(() => !!bracket.value && JSON.stringify(slots.value) !== JSON.stringify(deriveSlots(bracket.value)))
+
+function clearFeedback() {
+  success.value = ''
+  error.value = ''
+}
+
+function restore() {
+  slots.value = deriveSlots(bracket.value)
+  clearFeedback()
+}
+
+function canLeave() {
+  return !dirty.value || window.confirm('签位调整还没有保存。确定放弃本次更改？')
+}
+
+onBeforeRouteLeave(to => to.path === '/login' || canLeave())
+
+async function retryLoad() {
+  if (activeDivision.value) {
+    await loadBracket(activeDivisionId.value)
+    return
+  }
+  loading.value = true
+  clearFeedback()
+  await loadDivisions()
+  if (knockoutDivisions.value.length) await selectDivision(knockoutDivisions.value[0])
+}
 
 /** 契约：drawMode 为 Integer —— 0=自动抽签、1=手写签表(type0)、2=手写分组(type1) */
 function drawModeText(value) {
@@ -307,12 +320,14 @@ async function loadBracket(divisionId) {
 
 async function selectDivision(division) {
   if (String(division.divisionId) === String(activeDivisionId.value) && bracket.value) return
+  if (saving.value || bracketLoading.value || !canLeave()) return
   activeDivisionId.value = division.divisionId
   success.value = ''
   await loadBracket(division.divisionId)
 }
 
 async function submitSlots() {
+  if (saving.value || !dirty.value) return
   if (validationError.value) {
     error.value = validationError.value
     return
@@ -339,16 +354,14 @@ async function submitSlots() {
       // 保留原保存失败信息
     }
     error.value = reason
-    if (editable.value) {
-      // 子表痕迹（赛前保存过的阵容配置）前端不可见：仍显示可编辑时给出终态提示
-      error.value = `${reason}（提示：服务端存在页面看不到的开赛痕迹，例如赛前保存过阵容配置，请联系创建者核查）`
-    }
+    if (bracket.value) error.value = reason + '。已重新加载最新签位，请核对后再调整。'
   } finally {
     saving.value = false
   }
 }
 
 function logout() {
+  if (!canLeave()) return
   clearToken()
   router.replace('/login')
 }
@@ -366,45 +379,57 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.topbar h1 {
-  font-size: 24px;
-}
-
-.draw-division-tabs {
+.division-tabs, .editor-header, .editor-submit, .editor-error {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  align-items: center;
+  gap: 12px;
 }
-
-.draw-division-tabs .active {
+.division-tabs {
+  gap: 8px;
+}
+.division-tabs button {
+  overflow-wrap: anywhere;
+}
+.division-tabs button.active {
+  background: var(--accent);
   color: var(--ink);
   border-color: var(--accent);
-  background: var(--accent);
 }
-
-.draw-bracket-loading {
-  margin-top: 12px;
+.editor-header {
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
+}
+.editor-header h2 {
+  overflow-wrap: anywhere;
+}
+.editor-note, .editor-header span {
   color: var(--muted);
+  line-height: 1.6;
+  font-size: 14px;
 }
-
-.draw-slot-hint {
-  margin: 12px 0;
-  color: var(--muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.draw-slot-validation {
-  margin: 12px 0 0;
-}
-
-.draw-slot-submit {
-  display: flex;
+.editor-submit {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
   justify-content: flex-end;
-  margin-top: 14px;
 }
-
+.editor-submit p, .editor-error p {
+  flex: 1 1 180px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+@media (max-width: 540px) {
+  .editor-submit p {
+    flex-basis: 100%;
+  }
+  .editor-submit button {
+    flex: 1;
+  }
+}
 .draw-slot-locked {
   margin: 12px 0;
   padding: 10px 12px;
@@ -433,7 +458,7 @@ onMounted(async () => {
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: rgba(var(--inset-rgb), 0.12);
+  background: var(--bg);
 }
 
 .bracket-side.winner {

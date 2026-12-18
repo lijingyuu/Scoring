@@ -1,6 +1,6 @@
 <template>
   <div v-if="open" class="drawer-overlay" @click.self="emit('close')">
-    <aside class="round-rule-drawer">
+    <aside class="round-rule-drawer" role="dialog" aria-modal="true" aria-label="分段规则设计" @keydown.esc="emit('close')">
       <div class="drawer-head">
         <div>
           <div class="drawer-title-row">
@@ -12,7 +12,7 @@
       </div>
 
       <div class="scope-bank">
-        <h3>比赛阶段</h3>
+        <h3>比赛阶段 · {{ assignedCount }}/{{ scopes.length }} 已分配</h3>
         <div class="scope-chip-list">
           <span
             v-for="scope in scopes"
@@ -26,16 +26,16 @@
         </div>
       </div>
 
-      <p v-if="drawerError" class="drawer-error">{{ drawerError }}</p>
+      <p v-if="drawerError" class="drawer-error" role="alert">{{ drawerError }}</p>
 
       <div class="segment-list">
-        <section v-for="segment in segments" :key="segment.id" class="segment-card">
+        <section v-for="segment in draftSegments" :key="segment.id" class="segment-card">
           <div class="segment-card-head">
-            <input v-model.trim="segment.name" placeholder="赛段名称" />
+            <input v-model.trim="segment.name" aria-label="赛段名称" placeholder="赛段名称" />
             <button
               class="tiny-text-action danger"
               type="button"
-              :disabled="segments.length <= 1"
+              :disabled="draftSegments.length <= 1"
               @click="requestRemoveSegment(segment)"
             >
               删除赛段
@@ -48,6 +48,8 @@
               :key="scope.key"
               type="button"
               class="scope-toggle"
+              :aria-pressed="segment.scopeKeys.includes(scope.key)"
+              :title="isScopeAssignedToOtherSegment(segment, scope.key) ? '请先在原赛段取消选择' : ''"
               :class="{
                 active: segment.scopeKeys.includes(scope.key),
                 unavailable: isScopeAssignedToOtherSegment(segment, scope.key),
@@ -102,7 +104,7 @@
         </button>
         <div class="drawer-actions-right">
           <button class="ghost-action" type="button" @click="emit('close')">取消</button>
-          <button class="secondary-action" type="button" @click="confirmSegments">确定</button>
+          <button class="primary-action" type="button" @click="confirmSegments">应用规则</button>
         </div>
       </div>
     </aside>
@@ -137,8 +139,7 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   // 作用域：[{ stageType, roundNum, key, label }]，由父级按赛制推导
   scopes: { type: Array, default: () => [] },
-  // 赛段：[{ id, name, scopeKeys[], rule{bestOf,gamesToWin,pointsToWin,decidingPointsToWin,enableDeuce,capPoint} }]
-  // 赛段对象由父级持有，本组件就地编辑；结构性增删通过 update:segments 通知父级替换数组
+  // 在抽屉内编辑副本，验证并确认后再同步给父级，关闭或取消可放弃改动。
   segments: { type: Array, default: () => [] },
   // 抽屉头部副标题（当前赛制描述）
   hint: { type: String, default: '' },
@@ -156,17 +157,22 @@ const drawerError = ref('')
 const limitMessage = ref('')
 const pendingDeleteSegmentId = ref(null)
 
-const limitReached = computed(() => props.scopes.length > 0 && props.segments.length >= props.scopes.length)
-const pendingDeleteSegment = computed(() => props.segments.find((segment) => segment.id === pendingDeleteSegmentId.value) || null)
+const draftSegments = ref([])
+const assignedCount = computed(() => props.scopes.filter(scope => draftSegments.value.some(segment => segment.scopeKeys.includes(scope.key))).length)
+const limitReached = computed(() => props.scopes.length > 0 && draftSegments.value.length >= props.scopes.length)
+const pendingDeleteSegment = computed(() => draftSegments.value.find((segment) => segment.id === pendingDeleteSegmentId.value) || null)
 
 // 打开时重置内部状态：旧实现 openRoundRuleDrawer 每次打开前清错误、close 清待删/上限，
 // 抽为组件后状态跨"关闭→重开"持久，必须显式复位（复审 P2-1）
 watch(() => props.open, (open) => {
   if (!open) return
+  draftSegments.value = props.segments.map(segment => ({
+    ...segment, rule: { ...segment.rule }, scopeKeys: [...segment.scopeKeys],
+  }))
   drawerError.value = ''
   limitMessage.value = ''
   pendingDeleteSegmentId.value = null
-})
+}, { immediate: true })
 
 function setBestOf(rule, bestOf) {
   rule.bestOf = Number(bestOf)
@@ -174,12 +180,12 @@ function setBestOf(rule, bestOf) {
 }
 
 function assignedSegmentName(scopeKey) {
-  const segment = props.segments.find((item) => item.scopeKeys.includes(scopeKey))
-  return segment?.name || ''
+  const segment = draftSegments.value.find((item) => item.scopeKeys.includes(scopeKey))
+  return segment ? (segment.name || '未命名赛段') : ''
 }
 
 function isScopeAssignedToOtherSegment(segment, scopeKey) {
-  return props.segments.some((item) => item !== segment && item.scopeKeys.includes(scopeKey))
+  return draftSegments.value.some((item) => item !== segment && item.scopeKeys.includes(scopeKey))
 }
 
 function addSegment() {
@@ -193,34 +199,33 @@ function addSegment() {
     return
   }
   const finalScope = props.scopes[props.scopes.length - 1]
-  const finalScopeKeys = props.segments.length > 0 && finalScope ? [finalScope.key] : []
+  const finalScopeKeys = draftSegments.value.length > 0 && finalScope ? [finalScope.key] : []
   if (finalScopeKeys.length) {
-    for (const segment of props.segments) {
+    for (const segment of draftSegments.value) {
       segment.scopeKeys = segment.scopeKeys.filter((key) => !finalScopeKeys.includes(key))
     }
   }
-  emit('update:segments', [
-    ...props.segments,
+  draftSegments.value.push(
     {
       id: nextRoundRuleSegmentId(),
-      name: `赛段${props.segments.length + 1}`,
+      name: `赛段${draftSegments.value.length + 1}`,
       scopeKeys: finalScopeKeys,
       rule: props.createDefaultRule(),
     },
-  ])
+  )
 }
 
 function requestRemoveSegment(segment) {
-  if (props.segments.length <= 1) return
+  if (draftSegments.value.length <= 1) return
   pendingDeleteSegmentId.value = segment.id
 }
 
 function confirmRemoveSegment() {
   const segment = pendingDeleteSegment.value
   pendingDeleteSegmentId.value = null
-  if (!segment || props.segments.length <= 1) return
+  if (!segment || draftSegments.value.length <= 1) return
   drawerError.value = ''
-  emit('update:segments', props.segments.filter((item) => item.id !== segment.id))
+  draftSegments.value = draftSegments.value.filter((item) => item.id !== segment.id)
 }
 
 function toggleSegmentScope(segment, scope) {
@@ -229,7 +234,7 @@ function toggleSegmentScope(segment, scope) {
     segment.scopeKeys = segment.scopeKeys.filter((key) => key !== scope.key)
     return
   }
-  for (const item of props.segments) {
+  for (const item of draftSegments.value) {
     item.scopeKeys = item.scopeKeys.filter((key) => key !== scope.key)
   }
   segment.scopeKeys.push(scope.key)
@@ -238,12 +243,59 @@ function toggleSegmentScope(segment, scope) {
 }
 
 function confirmSegments() {
-  const error = validateSegmentCoverage(props.segments, props.scopes)
+  const error = validateSegmentCoverage(draftSegments.value, props.scopes)
   if (error) {
     drawerError.value = error
     return
   }
+  emit('update:segments', draftSegments.value)
   emit('confirm')
 }
 </script>
+
+<style scoped>
+.round-rule-drawer {
+  width: min(100%, 720px);
+  min-width: 0;
+  height: 100dvh;
+  padding: clamp(14px, 3vw, 24px);
+  background: var(--panel-solid);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.drawer-title-row {
+  display: grid;
+  gap: 4px;
+}
+.scope-bank, .segment-card {
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--bg);
+}
+.scope-chip {
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.scope-chip em {
+  color: var(--muted);
+  font-size: 12px;
+}
+.segment-list {
+  grid-row: 4;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 210px;
+}
+.segment-card-head input {
+  width: 100%;
+}
+.round-rule-drawer .round-rule-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(122px, 100%), 1fr));
+}
+.round-rule-drawer .drawer-actions {
+  flex-wrap: wrap;
+}
+</style>
 
