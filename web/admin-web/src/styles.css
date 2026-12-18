@@ -3084,3 +3084,23 @@ td span {
   .import-shell .app-nav a { flex: 1; justify-content: center; padding: 6px 3px; font-size: .87rem; }
   .import-shell > .content { padding: 14px 12px 20px; }
 }
+
+/* 小屏使用实际可用高度，独立滚动区与底部操作保留安全区。 */
+@media (max-width: 599px) {
+  :root { --header-height: 56px; --gutter: 12px; --safe-bottom: env(safe-area-inset-bottom, 0px); }
+  body { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  #app :is(input,select,textarea):not([type=radio],[type=checkbox],[type=range]) { font-size: 16px; min-height:44px; }
+  #app :is(.ghost-action,.secondary-action,.theme-option) { min-height:44px; }
+  #app .primary-action { min-height:48px; }
+  #app .modal-overlay { align-items:end; }
+  #app .message-modal {
+    width:100%; max-width:100%; max-height:90dvh;
+    border-radius:18px 18px 0 0; padding:20px 16px calc(16px + var(--safe-bottom));
+    overflow:auto; overscroll-behavior:contain; overflow-wrap:anywhere;
+  }
+  .message-modal-actions { flex-wrap:wrap; }
+  .message-modal-actions button { flex:1; }
+  .app-shell { padding-bottom:var(--safe-bottom); }
+  .app-header { height:56px; }
+  :is(input,textarea,select) { scroll-margin-block: 80px 120px; }
+}

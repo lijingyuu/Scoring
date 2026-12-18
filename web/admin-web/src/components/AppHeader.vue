@@ -3,6 +3,7 @@
     <RouterLink class="brand-link" to="/lobby" aria-label="Eunomia 赛事大厅">
       <img src="/eunomia.svg" width="34" height="34" alt=""><strong>Eunomia</strong>
     </RouterLink>
+    <RouterLink v-if="route.path === '/create'" class="back-home" to="/lobby">‹ 赛事大厅</RouterLink>
     <nav class="app-nav" aria-label="工作台">
       <RouterLink to="/lobby" :class="{ 'in-event': route.params.id }"><UiIcon name="court" />赛事大厅</RouterLink>
       <RouterLink to="/create"><UiIcon name="plus" />创建比赛</RouterLink>
@@ -54,6 +55,14 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.back-home { display:none; }
+@media(max-width:599px) {
+  .app-header .app-nav { display:none; }
+  .app-header .brand-link strong { display:block; font-size:19px; }
+  .app-header:has(.back-home) .brand-link strong { display:none; }
+  .back-home { display:flex; align-items:center; min-height:44px; color:var(--accent); font-weight:600; }
+  .account .account-toggle, .account-menu button { min-width:44px; min-height:44px; justify-content:center; }
+}
 .account { position: relative; border-left: 1px solid var(--line); padding-left: 16px; }
 .account button {
   display: flex;

@@ -8,6 +8,7 @@
 <script setup>
 defineProps({ name: { type: String, required: true }, size: { type: Number, default: 18 } })
 const paths = {
+  user: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21v-2a8 5 0 0 1 16 0v2Z',
   plus: 'M12 5v14M5 12h14',
   search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2.2 5.3 5.4 5.4',
   refresh: 'M20 10a8.2 8.2 0 0 0-14-4L3 9m0-5v5h5M4 14a8.2 8.2 0 0 0 14 4l3-3m0 5v-5h-5',

@@ -1,0 +1,9 @@
+{
+  "name": "Eunomia 赛事工作台",
+  "short_name": "赛事工作台",
+  "start_url": "/lobby",
+  "display": "standalone",
+  "theme_color": "#00694f",
+  "background_color": "#f3f6f5",
+  "icons": [{ "src": "/eunomia.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

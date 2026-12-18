@@ -70,10 +70,13 @@
           :key="stage.key"
           type="button"
           class="stage-tab-btn"
-          :class="{ active: !manageExpanded && currentStage === stage.key }"
-          :aria-pressed="!manageExpanded && currentStage === stage.key"
-          @click="activeStage = stage.key; manageExpanded = false"
+          :class="{ active: !rankings && !manageExpanded && currentStage === stage.key }"
+          :aria-pressed="!rankings && !manageExpanded && currentStage === stage.key"
+          @click="activeStage = stage.key; manageExpanded = false; rankings = false; showDiagram = false"
         >{{ stage.label }}</button>
+        <button v-if="compact && effectiveTournamentType !== 0" class="stage-tab-btn" type="button"
+          :class="{ active: rankings && !manageExpanded }" :aria-pressed="rankings && !manageExpanded"
+          @click="activeStage = 'group'; rankings = true; manageExpanded = false; filterActive = false">排名</button>
         <button
           v-if="manageAreaVisible"
           class="stage-tab-btn manage-tab"
@@ -88,6 +91,7 @@
           赛事管理
         </button>
       </div>
+      <p class="schedule-updated" aria-live="polite">{{ loading ? '正在更新赛程…' : `更新于 ${updatedAt || '—'}` }}</p>
 
       <section v-if="manageExpanded && manageAreaVisible" class="panel manage-panel">
         <div class="manage-sections" role="group" aria-label="管理项目">
@@ -182,7 +186,7 @@
       </section>
 
       <ScheduleFinder
-        v-if="!manageExpanded && hasAnyData"
+        v-if="!rankings && !manageExpanded && hasAnyData"
         :key="activeDivisionId + '-' + currentStage"
         :knockout="currentStage === 'knockout'"
         :grouped="effectiveTournamentType === 1"
@@ -201,13 +205,29 @@
         <p class="muted">正在加载赛程与对阵数据…</p>
       </div>
 
-      <div v-else-if="tournament" v-show="!manageExpanded && !filterActive" class="schedule-main-view">
+      <div v-else-if="tournament" v-show="!manageExpanded && !filterActive" class="schedule-main-view" :class="{ 'show-rankings': rankings }">
+        <section v-if="mobileBracketMode && bracketMatches.length" class="mobile-round-list panel">
+          <button class="ghost-action small" type="button" @click="showDiagram = true">查看完整对阵图</button>
+          <div v-for="round in knockoutRounds" :key="round.number" class="mobile-round">
+            <h3>{{ round.label }}</h3>
+            <MatchCard v-for="match in round.matches" :key="match.id" :match="match"
+              :left-name="match.leftName || currentPlayers.find(p => String(p.id) === String(match.leftPlayerId))?.name || '待定'"
+              :right-name="match.rightName || currentPlayers.find(p => String(p.id) === String(match.rightPlayerId))?.name || '待定'"
+              :is-team-match="isTeamMatch" :is-volleyball="isVolleyball" :repairable="isTeamRepairTournament"
+              @click-match="handleMatchClick" />
+          </div>
+        </section>
         <!-- 赛制 0：纯淘汰赛 -->
         <template v-if="effectiveTournamentType === 0">
-          <section v-if="bracketMatches.length" class="panel bracket-panel">
+          <section v-if="bracketMatches.length" class="panel bracket-panel" :class="{ 'bracket-fullscreen': bracketFullscreen }" v-show="!mobileBracketMode">
             <div class="panel-head">
               <h2>淘汰赛晋级对阵图</h2>
+
               <span class="muted">拖动平移，滚轮缩放。点击已完赛场次查看战报。</span>
+            </div>
+            <div v-if="compact" class="diagram-tools">
+              <button type="button" class="ghost-action small" @click="showDiagram = false; bracketFullscreen = false">轮次列表</button>
+              <button type="button" class="ghost-action small" @click="bracketFullscreen = !bracketFullscreen">{{ bracketFullscreen ? '退出全屏' : '全屏查看' }}</button>
             </div>
             <KnockoutBracket
               :matches="bracketMatches"
@@ -238,19 +258,23 @@
               :is-volleyball="isVolleyball"
               :repairable="isTeamRepairTournament"
               @click-match="handleMatchClick"
-              @switch-to-knockout="activeStage = 'knockout'"
+              @switch-to-knockout="activeStage = 'knockout'; rankings = false"
               @refresh-schedule="reloadAll"
             />
           </div>
 
           <!-- 淘汰赛标签 -->
           <div v-show="activeStage === 'knockout'">
-            <section v-if="bracketMatches.length" class="panel bracket-panel">
+            <section v-if="bracketMatches.length" class="panel bracket-panel" :class="{ 'bracket-fullscreen': bracketFullscreen }" v-show="!mobileBracketMode">
               <div class="panel-head">
                 <h2>淘汰赛晋级对阵图</h2>
                 <span class="muted">拖动平移，滚轮缩放。点击已完赛场次查看战报。</span>
               </div>
-              <KnockoutBracket
+              <div v-if="compact" class="diagram-tools">
+              <button type="button" class="ghost-action small" @click="showDiagram = false; bracketFullscreen = false">轮次列表</button>
+              <button type="button" class="ghost-action small" @click="bracketFullscreen = !bracketFullscreen">{{ bracketFullscreen ? '退出全屏' : '全屏查看' }}</button>
+            </div>
+            <KnockoutBracket
                 :matches="bracketMatches"
                 :players="currentPlayers"
                 :is-team-match="isTeamMatch"
@@ -369,6 +393,7 @@ import KnockoutBracket from '../components/schedule/KnockoutBracket.vue'
 import GroupStageView from '../components/schedule/GroupStageView.vue'
 import RoundRobinView from '../components/schedule/RoundRobinView.vue'
 import MatchRecordDrawer from '../components/schedule/MatchRecordDrawer.vue'
+import MatchCard from '../components/schedule/MatchCard.vue'
 import {
   clearToken,
   fetchMe,
@@ -418,6 +443,29 @@ const selectedMatchId = ref('')
 const manageExpanded = ref(false)
 const manageSelection = ref('')
 const filterActive = ref(false)
+const updatedAt = ref('')
+const screenQuery = window.matchMedia('(max-width: 599px)')
+const compact = ref(screenQuery.matches)
+const showDiagram = ref(false)
+const rankings = ref(false)
+const mobileBracketMode = computed(() => compact.value && currentStage.value === 'knockout' && !showDiagram.value)
+function resizeView() {
+  compact.value = screenQuery.matches
+  bracketFullscreen.value = false
+  rankings.value = false
+}
+onMounted(() => screenQuery.addEventListener('change', resizeView))
+onUnmounted(() => screenQuery.removeEventListener('change', resizeView))
+const bracketFullscreen = ref(false)
+const knockoutRounds = computed(() => {
+  const grouped = new Map()
+  for (const match of bracketMatches.value) {
+    const n = Number(match.roundNum ?? match.round ?? 1)
+    if (!grouped.has(n)) grouped.set(n, [])
+    grouped.get(n).push(match)
+  }
+  return [...grouped].sort((a,b) => a[0]-b[0]).map(([number,matches]) => ({ number, matches, label: `第 ${number} 轮` }))
+})
 const stageOptions = computed(() => {
   const group = { key: 'group', label: '小组赛' }
   const knockout = { key: 'knockout', label: '淘汰赛' }
@@ -635,7 +683,7 @@ async function loadTournamentOverview() {
     divisions.value = Array.isArray(divList) ? divList : []
 
     // 默认激活组别：优先从 route query 取，其次第一个组别，其次空
-    const queryDiv = route.query.divisionId
+    const queryDiv = activeDivisionId.value || route.query.divisionId
     if (queryDiv && divisions.value.some((d) => String(d.divisionId) === String(queryDiv))) {
       activeDivisionId.value = String(queryDiv)
     } else if (divisions.value.length) {
@@ -650,7 +698,7 @@ async function loadTournamentOverview() {
 
 let currentRequestId = 0
 
-async function loadScheduleData(preferKnockout = false) {
+async function loadScheduleData(preferKnockout = false, background = false) {
   if (!tournamentId.value) return
   const reqId = ++currentRequestId
   loading.value = true
@@ -658,7 +706,12 @@ async function loadScheduleData(preferKnockout = false) {
   const tType = effectiveTournamentType.value
   const divId = activeDivisionId.value
   const failures = []
-  const unavailable = label => () => { failures.push(label); return null }
+  const unavailable = label => () => {
+    failures.push(label)
+    if (!background) return null
+    if (label === '对阵') return groupsData.value
+    return label === '积分榜' ? standingsData.value : bracketData.value
+  }
 
   try {
     if (tType === 0) {
@@ -697,11 +750,15 @@ async function loadScheduleData(preferKnockout = false) {
     }
   } catch (err) {
     if (reqId !== currentRequestId) return
-    error.value = err?.message || '加载赛程数据失败'
+    failures.push(err?.message || '加载赛程数据失败')
   } finally {
     if (reqId === currentRequestId) {
-      if (failures.length) error.value = failures.join('、') + '加载失败，当前数据不完整。'
+      if (failures.length) {
+        const reason = tType === 0 ? failures[0] : failures.join('、') + '加载失败'
+        error.value = reason + (background ? '。未更新的部分仍显示上次数据。' : '。当前数据不完整。')
+      }
       loading.value = false
+      if (!error.value && !overviewError.value) updatedAt.value = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     }
   }
 }
@@ -803,14 +860,27 @@ function switchDivision(divId) {
   })
 }
 
+watch(activeDivisionId, () => {
+  showDiagram.value = rankings.value = bracketFullscreen.value = false
+  document.querySelector('.division-pill.active')?.scrollIntoView({block:'nearest',inline:'center'})
+}, {flush:'post'})
 watch([currentStage, activeDivisionId, manageExpanded, hasAnyData], () => { filterActive.value = false })
 onMounted(reloadAll)
+let refreshTimer = null
+function safeAutoRefresh() {
+  if (!compact.value || loading.value || !navigator.onLine || bracketFullscreen.value || filterActive.value ||
+      document.querySelector('.modal-overlay, [role="dialog"]') || document.visibilityState !== 'visible' || document.querySelector('input:focus, textarea:focus, [contenteditable="true"]:focus') || drawerVisible.value || manageExpanded.value || authModalVisible.value || archiveConfirmVisible.value || unarchiveConfirmVisible.value) return
+  loadScheduleData(false, true)
+}
+onMounted(() => { refreshTimer = setInterval(safeAutoRefresh, 60000); document.addEventListener('visibilitychange', safeAutoRefresh) })
 
 onUnmounted(() => {
   if (toastTimer) {
     clearTimeout(toastTimer)
     toastTimer = null
   }
+  if (refreshTimer) clearInterval(refreshTimer)
+  document.removeEventListener('visibilitychange', safeAutoRefresh)
 })
 </script>
 
@@ -841,6 +911,8 @@ onUnmounted(() => {
   overflow-wrap: anywhere;
   box-shadow: 0 4px 20px rgba(0,0,0,.12);
 }
+.schedule-updated { margin: -10px 0 12px; color: var(--muted); font-size: 12px; text-align: right; }
+.mobile-round-list, .mobile-bracket-toggle { display: none; }
 .schedule-content .division-panel {
   display: flex;
   align-items: center;
@@ -974,5 +1046,41 @@ onUnmounted(() => {
   .schedule-shell :deep(.message-modal) { max-width: calc(100vw - 24px); }
   .schedule-shell :deep(.drawer-body) { padding: 14px; }
   .schedule-shell :deep(.bracket-controls) { right: 6px; bottom: 6px; }
+}
+@media (max-width: 599px) {
+  .schedule-content { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+  .schedule-topbar { padding-top: 8px; }
+  .schedule-topbar .back-btn { font-size: 12px; }
+  .topbar-right { top: 0; }
+  .topbar-right button { min-height: 36px; padding: 0 8px; font-size: 12px; }
+  .tournament-title { font-size: 20px; }
+  .tournament-meta-row { font-size: 12px; }
+  .schedule-content .division-panel { display: block; }
+  .division-tabs-bar { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 8px; }
+  .division-pill { flex: 0 0 auto; white-space: nowrap; }
+  .stage-nav-bar { position: fixed; z-index: 50; inset: auto 0 0; display: flex; justify-content: space-around; gap: 2px; margin: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: var(--panel-solid, #fff); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.08); }
+  .stage-tab-btn { flex: 1; min-height: 48px; border: 0; border-radius: 10px; font-size: 13px; }
+  .stage-tab-btn.active { background: rgba(var(--accent-rgb),.1); }
+  .manage-tab { margin-left: 0; }
+  .schedule-updated { margin: 0 0 8px; text-align: left; }
+  .schedule-main-view:not(.show-rankings) :deep(.standing-section),
+  .schedule-main-view:not(.show-rankings) :deep(.standing-panel),
+  .show-rankings :deep(.group-matches-section),
+  .show-rankings :deep(.matches-panel) { display:none; }
+  .stage-nav-bar .stage-tab-btn { padding-inline:3px; min-width:0; }
+  .diagram-tools { display:flex; justify-content:space-between; margin-bottom:8px; }
+  .bracket-panel :deep(.bracket-viewport) { touch-action:none; }
+  .bracket-fullscreen :deep(.bracket-viewport) { flex:1; min-height:0; height:auto!important; }
+  .mobile-round-list { display: grid; gap: 12px; }
+  .mobile-round { display: grid; gap: 8px; }
+  .mobile-round h3 { margin: 4px 0; }
+  .mobile-bracket-toggle { display: inline-flex; }
+  .bracket-fullscreen { position: fixed; z-index: 100; inset: 0; display: flex; flex-direction: column; margin: 0; border-radius: 0; padding: 12px; background: var(--bg, white); }
+  .bracket-fullscreen .bracket-viewport { flex: 1; height: auto !important; min-height: 0; }
+  .schedule-shell :deep(.modal-overlay) { padding: 0; align-items: stretch; }
+  .schedule-shell :deep(.message-modal) { width: 100%; max-width: none; max-height: 100dvh; margin: 0; overflow-y: auto; border-radius: 0; }
+  .schedule-shell :deep(.drawer-overlay) { padding: 0; }
+  .schedule-shell :deep(.drawer-panel) { width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .manage-stack :deep(.table-wrap) { max-width: calc(100vw - 48px); }
 }
 </style>

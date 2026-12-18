@@ -4,14 +4,21 @@
 
     <main class="content create-page">
       <h1>创建比赛</h1>
+      <div v-if="draftAvailable" class="draft-bar">
+        <span>本机有 24 小时内的草稿，恢复后请重新填写口令。</span>
+        <button type="button" class="secondary-action" @click="restoreDraft">恢复草稿</button>
+        <button type="button" class="ghost-action" @click="deleteDraft">删除草稿</button>
+      </div>
+      <p v-if="draftWarning" role="alert" class="error-text">{{ draftWarning }}</p>
       <p v-if="success" role="status" class="success-text">{{ success }}</p>
       <!-- §9-5：未完善资料的新用户在提交时必被后端拒——进入页面就给出引导，避免填完整表单才失败 -->
       <p v-if="profile && !profile.profileCompleted" class="profile-incomplete-banner">
         你的账号还未完善资料：请先打开微信小程序「我的」页设置昵称与头像，完成后再提交创建。
       </p>
 
-      <div class="create-layout">
+      <div class="create-layout" :data-step="mobileStep">
         <div class="create-main">
+          <nav class="mobile-step-nav" aria-label="建赛步骤"><button v-for="(name, i) in mobileStepNames" :key="name" type="button" :aria-current="mobileStep === i + 1 ? 'step' : null" @click="goMobileStep(i + 1)">{{ i + 1 }}. {{ name }}</button></nav>
           <section class="form-grid">
             <div ref="basicPanel" class="panel">
               <h2><span class="section-no">01</span>基础信息</h2>
@@ -378,6 +385,9 @@
         <aside class="creation-rail">
           <section class="panel creation-overview">
             <h2>赛事概览</h2>
+            <strong class="mobile-summary">{{ form.name }} · {{ form.location || '未填地点' }}</strong>
+            <p class="mobile-summary" v-if="!divisionMode">{{ form.rule.bestOf }} 局制 · 每局 {{ form.rule.pointsToWin }} 分</p>
+            <p class="mobile-summary" v-for="d in divisionMode ? divisionDrafts : []" :key="d.localId">{{ d.name }} · {{ countDivisionPlayers(d.playersText) }} 人</p>
             <nav aria-label="跳转到创建比赛的对应区域">
               <button type="button" @click="jumpTo(basicPanel)">
                 <span>基础信息</span><strong>{{ isVolleyball ? '排球团体赛' : isIndividual ? '羽毛球个人赛' : '羽毛球团体赛' }}</strong>
@@ -473,6 +483,11 @@
             <button class="ghost-action small" @click="players.push({ name: '', seed: null })">添加选手</button>
           </section>
         </aside>
+      </div>
+      <div class="mobile-actions">
+        <button v-if="mobileStep > 1" class="ghost-action" @click="goMobileStep(mobileStep - 1)">上一步</button>
+        <button v-if="mobileStep < 4" class="primary-action" @click="goMobileStep(mobileStep + 1)">下一步 · {{ mobileStepNames[mobileStep] }}</button>
+        <button v-else class="primary-action" :disabled="submitting || !!success" @click="onSubmitClick">{{ submitting ? '正在创建…' : '确认创建比赛' }}</button>
       </div>
     </main>
 
@@ -571,8 +586,8 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { clearToken, createTournament, fetchMe } from '../services/api'
 import DrawSlotEditor from '../components/DrawSlotEditor.vue'
 import RoundRuleDrawer from '../components/RoundRuleDrawer.vue'
@@ -610,6 +625,9 @@ import {
 
 const router = useRouter()
 const submitting = ref(false)
+const mobileStep = ref(1)
+const mobileStepNames = ['基础', '规则', '名单', '确认']
+const draftAvailable = ref(false)
 const success = ref('')
 const modalError = ref('')
 const basicPanel = ref(null)
@@ -873,7 +891,11 @@ const rosterHint = computed(() => {
   return ''
 })
 
-function jumpTo(panel) {
+async function jumpTo(panel) {
+  if (phone()) {
+    mobileStep.value = panel === basicPanel.value || panel === accessPanel.value ? 1 : panel === rulesPanel.value ? 2 : 3
+    await nextTick()
+  }
   if (!panel) return
   if (panel === accessPanel.value) panel.open = true
   panel.scrollIntoView({ block: 'start', behavior: 'smooth' })
@@ -986,6 +1008,7 @@ function confirmDisableManualDraw() {
 
 /** 开启/跳转时把手写签表面板滚入视口并高亮，避免“点了开关没反应” */
 async function scrollToManualPanel() {
+  if (phone()) mobileStep.value = 3
   await nextTick()
   const el = manualDrawPanel.value
   if (!el) return
@@ -1069,6 +1092,7 @@ function onSubmitClick() {
 
 /** 多组别手写拦截弹窗：切到第一个问题组别并滚动定位 */
 function jumpToDivisionManualProblem() {
+  if (phone()) mobileStep.value = 3
   divisionManualProblemsOpen.value = false
   if (firstProblemDivisionLocalId.value == null) return
   activeDivisionLocalId.value = firstProblemDivisionLocalId.value
@@ -1207,6 +1231,7 @@ function confirmDisableManualGroups() {
 
 /** 开启/跳转时把手写分组面板滚入视口并高亮，避免“点了开关没反应” */
 async function scrollToManualGroupsPanel() {
+  if (phone()) mobileStep.value = 3
   await nextTick()
   const el = manualGroupsPanel.value
   if (!el) return
@@ -2009,6 +2034,8 @@ async function submit() {
   submitting.value = true
   try {
     const res = await createTournament(buildPayload())
+    deleteDraft()
+    dirty = false
     success.value = `创建成功：${res.tournamentId}`
     setTimeout(() => router.push('/lobby'), 700)
   } catch (err) {
@@ -2093,7 +2120,122 @@ watch(divisionsEnabled, (enabled) => {
     activeDivisionLocalId.value = divisionDrafts[0]?.localId ?? null
   }
 })
-onMounted(loadProfile)
+const phone = () => window.matchMedia('(max-width:599px)').matches
+const draftWarning = ref('')
+const draftKey = computed(() => profile.value?.id ? 'eunomia.create.v1:' + profile.value.id : '')
+let restoring = false
+let dirty = false
+let timer
+const ttl = 86400000
+function deleteDraft() {
+  clearTimeout(timer)
+  try { if (draftKey.value) localStorage.removeItem(draftKey.value) } catch { draftWarning.value = '本机存储不可用' }
+  draftAvailable.value = false
+}
+function readDraft() {
+  if (!draftKey.value) return
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey.value))
+    if (!d) return
+    if (Date.now() - d.savedAt < ttl && d.safeForm && [d.players,d.teams,d.divisions].every(Array.isArray)) return d
+    deleteDraft()
+  } catch { draftWarning.value = '无法读取本机草稿' }
+}
+function saveDraft() {
+  clearTimeout(timer)
+  if (!dirty || restoring || !draftKey.value || draftAvailable.value || success.value) return
+  try {
+    const safeForm = Object.fromEntries(Object.entries(form).filter(([k]) => !/password/i.test(k)))
+    localStorage.setItem(draftKey.value, JSON.stringify({
+      savedAt: Date.now(), safeForm, players, teams, divisions: divisionDrafts, multi: divisionsEnabled.value,
+      paste: playerPaste.value, teamPaste: teamPaste.value, generated: lastGeneratedPaste.value,
+      keys: singleRosterKeys.value, teamKeys: teamRosterKeys.value, singleRosterSeq, teamRosterSeq,
+      slots: manualDrawEnabled.value ? manualSlots.value : null,
+      groups: manualGroupsEnabled.value ? manualGroups.value : null,
+    }))
+    draftWarning.value = ''
+  } catch { draftWarning.value = '草稿未保存，请检查浏览器存储空间' }
+}
+async function restoreDraft() {
+  const d = readDraft()
+  if (!d || (dirty && !window.confirm('恢复草稿会替换当前表单，继续吗？'))) return
+  restoring = true
+  try {
+    for (const key of Object.keys(form)) {
+      if (/password/i.test(key)) form[key] = ''
+      else if (Object.hasOwn(d.safeForm,key)) form[key] = d.safeForm[key]
+    }
+    players.splice(0, players.length, ...d.players)
+    teams.splice(0, teams.length, ...d.teams)
+    divisionDrafts.splice(0, divisionDrafts.length, ...d.divisions)
+    nextDivisionLocalId = Math.max(0, ...d.divisions.map(row => Number(row.localId))) + 1
+    nextTeamId = Math.max(0, ...d.teams.map(row => Number(row.id.split('-').pop()))) + 1
+    divisionsEnabled.value = d.multi
+    activeDivisionLocalId.value = d.divisions[0]?.localId
+    selectedTeamId.value = d.teams[0]?.id || ''
+    playerPaste.value = d.paste
+    lastGeneratedPaste.value = d.generated
+    teamPaste.value = d.teamPaste
+    playerListVisible.value = !!players.length
+    await nextTick()
+    singleRosterKeys.value = d.keys
+    teamRosterKeys.value = d.teamKeys
+    singleRosterSeq = d.singleRosterSeq
+    teamRosterSeq = d.teamRosterSeq
+    manualDrawEnabled.value = !!d.slots
+    manualSlots.value = d.slots || []
+    manualGroupsEnabled.value = !!d.groups
+    manualGroups.value = d.groups || []
+    mobileStep.value = 1
+    draftAvailable.value = false
+    dirty = true
+    await nextTick()
+  } catch { draftWarning.value = '恢复失败，请核对名单和赛制' }
+  finally { restoring = false }
+}
+function goMobileStep(step) {
+  if (step > mobileStep.value) {
+    const problem = validate()
+    if (problem && (!form.name.trim() || problem.includes('密码') || step === 4 ||
+      (step === 3 && /淘汰轮数|分轮规则|赛段/.test(problem)))) {
+      if (lastErrorDivisionLocalId.value != null) activeDivisionLocalId.value = lastErrorDivisionLocalId.value
+      modalError.value = problem
+      mobileStep.value = !form.name.trim() || problem.includes('密码') ? 1 : !divisionMode.value && /淘汰轮数|分轮规则|赛段/.test(problem) ? 2 : 3
+      return
+    }
+  }
+  mobileStep.value = step
+  window.scrollTo(0,0)
+}
+watch([form, players, teams, divisionDrafts, divisionsEnabled, playerPaste, teamPaste, manualSlots, manualGroups, manualDrawEnabled, manualGroupsEnabled], () => {
+  if (restoring || success.value) return
+  dirty = true
+  clearTimeout(timer)
+  timer = setTimeout(saveDraft, 400)
+}, { deep: true })
+function beforeLeave(event) {
+  saveDraft()
+  if (dirty && (!draftKey.value || draftWarning.value || draftAvailable.value)) {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+}
+onBeforeRouteLeave(to => {
+  saveDraft()
+  return !dirty || to.path === '/login' || window.confirm(draftKey.value && !draftWarning.value && !draftAvailable.value
+    ? '草稿已保留 24 小时，口令不会保存。确定离开？' : '当前修改未保存，确定离开？')
+})
+onMounted(async () => {
+  window.addEventListener('pagehide', saveDraft)
+  window.addEventListener('beforeunload', beforeLeave)
+  await loadProfile()
+  draftAvailable.value = !!readDraft()
+})
+onUnmounted(() => {
+  clearTimeout(timer)
+  window.removeEventListener('pagehide', saveDraft)
+  window.removeEventListener('beforeunload', beforeLeave)
+})
 </script>
 <style scoped>
 .create-page h1 {
@@ -2343,6 +2485,7 @@ onMounted(loadProfile)
 .division-tab-add {
   border-style: dashed;
 }
+.mobile-wizard-head, .mobile-step-nav, .mobile-actions { display: none; }
 .rule-config-panel .manual-draw-toggle-field {
   flex: 1 1 100%;
 }
@@ -2403,5 +2546,29 @@ onMounted(loadProfile)
   .wide-field { grid-column: auto; }
   .create-page .panel-head { flex-wrap: wrap; gap: 6px; }
   .team-list .team-list-item { grid-template-columns: 64px minmax(0, 1fr) auto; padding: 4px 6px; gap: 6px; }
+}
+.draft-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:12px 0; }
+.mobile-summary { display:none }
+@media(max-width:599px) {
+ .mobile-step-nav { display:grid; grid-template-columns:repeat(4,1fr); gap:3px; }
+ .mobile-step-nav button { background:var(--panel-solid); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:3px; font-size:13px; min-height:44px; }
+ .mobile-step-nav [aria-current] { background:var(--accent); color:var(--ink); }
+ .create-page { padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
+ .create-layout { display:flex; flex-direction:column }
+ .create-layout > * { width:100%; order:initial; }
+ .create-layout:not([data-step="1"]) .form-grid > .panel:first-child,
+ .create-layout:not([data-step="2"]) .rule-config-panel,
+ .create-layout:not([data-step="2"]):not([data-step="3"]) .divisions-panel,
+ .create-layout:not([data-step="3"]) .create-main > section:not(.form-grid,.divisions-panel),
+ .create-layout:not([data-step="3"]) .creation-rail > section:not(.creation-overview),
+ .create-layout:not([data-step="4"]) .creation-overview,
+ .create-page .match-submit-action { display:none; }
+ .create-layout .creation-rail { position:static; order:2; }
+ .create-layout[data-step="2"] :deep(.division-players-label),
+ .create-layout[data-step="2"] :deep(.division-manual-section),
+ .create-layout[data-step="3"] :deep(.division-form-panel > :is(.division-rule-grid,.division-knockout-rule,.division-round-rule-panel)) { display:none; }
+ .mobile-summary { display:block; overflow-wrap:anywhere; }
+ .mobile-actions { display:flex; position:fixed; z-index:25; bottom:0; left:0; right:0; padding:10px 14px calc(10px + env(safe-area-inset-bottom)); gap:10px; background:var(--panel-solid); border-top:1px solid var(--line); }
+ .mobile-actions .primary-action { flex:1 }
 }
 </style>

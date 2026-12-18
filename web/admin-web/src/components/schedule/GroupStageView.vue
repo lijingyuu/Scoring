@@ -64,6 +64,7 @@
 
         <!-- 积分榜 -->
         <div class="standing-section">
+          <MobileStandings :rows="getGroupStandingsList(group)" :columns="standingColumns" />
           <div v-if="getGroupStandingsList(group).length" class="table-wrap standings-table-wrap">
             <table class="standings-table">
               <thead>
@@ -161,6 +162,7 @@
 </template>
 
 <script setup>
+import MobileStandings from './MobileStandings.vue'
 import { computed, ref } from 'vue'
 import MatchCard from './MatchCard.vue'
 import KnockoutPreviewModal from '../manage/KnockoutPreviewModal.vue'

@@ -15,7 +15,7 @@
         </tr>
       </thead>
       <tbody>
-        <tr v-for="item in items" :key="item.id">
+        <tr v-for="item in items" :key="item.id" @click="openCard($event, item)">
           <td class="name-cell">
             <div class="event-title">
               <div class="sport-icon" :class="{ volley: item.sportType === 1 }">
@@ -53,8 +53,14 @@
 
 <script setup>
 import UiIcon from './UiIcon.vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 
+const router = useRouter()
+function openCard(event, item) {
+  if (!event.target.closest('a,button') && window.matchMedia('(max-width:599px)').matches) {
+    router.push('/tournaments/' + item.id + '/schedule')
+  }
+}
 defineEmits(['sort'])
 defineProps({
   descending: Boolean,
@@ -126,5 +132,9 @@ tbody tr:hover { background: rgba(var(--accent-rgb),.035); }
   .event-state { order: -1; margin-left: auto; }
   .actions { width: 100%; }
   .actions > div { justify-content: flex-start; border-top: 1px dashed var(--line); padding-top: 6px; gap: 18px; }
+}
+@media(max-width:599px) {
+ .actions :deep(.text-action) { display:inline-flex; align-items:center; min-height:44px; }
+ tbody tr { cursor:pointer; }
 }
 </style>

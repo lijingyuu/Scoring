@@ -4,7 +4,7 @@
       <section class="intro">
         <div class="brand-link"><img src="/eunomia.svg" width="38" height="38" alt=""><strong>Eunomia</strong></div>
         <h1>赛事工作台</h1>
-        <p>在电脑上编排赛程、管理队伍、核对赛果。<br>现场执裁与计分，请使用微信小程序。</p>
+        <p>编排赛程、管理队伍、核对赛果。<br>现场执裁与计分，请使用微信小程序。</p>
       </section>
       <section class="auth-panel">
         <h2>{{ mode === 'register' ? '创建账号' : '登录工作台' }}</h2>
@@ -36,6 +36,7 @@
         </div>
 
         <form v-else class="form-stack" @submit.prevent="submit">
+          <p class="phone-note" v-if="mode === 'login'">仅使用微信登录过？请在另一台设备打开工作台，用微信扫码进入原账号。新注册的账号不会合并原赛事。</p>
           <label>
             <span>用户名</span>
             <input v-model.trim="form.username" autocomplete="username" required placeholder="3–32 位字母、数字或下划线" />
@@ -71,7 +72,7 @@ import { fetchMe, passwordLogin, pcLoginStatus, pcQrCode, register, setToken } f
 const POLL_INTERVAL_MS = 1500
 
 const router = useRouter()
-const mode = ref('wechat')
+const mode = ref(window.matchMedia('(max-width: 599px)').matches ? 'login' : 'wechat')
 const loading = ref(false)
 const revealed = ref(false)
 const error = ref('')
@@ -224,6 +225,12 @@ async function submit() {
 </script>
 
 <style scoped>
+.phone-note { display:none; }
+@media(max-width:599px) {
+  .phone-note { display:block; color:var(--muted); font-size:13px; }
+  .auth-panel .three-tabs button { height:44px; }
+  .auth-panel .primary-action { min-height:48px; }
+}
 .auth-shell {
   min-height: 100dvh;
   display: grid;

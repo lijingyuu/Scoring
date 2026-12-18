@@ -17,7 +17,7 @@
       </div>
     </div>
     <p v-if="!disabled && roster.length" class="slot-guide">
-      选中签位后从名单填入，再点已选签位可清空。<span v-if="placedCount > 0">在名单中选择已有签位的选手可直接交换。</span>
+      点击签位后从名单填入。<span v-if="placedCount > 0">在名单中选择已有签位的选手可直接交换。</span>
     </p>
     <div class="draw-board" :class="{ 'has-roster': !disabled && roster.length }">
       <div class="draw-match-grid">
@@ -54,7 +54,10 @@
       </div>
 
       <p v-if="!disabled && !roster.length" class="muted">请先录入参赛名单，再安排签位。</p>
-      <div v-if="!disabled && roster.length" class="draw-palette">
+      <div v-if="picking && !disabled && roster.length" class="palette-shade" aria-hidden="true" @click="picking = false"></div>
+      <div @keydown.esc="picking = false" v-if="!disabled && roster.length" class="draw-palette" :class="{ picking }">
+        <button type="button" class="close-palette" @click="picking = false">完成</button>
+        <button type="button" class="clear-slot" @click="clearSlot">清空当前签位</button>
         <div class="draw-palette-head">
           <strong aria-live="polite">调整 {{ activeSlotLabel }}</strong>
           <button class="ghost-action small" type="button" :aria-expanded="!paletteCollapsed" @click="paletteCollapsed = !paletteCollapsed">
@@ -143,6 +146,14 @@ const paletteItems = computed(() => {
 
 // —— 面板折叠 & 一键清空（两段式确认，防误触） ——
 const paletteCollapsed = ref(false)
+const picking = ref(false)
+function clearSlot() {
+  if (props.disabled) return
+  const next = props.modelValue.slice()
+  next[activeSlot.value] = DRAW_SLOT_EMPTY
+  emit('update:modelValue', next)
+  picking.value = false
+}
 const clearArmed = ref(false)
 let clearDisarmTimer = null
 
@@ -222,6 +233,13 @@ function slotClass(index) {
 
 function onSlotClick(index) {
   if (props.disabled) return
+  if (window.matchMedia('(max-width:599px)').matches) {
+    activeSlot.value = index
+    paletteCollapsed.value = false
+    search.value = ''
+    picking.value = true
+    return
+  }
   if (activeSlot.value === index) {
     // 再点一次：清空该签位（保留高亮，方便直接重填）
     const next = props.modelValue.slice()
@@ -289,7 +307,8 @@ function assign(key) {
   next[activeSlot.value] = key
   search.value = ''
   emit('update:modelValue', next)
-  advanceFrom(next, activeSlot.value + 1)
+  if (picking.value) picking.value = false
+  else advanceFrom(next, activeSlot.value + 1)
 }
 
 function assignBye() {
@@ -297,7 +316,8 @@ function assignBye() {
   const next = props.modelValue.slice()
   next[activeSlot.value] = DRAW_SLOT_BYE
   emit('update:modelValue', next)
-  advanceFrom(next, activeSlot.value + 1)
+  if (picking.value) picking.value = false
+  else advanceFrom(next, activeSlot.value + 1)
 }
 
 // —— 场次卡片定位（供父级“去处理”跳转） ——
@@ -608,5 +628,21 @@ function fillRandom() {
   .draw-palette {
     position: static;
   }
+}
+.palette-shade,.close-palette,.clear-slot { display:none }
+@media(max-width:599px) {
+  .palette-shade { display:block; position:fixed; inset:0; z-index:74; background:rgb(0 0 0 / 45%); touch-action:none; }
+  .draw-board .draw-palette:not(.picking), .draw-palette-head button { display:none }
+  .draw-board .draw-palette.picking {
+    display:flex; flex-direction:column; position:fixed; inset:auto 0 0; z-index:75;
+    max-height:75dvh; padding:16px 16px calc(16px + env(safe-area-inset-bottom));
+    border-radius:18px 18px 0 0; background:var(--panel-solid);
+    overflow:auto; overscroll-behavior:contain;
+  }
+  .picking .draw-palette-grid { max-height:40dvh; overflow:auto; }
+  .close-palette,.clear-slot { display:block; color:var(--accent); background:transparent; border:none; min-height:44px; }
+  .clear-slot { order:4; color:var(--danger); }
+  .close-palette { position:absolute; top:5px; right:14px; }
+  .palette-tile { min-height:48px }
 }
 </style>

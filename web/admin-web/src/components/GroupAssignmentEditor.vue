@@ -74,6 +74,10 @@
                   第 {{ target + 1 }} 组
                 </option>
               </select>
+              <select v-if="placedCount > 1" aria-label="交换选手" @change="swap(key, $event.target.value)">
+                <option value="" selected disabled>交换位置</option>
+                <option v-for="other in groupMembers.filter(k => k !== key)" :key="other" :value="other">{{ labelOf(other) }}</option>
+              </select>
             </div>
           </div>
         </div>
@@ -168,6 +172,12 @@ function toggleMember(key, groupIndex) {
   if (props.disabled) return
   activeGroup.value = groupIndex
   editing.value = editing.value === key ? null : key
+}
+
+function swap(first, second) {
+  if (props.disabled || !groupMembers.value.includes(second)) return
+  emitGroups(groups.value.map(group => group.map(k => k === first ? second : k === second ? first : k)))
+  editing.value = null
 }
 
 function move(source, index, target, position) {
@@ -476,5 +486,10 @@ onUnmounted(() => clearTimeout(clearDisarmTimer))
 }
 .group-palette input {
   margin-top: 8px;
+}
+.member-tools select[aria-label="交换选手"] { grid-column:1/-1; width:100%; }
+@media(max-width:599px) {
+  .member-tools button,.group-member-name,.group-member-remove { min-height:44px; }
+  .member-tools { flex-wrap:wrap; }
 }
 </style>

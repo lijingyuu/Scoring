@@ -11,6 +11,7 @@
       </div>
 
       <div class="standing-section">
+          <MobileStandings :rows="standingsList" :columns="standingColumns" />
         <div v-if="standingsList.length" class="table-wrap standings-table-wrap">
           <table class="standings-table">
             <thead>
@@ -92,6 +93,7 @@
 </template>
 
 <script setup>
+import MobileStandings from './MobileStandings.vue'
 import { computed } from 'vue'
 import MatchCard from './MatchCard.vue'
 import {

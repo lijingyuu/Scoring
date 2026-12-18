@@ -1,7 +1,10 @@
 <template>
   <div class="app-shell">
     <AppHeader :nickname="profile?.nickname || '工作台用户'" @logout="logout" />
-    <main class="content lobby">
+    <main v-show="!accountOpen" class="content lobby">
+      <button v-if="recent" class="recent" @click="router.push('/tournaments/' + recent.id + '/schedule')">
+        <span>最近访问</span><strong>{{ recent.name }}</strong><UiIcon name="right" />
+      </button>
       <section class="lobby-hero">
         <h1>赛事大厅</h1>
         <form role="search" @submit.prevent="runSearch">
@@ -52,7 +55,7 @@
         <div v-if="loading || searching" class="loading" role="status">正在加载赛事…</div>
         <TournamentTable v-else :items="visibleItems" :empty-text="emptyText" :descending="descending" @sort="descending = !descending">
           <template #actions="{ item }">
-            <template v-if="!searchMode && current === 'created'">
+            <template v-if="!searchMode && current === 'created' && Number(item.status) !== 2">
               <button v-if="canAdjustDraw(item)" class="text-action" type="button" @click="openDrawSlots(item)">调整签位</button>
               <button v-if="canAdjustGroups(item)" class="text-action" type="button" @click="openGroupAssignments(item)">调整分组</button>
             </template>
@@ -75,6 +78,19 @@
       </section>
     </main>
 
+    <main v-if="accountOpen" class="content lobby">
+      <section class="panel personal">
+        <UiIcon name="user" :size="34" />
+        <h1>{{ profile?.nickname || '工作台用户' }}</h1>
+        <p>{{ profile?.profileCompleted ? '资料已完善' : '请在小程序「我的」完善资料' }}</p>
+        <button class="ghost-action" @click="logout">退出登录</button>
+      </section>
+    </main>
+    <nav class="phone-tabs" aria-label="工作台导航">
+      <button :aria-pressed="!accountOpen" @click="accountOpen = false"><UiIcon name="court"/>赛事大厅</button>
+      <RouterLink to="/create"><UiIcon name="plus"/>创建比赛</RouterLink>
+      <button :aria-pressed="accountOpen" @click="accountOpen = true"><UiIcon name="user"/>我的</button>
+    </nav>
     <ConfirmDialog
       :visible="!!pendingUnarchive"
       title="确认取消归档"
@@ -92,8 +108,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { RouterLink, useRouter, onBeforeRouteLeave } from 'vue-router'
 import {
   clearToken,
   fetchArchivedTournaments,
@@ -285,7 +301,43 @@ async function confirmUnarchive() {
   }
 }
 
-onMounted(loadHome)
+const accountOpen = ref(false)
+const recent = ref(null)
+const phoneQuery = window.matchMedia('(max-width:599px)')
+function resetAccount() { accountOpen.value = false }
+function storageKey() { return 'eunomia.last.' + profile.value.id }
+onBeforeRouteLeave(to => {
+  if (!profile.value?.id) return
+  const id = to.params.id
+  try {
+    if (id && to.path.endsWith('/schedule')) localStorage.setItem(storageKey(), String(id))
+    const state = { current: current.value, status: status.value, sport: sport.value, descending: descending.value,
+      page: page.value, y: window.scrollY, query: searchMode.value ? query.value : '' }
+    if (id) sessionStorage.setItem(storageKey(), JSON.stringify(state))
+  } catch { /* 浏览器禁用存储时仍允许跳转 */ }
+})
+onMounted(async () => {
+  phoneQuery.addEventListener('change', resetAccount)
+  await loadHome()
+  if (!profile.value?.id) return
+  try {
+    const id = localStorage.getItem(storageKey())
+    recent.value = [...created.value, ...favorites.value].find(item => String(item.id) === id)
+    const state = JSON.parse(sessionStorage.getItem(storageKey()))
+    sessionStorage.removeItem(storageKey())
+    if (!state || !tabs.value.some(t => t.id === state.current)) return
+    current.value = state.current
+    if (state.query) { keyword.value = state.query; await runSearch() }
+    status.value = state.status
+    sport.value = state.sport
+    descending.value = state.descending
+    await nextTick()
+    page.value = Math.min(state.page, pages.value)
+    await nextTick()
+    window.scrollTo(0, state.y)
+  } catch { /* 没有可恢复的本机状态 */ }
+})
+onUnmounted(() => phoneQuery.removeEventListener('change', resetAccount))
 </script>
 
 <style scoped>
@@ -377,5 +429,19 @@ footer span:first-child { margin-right: auto; }
   .filters select { font-size: 13px; padding: 0 1px; }
   .filters select { flex: 1; }
   .library-head, footer { padding-inline: 12px; }
+}
+.phone-tabs,.recent { display:none; }
+.personal { display:grid; gap:16px; justify-items:center; padding-block:40px; }
+@media(max-width:599px) {
+  .lobby { padding-bottom:calc(90px + env(safe-area-inset-bottom)); }
+  .phone-tabs { position:fixed; inset:auto 0 0; z-index:30; display:flex; padding:6px 8px calc(6px + env(safe-area-inset-bottom)); background:var(--panel-solid); border-top:1px solid var(--line); }
+  .phone-tabs > * { flex:1; display:grid; justify-items:center; align-content:center; gap:3px; color:var(--muted); font-size:13px; background:none; border:0; min-height:50px; }
+  .phone-tabs [aria-pressed=true] { color:var(--accent); font-weight:700; }
+  .recent { display:flex; align-items:center; width:100%; gap:10px; min-height:48px; padding:10px; background:var(--panel-solid); border:1px solid var(--line); color:var(--text); border-radius:10px; margin-bottom:12px; }
+  .recent span { color:var(--accent); font-size:13px; flex:none; }
+  .recent strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-right:auto; }
+  .lobby-hero { padding:12px; }
+  .lobby-hero h1 { margin-bottom:10px; font-size:20px; }
+  .lobby-hero button,.filters button { min-height:44px; }
 }
 </style>
