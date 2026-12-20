@@ -105,14 +105,14 @@ function sourceNodesFor(target, previousNodes) {
   return previousNodes.filter((node) => Math.floor(getMatchIndex(node.match) / 2) === targetIndex)
 }
 
-function fallbackCenter(matchOrder, roundOrder, cardHeight = KNOCKOUT_BRACKET_LAYOUT.cardHeight) {
+function fallbackCenter(matchOrder, roundOrder, cardHeight, firstRoundGap) {
   const firstCenter = KNOCKOUT_BRACKET_LAYOUT.firstMatchTop + cardHeight / 2
-  const firstRoundStep = cardHeight + KNOCKOUT_BRACKET_LAYOUT.firstRoundGap
+  const firstRoundStep = cardHeight + firstRoundGap
   const sourceSpan = 2 ** roundOrder
   return firstCenter + (matchOrder * sourceSpan + (sourceSpan - 1) / 2) * firstRoundStep
 }
 
-function addConnectorSegments(target, sourceNodes, segments, cardWidth = KNOCKOUT_BRACKET_LAYOUT.cardWidth) {
+function addConnectorSegments(target, sourceNodes, segments, cardWidth, columnGap) {
   if (!sourceNodes.length) return
 
   const targetCenter = target.center
@@ -130,7 +130,7 @@ function addConnectorSegments(target, sourceNodes, segments, cardWidth = KNOCKOU
   }
 
   const sortedSources = [...sourceNodes].sort((left, right) => left.center - right.center)
-  const branchX = target.left - KNOCKOUT_BRACKET_LAYOUT.columnGap / 2
+  const branchX = target.left - columnGap / 2
   const firstSource = sortedSources[0]
   const lastSource = sortedSources[sortedSources.length - 1]
 
@@ -167,6 +167,8 @@ export function buildKnockoutBracketLayout(matches, options = {}) {
   const cardHeight = Number(options?.cardHeight) || KNOCKOUT_BRACKET_LAYOUT.cardHeight
   const cardWidth = Number(options?.cardWidth) || KNOCKOUT_BRACKET_LAYOUT.cardWidth
 
+  const columnGap = options.columnGap ?? KNOCKOUT_BRACKET_LAYOUT.columnGap
+  const firstRoundGap = options.firstRoundGap ?? KNOCKOUT_BRACKET_LAYOUT.firstRoundGap
   const normalMatches = (Array.isArray(matches) ? matches : []).filter((match) => (
     getRoundNum(match) > 0 && !isThirdPlaceMatch(match)
   ))
@@ -184,7 +186,7 @@ export function buildKnockoutBracketLayout(matches, options = {}) {
     .map(([roundNum, roundMatches], columnIndex) => ({
       roundNum,
       columnIndex,
-      left: KNOCKOUT_BRACKET_LAYOUT.boardPaddingX + columnIndex * (cardWidth + KNOCKOUT_BRACKET_LAYOUT.columnGap),
+      left: KNOCKOUT_BRACKET_LAYOUT.boardPaddingX + columnIndex * (cardWidth + columnGap),
       matches: sortMatches(roundMatches),
     }))
 
@@ -198,7 +200,7 @@ export function buildKnockoutBracketLayout(matches, options = {}) {
       const sourceNodes = sourceNodesFor({ id: getMatchId(match), match }, previousNodes)
       const center = sourceNodes.length
         ? sourceNodes.reduce((total, source) => total + source.center, 0) / sourceNodes.length
-        : fallbackCenter(matchOrder, round.columnIndex, cardHeight)
+        : fallbackCenter(matchOrder, round.columnIndex, cardHeight, firstRoundGap)
       return {
         id: getMatchId(match),
         match,
@@ -232,7 +234,7 @@ export function buildKnockoutBracketLayout(matches, options = {}) {
     const previousNodes = nodesByRound.get(previousRound.roundNum) || []
     const currentNodes = nodesByRound.get(round.roundNum) || []
     for (const target of currentNodes) {
-      addConnectorSegments(target, sourceNodesFor(target, previousNodes), segments, cardWidth)
+      addConnectorSegments(target, sourceNodesFor(target, previousNodes), segments, cardWidth, columnGap)
     }
   }
 

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { buildClassicBracket, describeMatch, baseScale } from '../src/utils/bracketPresentation.js'
 import {
   buildKnockoutBracketLayout,
   clampBracketScale,
@@ -42,6 +43,32 @@ console.log('Testing bracketLayout...')
   const thirdPlaceNode = layout.nodes.find((n) => isThirdPlaceMatch(n.match))
   assert.ok(thirdPlaceNode, 'Should have third place node')
   assert.ok(thirdPlaceNode.top > 0, 'Third place node top should be positioned')
+
+  assert.equal(baseScale(false), 0.58)
+  assert.equal(baseScale(true), 0.72)
+  const reversed = buildClassicBracket([
+    { ...mockMatches[0], status: 2, winnerId: 'p2', nextMatchSlot: 'right' },
+    { ...mockMatches[1], status: 1, nextMatchSlot: 'left', leftGameWins: 1, rightGameWins: 0 },
+    { ...mockMatches[2], leftPlayerId: null, rightPlayerId: 'p2' },
+    mockMatches[3],
+  ])
+  assert.deepEqual(reversed.paths.map(p => [p.id, p.slot, p.advanced]), [
+    ['m1', 'right', true], ['m2', 'left', false],
+  ])
+  const elbows = reversed.paths.map(path => {
+    const [move, , , horizontal, elbow, vertical, , last] = path.d.split(' ')
+    assert.deepEqual([move, horizontal, vertical, last], ['M', 'H', 'V', 'H'])
+    return elbow
+  })
+  assert.notEqual(elbows[0], elbows[1], '反向签位的两段竖线不能重叠')
+  const pending = describeMatch(reversed.nodes.find(n => n.id === 'm3'), new Map([['p2', '王宁']]))
+  assert.equal(pending.people[0].name, 'S2 胜者')
+  assert.equal(pending.people[1].name, '王宁')
+  const bye = buildClassicBracket([
+    { ...mockMatches[0], leftPlayerId: null, status: 2, winnerId: 'p2' },
+    { ...mockMatches[2], leftPlayerId: 'p2' },
+  ])
+  assert.ok(bye.nodes[0].bye && bye.paths[0].advanced)
 
   // Participant name tests
   const playerMap = new Map([['p1', 'Alice / Bob'], ['p2', 'Charlie / David']])

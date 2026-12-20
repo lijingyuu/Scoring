@@ -224,31 +224,25 @@
               @click-match="handleMatchClick" />
           </div>
         </section>
-        <!-- 赛制 0：纯淘汰赛 -->
-        <template v-if="effectiveTournamentType === 0">
-          <section v-if="bracketMatches.length" class="panel bracket-panel" :class="{ 'bracket-fullscreen': bracketFullscreen }" v-show="!mobileBracketMode">
-            <div class="panel-head">
-              <h2>淘汰赛晋级对阵图</h2>
-
-              <span class="muted">拖动平移，滚轮缩放。点击已完赛场次查看战报。</span>
-            </div>
-            <div v-if="compact" class="diagram-tools">
-              <button type="button" class="ghost-action small" @click="showDiagram = false; bracketFullscreen = false">轮次列表</button>
-              <button type="button" class="ghost-action small" @click="bracketFullscreen = !bracketFullscreen">{{ bracketFullscreen ? '退出全屏' : '全屏查看' }}</button>
-            </div>
+        <div v-if="currentStage === 'knockout' && bracketMatches.length && !mobileBracketMode"
+          ref="bracketSlot" class="bracket-slot">
+          <section class="bracket-panel" :class="{ 'bracket-fullscreen': bracketFullscreen }">
             <KnockoutBracket
-              :matches="bracketMatches"
-              :players="currentPlayers"
-              :is-team-match="isTeamMatch"
-              :is-volleyball="isVolleyball"
-              :repairable="isTeamRepairTournament"
+              :key="tournamentId + '/' + activeDivisionId"
+              v-model:fullscreen="bracketFullscreen"
+              :matches="bracketMatches" :players="currentPlayers"
+              :division-name="activeDivision?.name || activeDivision?.divisionName"
+              :live-by-id="liveById" :live-updated="liveUpdated" :live-error="liveError"
+              :can-view-live="!isArchived && (isCreator || tournament.refereeRole === 'ADMIN')"
+              :compact="compact" :repairable="isTeamRepairTournament"
+              @back-live="openLiveBoard" @back-list="showDiagram = bracketFullscreen = false"
               @click-match="handleMatchClick"
             />
           </section>
-          <div v-else class="panel empty-state">
-            暂无淘汰赛对阵数据
-          </div>
-        </template>
+        </div>
+        <div v-if="effectiveTournamentType === 0 && !bracketMatches.length" class="panel empty-state">
+          暂无淘汰赛对阵数据
+        </div>
 
         <!-- 赛制 1：小组 + 淘汰赛 -->
         <template v-else-if="effectiveTournamentType === 1">
@@ -274,25 +268,7 @@
 
           <!-- 淘汰赛标签 -->
           <div v-show="activeStage === 'knockout'">
-            <section v-if="bracketMatches.length" class="panel bracket-panel" :class="{ 'bracket-fullscreen': bracketFullscreen }" v-show="!mobileBracketMode">
-              <div class="panel-head">
-                <h2>淘汰赛晋级对阵图</h2>
-                <span class="muted">拖动平移，滚轮缩放。点击已完赛场次查看战报。</span>
-              </div>
-              <div v-if="compact" class="diagram-tools">
-              <button type="button" class="ghost-action small" @click="showDiagram = false; bracketFullscreen = false">轮次列表</button>
-              <button type="button" class="ghost-action small" @click="bracketFullscreen = !bracketFullscreen">{{ bracketFullscreen ? '退出全屏' : '全屏查看' }}</button>
-            </div>
-            <KnockoutBracket
-                :matches="bracketMatches"
-                :players="currentPlayers"
-                :is-team-match="isTeamMatch"
-                :is-volleyball="isVolleyball"
-                :repairable="isTeamRepairTournament"
-                @click-match="handleMatchClick"
-              />
-            </section>
-            <div v-else class="panel empty-state">
+            <div v-if="!bracketMatches.length" class="panel empty-state">
               <div class="empty-bracket-prompt">
                 <h3>淘汰赛尚未生成</h3>
                 <p>待小组赛全部完赛并决出出线名单后，淘汰赛对阵将在此展示。</p>
@@ -395,7 +371,8 @@
 
 <script setup>
 import { rememberVisit } from '../utils/recentTournaments'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useBracketLive } from '../composables/useBracketLive'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
 import TournamentNav from '../components/TournamentNav.vue'
@@ -652,6 +629,30 @@ const bracketMatches = computed(() => {
   return Array.isArray(bracketData.value?.matches) ? bracketData.value.matches : []
 })
 
+const bracketSlot = ref(null)
+const { liveById, updated: liveUpdated, error: liveError } = useBracketLive({
+  tournamentId, divisionId: activeDivisionId, matches: bracketMatches,
+  enabled: computed(() => canViewLiveBoard.value && currentStage.value === 'knockout'
+    && !manageExpanded.value && !filterActive.value && !mobileBracketMode.value && !!bracketMatches.value.length),
+  onResultsChanged: () => loadScheduleData(false, true),
+})
+
+function openLiveBoard() {
+  router.push({
+    path: '/tournaments/' + encodeURIComponent(tournamentId.value),
+    query: { view: 'live', divisionId: activeDivisionId.value },
+  })
+}
+
+watch([() => route.query.view, () => !!bracketMatches.value.length, activeDivisionId], async ([view, ready]) => {
+  if (view !== 'bracket' || !ready || effectiveTournamentType.value === 2) return
+  activeStage.value = 'knockout'
+  rankings.value = filterActive.value = false
+  showDiagram.value = true
+  await nextTick()
+  if (bracketSlot.value) window.scrollTo(0, document.documentElement.scrollHeight)
+}, { flush: 'post' })
+
 const hasAnyData = computed(() => {
   return bracketMatches.value.length > 0 || (groupsData.value?.groups?.length ?? 0) > 0
 })
@@ -830,6 +831,11 @@ function setManageView(expanded) {
 }
 
 function selectStage(stage) {
+  if (route.query.view === 'bracket' && stage !== 'knockout') {
+    const query = { ...route.query }
+    delete query.view
+    router.replace({ query })
+  }
   activeStage.value = stage
   rankings.value = false
   showDiagram.value = false
@@ -1084,6 +1090,17 @@ onUnmounted(() => {
 .manage-stack :deep(.table-wrap) { overflow: auto; }
 .manage-stack :deep(.manage-block-head .muted) { font-size: 13px; }
 .manage-stack :deep(.referee-password-grid) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 224px),1fr)); }
+.bracket-slot { overflow-anchor: none; height: calc(100dvh - var(--header-height) - 12px); min-height: 330px; }
+.bracket-panel { height: 100%; }
+.bracket-fullscreen { position: fixed; inset: 0; z-index: 90; height: 100dvh; border: 0; border-radius: 0; }
+:global(html:has(.bracket-fullscreen)) { overflow: hidden; }
+@media (min-width: 600px) {
+  .schedule-content:has(.bracket-slot) { max-width: none; padding-bottom: 6px; }
+  .bracket-slot { margin-inline: calc(12px - var(--gutter)); }
+}
+@media (max-width: 599px) {
+  .bracket-slot { height: calc(100dvh - 150px); }
+}
 .schedule-main-view :deep(.groups-grid) {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 510px), 1fr));
   align-items: start;
@@ -1116,8 +1133,6 @@ onUnmounted(() => {
 }
 .schedule-main-view :deep(.group-round-title) { font-size: 14px; color: var(--heading); }
 .schedule-main-view :deep(.banner-text p) { font-size: 13px; }
-.schedule-main-view :deep(.bracket-viewport) { height: clamp(380px, 60vh, 840px); }
-.schedule-main-view :deep(.bracket-controls) { box-shadow: 0 4px 12px rgba(0,0,0,.12); }
 .schedule-shell :deep(.round-matches-grid), .schedule-shell :deep(.group-match-cards) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 216px), 1fr));
 }
@@ -1140,7 +1155,6 @@ onUnmounted(() => {
   .schedule-shell :deep(.member-row input) { min-width: 0; }
   .schedule-shell :deep(.message-modal) { max-width: calc(100vw - 24px); }
   .schedule-shell :deep(.drawer-body) { padding: 14px; }
-  .schedule-shell :deep(.bracket-controls) { right: 6px; bottom: 6px; }
 }
 @media (max-width: 599px) {
   .schedule-content { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
@@ -1163,15 +1177,10 @@ onUnmounted(() => {
   .show-rankings :deep(.group-matches-section),
   .show-rankings :deep(.matches-panel) { display:none; }
   .stage-nav-bar .stage-tab-btn { padding-inline:3px; min-width:0; }
-  .diagram-tools { display:flex; justify-content:space-between; margin-bottom:8px; }
-  .bracket-panel :deep(.bracket-viewport) { touch-action:none; }
-  .bracket-fullscreen :deep(.bracket-viewport) { flex:1; min-height:0; height:auto!important; }
   .mobile-round-list { display: grid; gap: 12px; }
   .mobile-round { display: grid; gap: 8px; }
   .mobile-round h3 { margin: 4px 0; }
   .mobile-bracket-toggle { display: inline-flex; }
-  .bracket-fullscreen { position: fixed; z-index: 100; inset: 0; display: flex; flex-direction: column; margin: 0; border-radius: 0; padding: 12px; background: var(--bg, white); }
-  .bracket-fullscreen .bracket-viewport { flex: 1; height: auto !important; min-height: 0; }
   .schedule-shell :deep(.modal-overlay) { padding: 0; align-items: stretch; }
   .schedule-shell :deep(.message-modal) { width: 100%; max-width: none; max-height: 100dvh; margin: 0; overflow-y: auto; border-radius: 0; }
   .schedule-shell :deep(.drawer-overlay) { padding: 0; }

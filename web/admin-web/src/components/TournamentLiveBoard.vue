@@ -23,6 +23,8 @@
         <div v-else class="counters"><span>未完赛 <b>{{ stageRows.length - completed }}</b></span></div>
         <div class="board-tools">
           <button class="text-action" type="button" @click="openCourtList">安排场地</button>
+          <RouterLink v-if="tournamentType === 0 || (tournamentType === 1 && snapshot.knockoutGenerated)"
+            class="text-action" :to="{ ...scheduleRoute, query: { ...scheduleRoute.query, view: 'bracket' } }">对阵晋级图</RouterLink>
           <RouterLink v-if="!error" class="text-action" target="_blank" rel="noopener"
             :to="{ name: 'display', params: { id: tournamentId }, query: { divisionId } }">赛事大屏 ↗</RouterLink>
           <PhoneEntry :tournament-id="tournamentId" :division-id="divisionId"
