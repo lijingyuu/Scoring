@@ -2090,6 +2090,7 @@ PUT /api/v1/matches/{id}/team-items/{itemCode}/void  🔒
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/v1/tournaments/{id}/divisions` | 组别摘要列表（id/name/sortOrder/status/tournamentType/playerCount/entryPlayerCount/进度；playerCount 为参赛方数，entryPlayerCount 为每参赛方人数） |
+| POST | `/api/v1/tournaments/{id}/matches/{matchId}/force-release` | 创建者或 ADMIN 确认后立即释放空闲满 40 秒的当前会话，主后端写入 |
 | PUT | `/api/v1/tournaments/{id}/matches/{matchId}/court` | 创建者或 ADMIN 安排、修改或清空单场场地号，主后端写入 |
 | GET | `/api/v1/tournaments/{id}/divisions/{divisionId}/live` | 羽毛球个人单打现场只读摘要（创建者或 ADMIN），含 serverTime、knockoutGenerated、fixtures 和 matches |
 | GET | `/api/v1/tournaments/{id}/divisions/{divisionId}/display` | 赛事投影白名单（仅未归档赛事的创建者或 ADMIN），当前阶段赛程、比分、正式赛果和进度 |
@@ -2114,9 +2115,13 @@ PUT /api/v1/matches/{id}/team-items/{itemCode}/void  🔒
 - `state` 为 UPCOMING、READY、LIVE、BREAK、PENDING、FINISHED 或 RETIRED，分别表示未开始、准备中、记分中、间歇、赛果待确认、已完赛和退赛。仅正式结果计入完赛数。小组赛或循环赛完赛且无待裁定同分时提供 `standings[]`（groupNo、name、rank、qualified）。
 - 断网保留最后成功的快照和时间。权限丢失、归档或组别失效时立即清屏。后续发布需将 www 对应的 GET 路由指向具备该接口的后端，保留鉴权并禁用缓存。
 
+**管理员释放执裁权**
+
+`POST /api/v1/tournaments/{id}/matches/{matchId}/force-release` 提交 `{"version":"…"}`，原样使用现场摘要或执裁会话列表中的版本。成功返回 `data.pending=false`，所有受支持协议立即清锁。旧设备下一次心跳返回 `success=false`。未授权管理或跨赛事返回 403，空闲不足 40 秒、执裁状态变化、过期或已完赛返回 409。刷新后重新确认，禁止自动重试旧版本。旧协议 180 秒自动释放仍等待有效心跳。
+
 **场地号与晋级确认（R5）**
 
-`PUT /api/v1/tournaments/{id}/matches/{matchId}/court` 需登录，提交 `{"courtNo":3}` 或 `{"courtNo":null}`。成功返回标准空数据响应。缺字段、非整数、超出 1～999 或场次归属错误返回 400，未登录 401，非创建者且无 ADMIN 授权 403，已归档、轮空、团体子场、已记分、终局或已结算返回 409。允许重复使用同一场地。接场无得分可改，撤销到零不可改。团体赛只为父场安排，子场得分或完赛后锁定。正式重开保留同一赛程位置的场地并重新核验，重排受影响的签位清空，重建场次不继承。修改不刷新执裁会话、空闲时间或撤销释放申请。
+`PUT /api/v1/tournaments/{id}/matches/{matchId}/court` 需登录，提交 `{"courtNo":3}` 或 `{"courtNo":null}`。成功返回标准空数据响应。缺字段、非整数、超出 1～999 或场次归属错误返回 400，未登录 401，非创建者且无 ADMIN 授权 403，已归档、轮空、团体子场、已记分、终局或已结算返回 409。允许重复使用同一场地。接场无得分可改，撤销到零不可改。团体赛只为父场安排，子场得分或完赛后锁定。正式重开保留同一赛程位置的场地并重新核验，重排受影响的签位清空，重建场次不继承。修改不刷新执裁会话或空闲时间。
 
 `groups`、`bracket` 的场次、`GET /api/v1/matches/{id}/record` 和 `live.fixtures[]` 增加可选 `courtNo`，无值时为空或省略。管理用户的分组、签表场次可含 `courtLocked:true`，用于提示未正式结算但已有得分或终局记录，写接口始终重新核验。
 

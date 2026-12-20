@@ -194,6 +194,15 @@ class TournamentLiveLifecycleIntegrationTest {
                         .header("X-Match-Lock-Token", LOCK_TOKEN)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(finish)))
+                .andExpect(status().isForbidden());
+        grant(tournamentId, "replacement", "SCORER");
+        assertTrue(sessionPost("matches/" + match.getId() + "/lock", "replacement", null,
+                Map.of("lockToken", "replacement-token"), 200).get("success").asBoolean());
+        mockMvc.perform(put("/api/v1/matches/{id}/finish", match.getId())
+                        .header("Authorization", "Bearer replacement")
+                        .header("X-Match-Lock-Token", "replacement-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(finish)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
 
@@ -535,7 +544,7 @@ class TournamentLiveLifecycleIntegrationTest {
     }
 
     @Test
-    void legacyPendingIsCancelledByNewActionButNotRetryOrInitialisation() throws Exception {
+    void legacyReleaseRejectsStaleConfirmationAndImmediatelyBlocksOldWrites() throws Exception {
         String t = createTournament(singlesRequest());
         String d = divisionOf(t).getId();
         String id = firstPairedMatch(d).getId();
@@ -548,27 +557,21 @@ class TournamentLiveLifecycleIntegrationTest {
         sessionPost(release, "guest", null, first, 403);
         sessionPost(release.replace(t, "other"), "admin", null, first, 403);
         sessionPost("matches/" + id + "/idle-lock/check", CREATOR_TOKEN, LOCK_TOKEN, Map.of("sequence", 1), 403);
-        assertTrue(sessionPost(release, "admin", null, first, 200).get("pending").asBoolean());
-        sessionPost(release, "admin", null, first, 409);
-        acquireLock(id);
-        assertFalse(heartbeat(id, CREATOR_TOKEN, "old-device"));
-        assertTrue(readLive(t, d).path("matches").get(0).path("session").path("pending").asBoolean());
         var score = runtime(1, 0, 0, 0, 1, "left", false, false);
         saveEvent(id, 1, "score_snapshot", "score", score);
-        assertNull(matchMapper.selectById(id).getLockReleaseBy());
-        assertTrue(heartbeat(id, CREATOR_TOKEN, LOCK_TOKEN));
-        var second = Map.of("version", legacyIdle(id, 80).version());
         sessionPost(release, "admin", null, first, 409);
-        sessionPost(release, "admin", null, second, 200);
-        saveEvent(id, 1, "score_snapshot", "score", score);
-        saveEvent(id, 2, "roster_snapshot", "init", score);
+        var second = Map.of("version", legacyIdle(id, 45).version());
+        sessionPost(release, "admin", null, first, 409);
+        assertFalse(sessionPost(release, "admin", null, second, 200).get("pending").asBoolean());
+        assertTrue(readSessions(t, d).isEmpty());
+        sessionPost(release, "admin", null, second, 409);
+        putEvent(id, 2, "score_snapshot", "score", score, 403);
+        assertEquals(1, eventMapper.selectCount(new QueryWrapper<>()));
         assertFalse(heartbeat(id, CREATOR_TOKEN, LOCK_TOKEN));
-        putEvent(id, 3, "score_snapshot", "score", score, 403);
-        assertEquals(2, eventMapper.selectCount(new QueryWrapper<>()));
     }
 
     @Test
-    void pendingRequestDoesNotTransferAcrossDevicesOrProtocols() throws Exception {
+    void immediateHandoverRejectsLateHeartbeatAndRepeatedRelease() throws Exception {
         String t = createTournament(singlesRequest());
         String id = firstPairedMatch(divisionOf(t).getId()).getId();
         grant(t, "a1", "ADMIN");
@@ -576,17 +579,18 @@ class TournamentLiveLifecycleIntegrationTest {
         String path = "matches/" + id;
         String release = "tournaments/" + t + "/matches/" + id + "/force-release";
         sessionPost(path + "/lock", "a1", null, Map.of("lockToken", LOCK_TOKEN), 200);
-        sessionPost(release, "a2", null, Map.of("version", legacyIdle(id, 51).version()), 200);
-        sessionPost(path + "/lock", "a1", null, Map.of("lockToken", "other-device"), 200);
+        var original = Map.of("version", legacyIdle(id, 51).version());
+        sessionPost(release, "a2", null, original, 200);
+        assertTrue(sessionPost(path + "/lock", "a2", null, Map.of("lockToken", "other-device"), 200).get("success").asBoolean());
         assertFalse(heartbeat(id, "a1", LOCK_TOKEN));
-        assertTrue(heartbeat(id, "a1", "other-device"));
-        sessionPost(release, "a2", null, Map.of("version", legacyIdle(id, 50).version()), 200);
-        setIdle(id, 76);
-        var h5 = sessionPost(path + "/idle-lock", "a2", null, Map.of(), 200);
+        assertTrue(heartbeat(id, "a2", "other-device"));
+        var next = Map.of("version", legacyIdle(id, 50).version());
+        sessionPost(release, "a2", null, original, 409);
+        sessionPost(release, "a2", null, next, 200);
+        var h5 = sessionPost(path + "/idle-lock", "a1", null, Map.of(), 200);
         assertTrue(h5.get("success").asBoolean());
         assertNull(matchMapper.selectById(id).getLegacyActivityAt());
-        assertNull(matchMapper.selectById(id).getLockReleaseBy());
-        assertFalse(heartbeat(id, "a1", "other-device"));
+        assertFalse(heartbeat(id, "a2", "other-device"));
     }
 
     private Map<String, Object> court(String participant) {
@@ -645,27 +649,29 @@ class TournamentLiveLifecycleIntegrationTest {
         mockMvc.perform(get("/api/v1/tournaments/{t}/divisions/{d}/referee-sessions", t, d)
                 .header("Authorization", "Bearer scorer")).andExpect(status().isBadRequest());
         var prior = legacyIdle(id, 50);
-        sessionPost("tournaments/" + t + "/matches/" + id + "/force-release", "admin", null,
-                Map.of("version", prior.version()), 200);
         refereeGrantMapper.delete(new QueryWrapper<TournamentRefereeGrant>().eq("user_id", "admin"));
+        sessionPost("tournaments/" + t + "/matches/" + id + "/force-release", "admin", null,
+                Map.of("version", prior.version()), 403);
         assertTrue(heartbeat(id, CREATOR_TOKEN, LOCK_TOKEN));
         assertNull(matchMapper.selectById(id).getLockReleaseBy());
         assertEquals(prior.version(), readSessions(t, d).get(0).path("session").get("version").asText());
     }
 
     @Test
-    void concurrentHeartbeatAndScoreHaveOneConsistentOutcome() throws Exception {
+    void concurrentReleaseAndScoreHaveOneConsistentOutcome() throws Exception {
         String t = createTournament(singlesRequest());
         String id = firstPairedMatch(divisionOf(t).getId()).getId();
         acquireLock(id);
-        sessionPost("tournaments/" + t + "/matches/" + id + "/force-release", CREATOR_TOKEN, null,
-                Map.of("version", legacyIdle(id, 51).version()), 200);
+        var version = legacyIdle(id, 51).version();
         var gate = new CyclicBarrier(2);
         var workers = Executors.newFixedThreadPool(2);
         try {
-            var beat = workers.submit(() -> {
+            var release = workers.submit(() -> {
+                var request = post("/api/v1/tournaments/{t}/matches/{id}/force-release", t, id)
+                        .header("Authorization", "Bearer " + CREATOR_TOKEN).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("version", version)));
                 gate.await(5, TimeUnit.SECONDS);
-                return heartbeat(id, CREATOR_TOKEN, LOCK_TOKEN);
+                return mockMvc.perform(request).andReturn().getResponse().getStatus();
             });
             var write = workers.submit(() -> {
                 var event = Map.of("eventSeq", 1, "eventType", "score_snapshot", "gameNo", 1, "leftScore", 1,
@@ -677,7 +683,9 @@ class TournamentLiveLifecycleIntegrationTest {
                 gate.await(5, TimeUnit.SECONDS);
                 return mockMvc.perform(request).andReturn().getResponse().getStatus();
             });
-            boolean retained = beat.get(10, TimeUnit.SECONDS);
+            int result = release.get(10, TimeUnit.SECONDS);
+            assertTrue(result == 200 || result == 409);
+            boolean retained = result == 409;
             assertEquals(retained ? 200 : 403, write.get(10, TimeUnit.SECONDS));
             assertEquals(retained ? 1L : 0L, eventMapper.selectCount(new QueryWrapper<>()));
             assertEquals(retained, matchMapper.selectById(id).getLockedByUserId() != null);
@@ -742,8 +750,7 @@ class TournamentLiveLifecycleIntegrationTest {
         assertEquals(200, changeCourt(t, id, CREATOR_TOKEN, field + "null}"));
         assertNull(matchMapper.selectById(id).getCourtNo());
         acquireLock(id);
-        sessionPost("tournaments/" + t + "/matches/" + id + "/force-release", "admin", null,
-                Map.of("version", legacyIdle(id, 45).version()), 200);
+        legacyIdle(id, 45);
         MatchRecord before = matchMapper.selectById(id);
         assertEquals(200, changeCourt(t, id, "admin", field + "999}"));
         MatchRecord after = matchMapper.selectById(id);

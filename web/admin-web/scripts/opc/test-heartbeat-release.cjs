@@ -32,14 +32,14 @@ async function scenario(browser, mode) {
     if (p.endsWith('/live')) return ok({ fixtures: [fixture], matches: [live] })
     if (p.endsWith('/groups')) return ok({ groups: [{ groupNo: 1, players: [{ id: 'a', name: '甲' }, { id: 'b', name: '乙' }],
       matches: [{ id: 'm', leftPlayerId: 'a', rightPlayerId: 'b', status: 1, roundNum: 1 }] }] })
-    if (p.endsWith('/referee-sessions')) return fail ? route.fulfill({ status: 503, json: { code: 503 } }) : ok([live])
+    if (p.endsWith('/referee-sessions')) return fail ? route.fulfill({ status: 503, json: { code: 503 } }) : ok(live.locked ? [live] : [])
     if (p.endsWith('/matches/m/force-release')) {
       assert.equal(route.request().method(), 'POST')
       assert.deepEqual(route.request().postDataJSON(), { version: 'abc@1' })
       writes++
       session.releasable = false
-      session.pending = session.heartbeat
-      if (!session.heartbeat) live.locked = false
+      live.locked = false
+      live.session = null
       return ok({ pending: session.pending })
     }
     if (p.startsWith('/api/')) return route.fulfill({ status: 404 })
@@ -52,7 +52,7 @@ async function scenario(browser, mode) {
     await panel.waitFor()
     if (volleyball) assert.match(await panel.innerText(), /已暂停自动释放/)
     if (!singles) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-    const action = panel.getByRole('button', { name: session.heartbeat ? '申请释放' : '释放执裁权' })
+    const action = panel.getByRole('button', { name: '释放执裁权' })
     if (mode === 'double') {
       fail = true
       await page.getByText(/执裁状态同步失败/).waitFor()
@@ -62,16 +62,9 @@ async function scenario(browser, mode) {
     }
     await action.click()
     assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), '取消')
-    await panel.locator('.danger').click()
-    if (session.heartbeat) {
-      await panel.getByText(/等待心跳释放/).waitFor()
-      assert.doesNotMatch(await panel.innerText(), /已释放执裁权/)
-      Object.assign(session, { version: 'abc@2', idleSeconds: 1, pending: false })
-      await panel.getByText(/释放申请已取消/).waitFor()
-      assert.ok(await action.isDisabled())
-    } else {
-      await panel.waitFor({ state: 'hidden' })
-    }
+    assert.match(await panel.innerText(), /其他裁判可立即接场/)
+    await panel.getByRole('button', { name: '确认释放', exact: true }).click()
+    await panel.waitFor({ state: 'hidden' })
     assert.equal(writes, 1)
     assert.deepEqual(errors, [])
     console.log(mode, 'OK')

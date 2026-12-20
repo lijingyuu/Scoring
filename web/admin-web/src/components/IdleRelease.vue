@@ -5,20 +5,20 @@
       <div class="idle-status">
         <span>空闲 {{ session.idleSeconds }} 秒</span>
         <button v-if="!confirming && !pending" type="button" :disabled="offline || !session.releasable"
-          @click="ask">{{ session.heartbeat ? '申请释放' : '释放执裁权' }}</button>
+          @click="ask">释放执裁权</button>
       </div>
       <p v-if="pending" role="status">等待心跳释放。当前仍可记分，裁判恢复操作会取消申请。</p>
-      <p v-else-if="session.heartbeat">连续 40 秒无操作可申请释放。{{ session.lineupProtected
+      <p v-else-if="session.heartbeat">连续 40 秒无操作可立即释放。{{ session.lineupProtected
         ? '可能正在填写轮次，已暂停自动释放。请先核实现场情况。'
         : '满 180 秒后，下一次有效心跳会自动释放。' }}</p>
       <p v-else-if="!session.releasable">连续 40 秒无操作后可释放，满 75 秒自动失效。</p>
       <template v-if="confirming">
-        <p>确认释放 {{ row.live.refereeName || '当前裁判' }} 的执裁权？已同步比分会保留，请先核实裁判设备上是否还有未同步的记分。</p>
-        <p v-if="session.heartbeat">申请在下一次有效心跳时生效。此前裁判仍可记分，有新操作会取消申请。</p>
+        <p>确认立即释放 {{ row.live.refereeName || '当前裁判' }} 的执裁权？释放后其他裁判可立即接场。已同步比分保留，原设备未同步的记分将无法提交。</p>
+        <p v-if="session.heartbeat">原设备将在下一次心跳时收到失锁提示。</p>
         <div class="actions">
           <button ref="cancel" type="button" :disabled="busy" @click="confirming = ''">取消</button>
           <button class="danger" type="button" :disabled="busy || offline" @click="release">
-            {{ busy ? '提交中…' : session.heartbeat ? '确认申请' : '确认释放' }}
+            {{ busy ? '提交中…' : '确认释放' }}
           </button>
         </div>
       </template>
@@ -38,6 +38,7 @@ const confirming = ref('')
 const cancel = ref(null)
 const busy = ref(false)
 const message = ref('')
+// 兼容尚未升级的服务端返回 pending=true。
 const submitted = ref('')
 const pending = computed(() => session.value?.pending || (!!submitted.value && submitted.value === session.value?.version))
 

@@ -128,12 +128,7 @@ public class IdleSessionService {
             log.info("idle-release rejected operator={} match={} reason=stale-or-active", user, id);
             throw new ConflictException("执裁状态已变化或空闲不足 40 秒，请刷新后重试");
         }
-        if (state.heartbeat()) {
-            matches.update(null, new UpdateWrapper<MatchRecord>().eq("id", id).set("lock_release_by", user));
-            log.info("heartbeat-release requested operator={} match={} holder={} idleSeconds={}",
-                    user, id, match.getLockedByUserId(), state.idleSeconds());
-            return new ReleaseResult(true);
-        }
+        // 持有场次行锁，确认后立即失效。旧客户端通过下次心跳感知失锁。
         locks.clearMatchLock(id);
         log.info("idle-release success operator={} match={} holder={} idleSeconds={}",
                 user, id, match.getLockedByUserId(), state.idleSeconds());
