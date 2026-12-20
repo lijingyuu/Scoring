@@ -766,6 +766,281 @@ class ManualDrawIntegrationTest {
         return record;
     }
 
+    // ============ R5-D1 调整签位场地号保留回归 ============
+
+    private static final String EIGHT_MAN_BODY = """
+            {
+              "name": "八人签表场地回归",
+              "sportType": 0,
+              "participantType": 0,
+              "tournamentType": 0,
+              "drawMode": "manual",
+              "knockoutSlotOrder": [0, 1, 2, 3, 4, 5, 6, 7],
+              "players": [
+                {"name": "p0"}, {"name": "p1"}, {"name": "p2"}, {"name": "p3"},
+                {"name": "p4"}, {"name": "p5"}, {"name": "p6"}, {"name": "p7"}
+              ],
+              "rule": {"bestOf": 3, "gamesToWin": 2, "pointsToWin": 21, "enableDeuce": true, "capPoint": 30}
+            }
+            """;
+
+    private static final String EIGHT_MAN_THIRD_BODY = """
+            {
+              "name": "八人签表季军赛场地回归",
+              "sportType": 0,
+              "participantType": 0,
+              "tournamentType": 0,
+              "drawMode": "manual",
+              "thirdPlaceEnabled": true,
+              "knockoutSlotOrder": [0, 1, 2, 3, 4, 5, 6, 7],
+              "players": [
+                {"name": "p0"}, {"name": "p1"}, {"name": "p2"}, {"name": "p3"},
+                {"name": "p4"}, {"name": "p5"}, {"name": "p6"}, {"name": "p7"}
+              ],
+              "rule": {"bestOf": 3, "gamesToWin": 2, "pointsToWin": 21, "enableDeuce": true, "capPoint": 30}
+            }
+            """;
+
+    /** D1-01：8 人纯淘汰赛，四场首轮全部设置场地，原样提交后全部保留。 */
+    @Test
+    void updateDrawSlots_identicalOrder_shouldKeepAllCourts() throws Exception {
+        String tournamentId = createAndGetId(EIGHT_MAN_BODY);
+        TournamentDivision division = soleDivision(tournamentId);
+        List<Player> roster = roster(division.getId());
+        List<MatchRecord> firstRound = firstRoundMatches(division.getId());
+        setCourts(firstRound, 1, 2, 3, 4);
+
+        submitSlots(tournamentId, division.getId(), rosterIds(roster));
+
+        assertCourtNos(division.getId(), 1, 1, 2, 3, 4);
+        assertCourtNos(division.getId(), 2, null, null);
+        assertCourtNos(division.getId(), 3, (Integer) null);
+    }
+
+    /** D1-02：仅交换第一、第二场部分参赛选手，未变化的第三、第四场保留原场地。 */
+    @Test
+    void updateDrawSlots_partialSwap_shouldOnlyClearAffectedCourts() throws Exception {
+        String tournamentId = createAndGetId(EIGHT_MAN_BODY);
+        TournamentDivision division = soleDivision(tournamentId);
+        List<Player> roster = roster(division.getId());
+        setCourts(firstRoundMatches(division.getId()), 1, 2, 3, 4);
+
+        List<String> order = rosterIds(roster);
+        // 交换 p1（原第一场右侧）与 p2（原第二场左侧）
+        java.util.Collections.swap(order, 1, 2);
+        submitSlots(tournamentId, division.getId(), order);
+
+        MatchRecord m10 = match(division.getId(), 1, 0);
+        MatchRecord m11 = match(division.getId(), 1, 1);
+        assertEquals(roster.get(0).getId(), m10.getLeftPlayerId());
+        assertEquals(roster.get(2).getId(), m10.getRightPlayerId());
+        assertEquals(roster.get(1).getId(), m11.getLeftPlayerId());
+        assertEquals(roster.get(3).getId(), m11.getRightPlayerId());
+        assertCourtNos(division.getId(), 1, null, null, 3, 4);
+    }
+
+    /** D1-03：调整后再次原样提交，不得继续丢失任何场地。 */
+    @Test
+    void updateDrawSlots_repeatIdenticalAfterAdjust_shouldNotLoseCourtsAgain() throws Exception {
+        String tournamentId = createAndGetId(EIGHT_MAN_BODY);
+        TournamentDivision division = soleDivision(tournamentId);
+        List<Player> roster = roster(division.getId());
+        setCourts(firstRoundMatches(division.getId()), 1, 2, 3, 4);
+
+        List<String> order = rosterIds(roster);
+        java.util.Collections.swap(order, 1, 2);
+        submitSlots(tournamentId, division.getId(), order);
+        // 给调整后的前两场重新安排场地，再原样提交一次
+        matchRecordMapper.updateCourt(match(division.getId(), 1, 0).getId(), 11);
+        matchRecordMapper.updateCourt(match(division.getId(), 1, 1).getId(), 12);
+        submitSlots(tournamentId, division.getId(), order);
+
+        assertCourtNos(division.getId(), 1, 11, 12, 3, 4);
+    }
+
+    /** D1-04：设置半决赛、决赛及季军赛场地，只调整一个半区，未受影响分支场地保留。 */
+    @Test
+    void updateDrawSlots_knockoutStageCourts_shouldKeepUnaffectedBranch() throws Exception {
+        String tournamentId = createAndGetId(EIGHT_MAN_THIRD_BODY);
+        TournamentDivision division = soleDivision(tournamentId);
+        List<Player> roster = roster(division.getId());
+        setCourts(firstRoundMatches(division.getId()), 1, 2, 3, 4);
+        MatchRecord semi1 = match(division.getId(), 2, 0);
+        MatchRecord semi2 = match(division.getId(), 2, 1);
+        MatchRecord finalMatch = match(division.getId(), 3, 0);
+        MatchRecord thirdPlace = thirdPlaceMatch(division.getId());
+        matchRecordMapper.updateCourt(semi1.getId(), 11);
+        matchRecordMapper.updateCourt(semi2.getId(), 12);
+        matchRecordMapper.updateCourt(finalMatch.getId(), 21);
+        matchRecordMapper.updateCourt(thirdPlace.getId(), 31);
+
+        List<String> order = rosterIds(roster);
+        java.util.Collections.swap(order, 1, 2);
+        submitSlots(tournamentId, division.getId(), order);
+
+        // 上半区（第一、第二场）及其半决赛、决赛、季军赛受影响；下半区全部保留。
+        assertCourtNos(division.getId(), 1, null, null, 3, 4);
+        assertCourtNos(division.getId(), 2, null, 12);
+        assertCourtNos(division.getId(), 3, (Integer) null);
+        // 季军赛来源同样受上半区变化影响，场地应清空
+        assertEquals(null, thirdPlaceMatch(division.getId()).getCourtNo());
+    }
+
+    /** D1-05：含轮空的非 2 的幂签表，轮空位置变化时传播正确、未受影响场次场地保留。 */
+    @Test
+    void updateDrawSlots_withByes_shouldKeepCourtsAndPropagate() throws Exception {
+        String tournamentId = createAndGetId(MANUAL_BODY);
+        TournamentDivision division = soleDivision(tournamentId);
+        List<Player> roster = roster(division.getId());
+        setCourts(firstRoundMatches(division.getId()), 1, 2, 3, 4);
+        MatchRecord semi1 = match(division.getId(), 2, 0);
+        MatchRecord semi2 = match(division.getId(), 2, 1);
+        matchRecordMapper.updateCourt(semi1.getId(), 11);
+        matchRecordMapper.updateCourt(semi2.getId(), 12);
+
+        // 新签位：[p0,p3, p2,null, p1,null, p4,null]
+        // 第一、第二场参赛方变化，清空；第三、第四场保持原轮空对位，场地保留。
+        List<String> order = java.util.Arrays.asList(
+                roster.get(0).getId(), roster.get(3).getId(), roster.get(2).getId(), null,
+                roster.get(1).getId(), null, roster.get(4).getId(), null);
+        submitSlots(tournamentId, division.getId(), order);
+
+        assertCourtNos(division.getId(), 1, null, null, 3, 4);
+        // 轮空胜者传播：m20.right=p2，m21 左=p1、右=p4；下半区半决赛来源未变，场地保留。
+        assertNull(match(division.getId(), 2, 0).getLeftPlayerId());
+        assertEquals(roster.get(2).getId(), match(division.getId(), 2, 0).getRightPlayerId());
+        assertEquals(roster.get(1).getId(), match(division.getId(), 2, 1).getLeftPlayerId());
+        assertEquals(roster.get(4).getId(), match(division.getId(), 2, 1).getRightPlayerId());
+        assertEquals(2, match(division.getId(), 1, 1).getStatus());
+        assertEquals(roster.get(2).getId(), match(division.getId(), 1, 1).getWinnerId());
+        assertCourtNos(division.getId(), 2, null, 12);
+    }
+
+    /** D1-07：已有记分痕迹时禁止重排，原场地不被破坏。 */
+    @Test
+    void updateDrawSlots_afterEvent_shouldKeepCourts() throws Exception {
+        String tournamentId = createAndGetId(EIGHT_MAN_BODY);
+        TournamentDivision division = soleDivision(tournamentId);
+        List<Player> roster = roster(division.getId());
+        setCourts(firstRoundMatches(division.getId()), 1, 2, 3, 4);
+
+        MatchEvent event = new MatchEvent();
+        event.setMatchId(match(division.getId(), 1, 1).getId());
+        event.setEventSeq(1);
+        event.setEventType("SCORE");
+        event.setServeSide("left");
+        event.setPayloadJson("{}");
+        event.setGameNo(1);
+        event.setLeftScore(1);
+        event.setRightScore(0);
+        matchEventMapper.insert(event);
+
+        List<String> order = rosterIds(roster);
+        java.util.Collections.swap(order, 1, 2);
+        submitSlotsExpectBadRequest(tournamentId, division.getId(), order);
+
+        assertCourtNos(division.getId(), 1, 1, 2, 3, 4);
+    }
+
+    /** D1-08：正式重开同一比赛后保留原场地。 */
+    @Test
+    void restartMatch_shouldKeepCourt() throws Exception {
+        String tournamentId = createAndGetId(EIGHT_MAN_BODY);
+        TournamentDivision division = soleDivision(tournamentId);
+        List<Player> roster = roster(division.getId());
+        MatchRecord first = match(division.getId(), 1, 0);
+        matchRecordMapper.updateCourt(first.getId(), 7);
+
+        String finishBody = """
+                {
+                  "winnerSide": "left",
+                  "leftScore": 2,
+                  "rightScore": 0,
+                  "leftGameWins": 2,
+                  "rightGameWins": 0,
+                  "gameScores": [
+                    {"gameNo":1,"leftScore":21,"rightScore":15,"winnerSide":"left"},
+                    {"gameNo":2,"leftScore":21,"rightScore":15,"winnerSide":"left"}
+                  ]
+                }
+                """;
+        mockMvc.perform(put("/api/v1/matches/{id}/finish", first.getId())
+                        .header("Authorization", "Bearer test-token")
+                        .with(MatchLockTestSupport.withMatchLock(matchRecordMapper, first.getId(), "user-draw"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(finishBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        mockMvc.perform(put("/api/v1/matches/{id}/restart", first.getId())
+                        .header("Authorization", "Bearer test-token")
+                        .with(MatchLockTestSupport.withMatchLock(matchRecordMapper, first.getId(), "user-draw")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+
+        MatchRecord restarted = matchRecordMapper.selectById(first.getId());
+        assertEquals(7, restarted.getCourtNo());
+        assertEquals(0, restarted.getStatus());
+        assertNull(restarted.getWinnerId());
+    }
+
+    private List<MatchRecord> firstRoundMatches(String divisionId) {
+        return matchRecordMapper.selectList(new QueryWrapper<MatchRecord>()
+                .eq("division_id", divisionId)
+                .eq("round_num", 1)
+                .eq("match_role", 0)
+                .orderByAsc("match_index"));
+    }
+
+    private MatchRecord thirdPlaceMatch(String divisionId) {
+        MatchRecord record = matchRecordMapper.selectOne(new QueryWrapper<MatchRecord>()
+                .eq("division_id", divisionId)
+                .eq("match_role", 1));
+        assertNotNull(record, "third place match not found");
+        return record;
+    }
+
+    private List<String> rosterIds(List<Player> roster) {
+        return roster.stream().map(Player::getId).collect(Collectors.toList());
+    }
+
+    private void setCourts(List<MatchRecord> matches, int... courts) {
+        for (int i = 0; i < matches.size(); i++) {
+            matchRecordMapper.updateCourt(matches.get(i).getId(), courts[i]);
+        }
+    }
+
+    /** 断言某轮各场（match_role=0）的场地号；expected 按 matchIndex 升序。 */
+    private void assertCourtNos(String divisionId, int roundNum, Integer... expected) {
+        List<MatchRecord> matches = matchRecordMapper.selectList(new QueryWrapper<MatchRecord>()
+                .eq("division_id", divisionId)
+                .eq("round_num", roundNum)
+                .eq("match_role", 0)
+                .orderByAsc("match_index"));
+        assertEquals(expected.length, matches.size(), "round " + roundNum + " match count");
+        for (int i = 0; i < expected.length; i++) {
+            assertEquals(expected[i], matches.get(i).getCourtNo(),
+                    "round " + roundNum + " matchIndex " + i + " courtNo");
+        }
+    }
+
+    private void submitSlots(String tournamentId, String divisionId, List<String> order) throws Exception {
+        mockMvc.perform(put("/api/v1/tournaments/{id}/divisions/{did}/draw-slots", tournamentId, divisionId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"knockoutSlotOrder\":" + objectMapper.writeValueAsString(order) + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0));
+    }
+
+    private void submitSlotsExpectBadRequest(String tournamentId, String divisionId, List<String> order) throws Exception {
+        mockMvc.perform(put("/api/v1/tournaments/{id}/divisions/{did}/draw-slots", tournamentId, divisionId)
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"knockoutSlotOrder\":" + objectMapper.writeValueAsString(order) + "}"))
+                .andExpect(status().isBadRequest());
+    }
+
     private User buildUser(String id, String openid) {
         User user = new User();
         user.setId(id);

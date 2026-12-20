@@ -10,6 +10,7 @@ import com.scoring.backend.domain.entity.Tournament;
 import com.scoring.backend.domain.entity.TournamentTeamMember;
 import com.scoring.backend.domain.entity.User;
 import com.scoring.backend.mapper.MatchRecordMapper;
+import com.scoring.backend.mapper.MatchEventMapper;
 import com.scoring.backend.mapper.PlayerMapper;
 import com.scoring.backend.mapper.TournamentMapper;
 import com.scoring.backend.mapper.TournamentRankingConfigMapper;
@@ -87,6 +88,9 @@ class TournamentControllerIntegrationTest {
     private MatchRecordMapper matchRecordMapper;
 
     @Autowired
+    private MatchEventMapper matchEventMapper;
+
+    @Autowired
     private UserMapper userMapper;
 
     @Autowired
@@ -105,6 +109,7 @@ class TournamentControllerIntegrationTest {
     void setUp() {
         when(authService.verifyToken(anyString())).thenReturn("user-1");
         tournamentQualificationOverrideMapper.delete(new QueryWrapper<>());
+        matchEventMapper.delete(new QueryWrapper<>());
         matchRecordMapper.delete(new QueryWrapper<>());
         tournamentRankingConfigMapper.delete(new QueryWrapper<>());
         tournamentTeamMemberMapper.delete(new QueryWrapper<>());
@@ -1395,6 +1400,110 @@ class TournamentControllerIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("只有创建者或赛务管理员可以生成淘汰赛"));
+    }
+
+    @Test
+    void divisionLive_requiresCreatorOrAdminAndReturnsOnlySafeLiveSummary() throws Exception {
+        String tournamentId = createBadmintonGroupTournament(4, 2, 1, "1234567890", null, "9876543210");
+        String otherTournamentId = createBadmintonGroupTournament(4, 2, 1);
+        String divisionId = tournamentDivisionMapper.selectList(new QueryWrapper<com.scoring.backend.domain.entity.TournamentDivision>()
+                .eq("tournament_id", tournamentId)).get(0).getId();
+        String otherDivisionId = tournamentDivisionMapper.selectList(new QueryWrapper<com.scoring.backend.domain.entity.TournamentDivision>()
+                .eq("tournament_id", otherTournamentId)).get(0).getId();
+        MatchRecord match = matchRecordMapper.selectList(new QueryWrapper<MatchRecord>().eq("division_id", divisionId)
+                .isNotNull("left_player_id").isNotNull("right_player_id")).get(0);
+
+        userMapper.insert(buildUser("user-2", "openid-admin", true));
+        userMapper.insert(buildUser("user-3", "openid-scorer", true));
+        userMapper.insert(buildUser("user-4", "openid-stranger", true));
+        when(authService.verifyToken("admin-live-token")).thenReturn("user-2");
+        when(authService.verifyToken("scorer-live-token")).thenReturn("user-3");
+        when(authService.verifyToken("stranger-live-token")).thenReturn("user-4");
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                        .header("Authorization", "Bearer admin-live-token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"9876543210\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/tournaments/{id}/referee-auth", tournamentId)
+                        .header("Authorization", "Bearer scorer-live-token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"1234567890\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/matches/{id}/lock", match.getId())
+                        .header("Authorization", "Bearer admin-live-token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"lockToken\":\"secret-lock-token\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.success").value(true));
+        mockMvc.perform(get("/api/v1/tournaments/{id}/divisions/{divisionId}/live", tournamentId, divisionId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.matches[0].locked").value(true))
+                .andExpect(jsonPath("$.data.matches[0].hasScored").value(false))
+                .andExpect(jsonPath("$.data.matches[0].leftScore").doesNotExist());
+
+        saveLiveSnapshot(match.getId(), 1, "score", 1);
+
+        String liveJson = mockMvc.perform(get("/api/v1/tournaments/{id}/divisions/{divisionId}/live", tournamentId, divisionId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.matches[0].matchId").value(match.getId()))
+                .andExpect(jsonPath("$.data.fixtures[0].leftName").isNotEmpty())
+                .andExpect(jsonPath("$.data.fixtures[0].rightName").isNotEmpty())
+                .andExpect(jsonPath("$.data.fixtures[0].finished").value(false))
+                .andExpect(jsonPath("$.data.matches[0].locked").value(true))
+                .andExpect(jsonPath("$.data.matches[0].refereeName").value("user-2"))
+                .andExpect(jsonPath("$.data.matches[0].hasScored").value(true))
+                .andExpect(jsonPath("$.data.matches[0].leftScore").value(1))
+                .andExpect(jsonPath("$.data.matches[0].rightScore").value(0))
+                .andReturn().getResponse().getContentAsString();
+        org.junit.jupiter.api.Assertions.assertFalse(liveJson.contains("secret-lock-token"));
+        org.junit.jupiter.api.Assertions.assertFalse(liveJson.contains("lockedByUserId"));
+        org.junit.jupiter.api.Assertions.assertFalse(liveJson.contains("lockToken"));
+        org.junit.jupiter.api.Assertions.assertFalse(liveJson.contains("raw-event-secret"));
+
+        saveLiveSnapshot(match.getId(), 2, "undo", 0);
+        mockMvc.perform(get("/api/v1/tournaments/{id}/divisions/{divisionId}/live", tournamentId, divisionId)
+                        .header("Authorization", "Bearer admin-live-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.matches[0].hasScored").value(true))
+                .andExpect(jsonPath("$.data.matches[0].leftScore").value(0));
+        mockMvc.perform(get("/api/v1/tournaments/{id}/divisions/{divisionId}/live", tournamentId, divisionId)
+                        .header("Authorization", "Bearer scorer-live-token"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/tournaments/{id}/divisions/{divisionId}/live", tournamentId, divisionId)
+                        .header("Authorization", "Bearer stranger-live-token"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/v1/tournaments/{id}/divisions/{divisionId}/live", tournamentId, otherDivisionId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/v1/matches/{id}/release", match.getId())
+                        .header("Authorization", "Bearer admin-live-token")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"lockToken\":\"secret-lock-token\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/tournaments/{id}/divisions/{divisionId}/live", tournamentId, divisionId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.matches[0].hasScored").value(true))
+                .andExpect(jsonPath("$.data.matches[0].locked").value(false))
+                .andExpect(jsonPath("$.data.matches[0].refereeName").doesNotExist());
+
+        Tournament archived = tournamentMapper.selectById(tournamentId);
+        archived.setArchived(true);
+        tournamentMapper.updateById(archived);
+        mockMvc.perform(get("/api/v1/tournaments/{id}/divisions/{divisionId}/live", tournamentId, divisionId)
+                        .header("Authorization", "Bearer test-token"))
+                .andExpect(status().isConflict());
+    }
+
+    private void saveLiveSnapshot(String matchId, int seq, String reason, int leftScore) throws Exception {
+        String payload = objectMapper.writeValueAsString(Map.of("reason", reason, "privateMarker", "raw-event-secret",
+                "runtime", Map.of("leftScore", leftScore, "rightScore", 0, "currentGameNo", 1, "serveSide", "right")));
+        var event = Map.of("eventSeq", seq, "eventType", "score_snapshot", "gameNo", 1, "leftScore", leftScore,
+                "rightScore", 0, "serveSide", "right", "payloadJson", payload);
+        mockMvc.perform(put("/api/v1/matches/{id}/events", matchId)
+                        .header("Authorization", "Bearer admin-live-token")
+                        .header("X-Match-Lock-Token", "secret-lock-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("events", List.of(event)))))
+                .andExpect(status().isOk());
     }
 
     private String createBadmintonGroupTournament(int playerCount, int knockoutSlots, int qualifiersPerGroup) throws Exception {

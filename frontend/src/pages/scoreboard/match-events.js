@@ -307,11 +307,13 @@ export function createMatchEventPipeline(options = {}) {
 
   /** 单次 PUT 并在成功后标记同步；失败原样抛出，由调用方决定重试策略。 */
   async function putPendingEvents(pendingEvents) {
+    const session = options.getIdleVersion?.()
     await request('/api/v1/matches/' + getMatchId() + '/events', requestOptions({
       method: 'PUT',
       data: { events: pendingEvents },
       silent: true,
     }))
+    if (session && session !== options.getIdleVersion()) return false
     const syncedSeqs = new Set(pendingEvents.map((item) => item.eventSeq))
     let maxSyncedSeq = Number(lastSyncedEventSeq.value || 0)
     events.value = events.value.map((item) => {
@@ -331,6 +333,7 @@ export function createMatchEventPipeline(options = {}) {
     if (isReadOnly()) return false
     if (inFlight) return inFlight
 
+    const session = options.getIdleVersion?.()
     const task = (async () => {
       try {
         // W2 防护：服务端状态未确认（record 曾拉取失败）时，冲刷前先确认
@@ -341,6 +344,11 @@ export function createMatchEventPipeline(options = {}) {
         // 序号撞号：重排本地未同步事件后立即重试一次（仅一次），成功即静默收敛。
         // 注意 inFlight 在整条自愈链（含 record 兜底与重试 PUT）期间保持占用，
         // 防止重排窗口内新触发的冲刷并发双写。
+        if (session && session !== options.getIdleVersion()) return false
+        if (session && (error.statusCode === 403 || error.statusCode === 409)) {
+          options.onSessionRejected()
+          return false
+        }
         if (allowEventSeqResync && isEventSeqConflictError(error)) {
           const serverMaxEventSeq = parseConflictServerMaxEventSeq(error?.message)
             || await fetchServerMaxEventSeq()

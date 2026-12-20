@@ -16,6 +16,8 @@ public class DivisionSummaryVO {
     private Boolean groupStageStarted;
     private Integer currentStage;
     private Integer playerCount;
+    /** 每个参赛方人数（个人赛：1 单打、2 双打），不代表参赛方总数。 */
+    private Integer entryPlayerCount;
     private Integer knockoutSlots;
     private Integer knockoutRounds;
     private Integer qualifiersPerGroup;
@@ -48,6 +50,8 @@ public class DivisionSummaryVO {
     public void setCurrentStage(Integer currentStage) { this.currentStage = currentStage; }
     public Integer getPlayerCount() { return playerCount; }
     public void setPlayerCount(Integer playerCount) { this.playerCount = playerCount; }
+    public Integer getEntryPlayerCount() { return entryPlayerCount; }
+    public void setEntryPlayerCount(Integer entryPlayerCount) { this.entryPlayerCount = entryPlayerCount; }
     public Integer getKnockoutSlots() { return knockoutSlots; }
     public void setKnockoutSlots(Integer knockoutSlots) { this.knockoutSlots = knockoutSlots; }
     public Integer getKnockoutRounds() { return knockoutRounds; }

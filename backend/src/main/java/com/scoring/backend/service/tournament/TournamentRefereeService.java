@@ -348,6 +348,8 @@ public class TournamentRefereeService {
                         .in("locked_by_user_id", userIds)
                         .set("locked_by_user_id", null)
                         .set("lock_token", null)
+                        .set("lock_release_by", null)
+                        .set("legacy_activity_at", null)
                         .set("lock_expire_time", null)
         );
     }

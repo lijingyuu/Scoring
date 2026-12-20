@@ -102,7 +102,7 @@
               <MatchCard
                 v-for="match in round.matches"
                 :key="getMatchId(match)"
-                :match-id="getMatchId(match)"
+                :court-no="match.courtNo" :match-id="getMatchId(match)"
                 :left-name="getPlayerName(getLeftPlayerId(match))"
                 :right-name="getPlayerName(getRightPlayerId(match))"
                 :status="getMatchStatus(match)"
@@ -198,7 +198,7 @@
                       height: `${bracketLayout.cardHeight || 128}rpx`,
                       minHeight: `${bracketLayout.cardHeight || 128}rpx`,
                     }"
-                    :match-id="getMatchId(node.match)"
+                    :court-no="node.match.courtNo" :match-id="getMatchId(node.match)"
                     :left-name="getKnockoutPlayerName(node.match, 'left')"
                     :right-name="getKnockoutPlayerName(node.match, 'right')"
                     :status="getMatchStatus(node.match)"

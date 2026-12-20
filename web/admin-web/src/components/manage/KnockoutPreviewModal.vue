@@ -1,6 +1,6 @@
 <template>
-  <div v-if="visible" class="modal-overlay" @click.self="handleClose">
-    <section class="message-modal form-modal preview-modal" role="dialog" aria-modal="true">
+  <dialog v-if="visible" ref="dialog" aria-label="淘汰赛对阵预览" @cancel.prevent="handleClose" @click.self="handleClose">
+    <section class="message-modal form-modal preview-modal">
       <h2>淘汰赛对阵预览</h2>
       <p class="muted">以下为按当前积分榜与排名规则预估的对阵，确认后才会正式生成签表。</p>
 
@@ -27,6 +27,7 @@
 
         <p class="muted preview-meta">
           签位数 {{ preview.knockoutSlots || '-' }} · 每组出线 {{ preview.qualifiersPerGroup || '-' }} 名
+          · {{ preview.thirdPlaceEnabled ? '含季军赛' : '不设季军赛' }}
         </p>
       </template>
 
@@ -42,11 +43,11 @@
         </button>
       </div>
     </section>
-  </div>
+  </dialog>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { groupName } from '../../utils/groupStandings'
 
 const props = defineProps({
@@ -59,26 +60,30 @@ const props = defineProps({
 
 const emit = defineEmits(['confirm', 'close'])
 
+const dialog = ref(null)
+watch(dialog, el => el?.showModal())
+
 const matchRows = computed(() => {
   const matches = Array.isArray(props.preview?.matches) ? props.preview.matches : []
   return matches.map((match) => ({
     slotIndex: Number(match.slotIndex ?? 0),
-    leftName: match.leftPlayer?.playerName || '待定',
-    rightName: match.rightPlayer?.playerName || '待定',
+    leftName: match.leftPlayer ? match.leftPlayer.playerName || '待定' : '轮空',
+    rightName: match.rightPlayer ? match.rightPlayer.playerName || '待定' : '轮空',
     leftSource: sourceLabel(match.leftPlayer),
     rightSource: sourceLabel(match.rightPlayer),
   }))
 })
 
 const canConfirm = computed(() => {
-  return !!props.preview && !props.preview.hasUnresolvedTie && !!props.preview.allGroupMatchesFinished
+  return !props.error && !!props.preview?.previewVersion && !!props.preview.matches?.length && !props.preview.hasUnresolvedTie && !!props.preview.allGroupMatchesFinished
 })
 
 function sourceLabel(participant) {
   if (!participant) return ''
+  const seed = participant.seedRank ? ' · 种子第' + participant.seedRank + '位' : ''
   if (participant.groupNo) {
     const rankText = participant.groupRank ? `第${participant.groupRank}名` : ''
-    return `${groupName(participant.groupNo)} ${rankText}`.trim()
+    return `${groupName(participant.groupNo)} ${rankText}`.trim() + seed
   }
   if (participant.seedRank) return `种子第${participant.seedRank}位`
   return ''
@@ -86,6 +91,13 @@ function sourceLabel(participant) {
 
 function handleClose() {
   if (props.generating) return
+  dialog.value?.close()
   emit('close')
 }
 </script>
+
+<style scoped>
+dialog { padding: 0; border: none; border-radius: 16px; color: var(--text); background: var(--panel-solid); max-width: 94vw; max-height: 88vh; }
+dialog::backdrop { background: #001f1980; }
+.preview-modal { max-width: 92vw; }
+</style>

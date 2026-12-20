@@ -23,6 +23,7 @@ import com.scoring.backend.domain.vo.TournamentRefereeAccessVO;
 import com.scoring.backend.domain.vo.TournamentRefereeVO;
 import com.scoring.backend.domain.vo.TournamentRankingConfigVO;
 import com.scoring.backend.domain.vo.TournamentTeamsVO;
+import com.scoring.backend.domain.vo.TournamentLiveVO;
 import com.scoring.backend.security.AuthContext;
 import com.scoring.backend.security.AuthGuard;
 import com.scoring.backend.service.TournamentService;
@@ -36,6 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import com.scoring.backend.service.tournament.TournamentDrawService;
+import com.scoring.backend.service.tournament.TournamentLiveService;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.HashMap;
@@ -49,13 +51,16 @@ public class TournamentController {
     private final TournamentService tournamentService;
     private final TournamentDrawService tournamentDrawService;
     private final AuthGuard authGuard;
+    private final TournamentLiveService liveService;
 
     public TournamentController(TournamentService tournamentService,
                                 TournamentDrawService tournamentDrawService,
-                                AuthGuard authGuard) {
+                                AuthGuard authGuard,
+                                TournamentLiveService liveService) {
         this.tournamentService = tournamentService;
         this.tournamentDrawService = tournamentDrawService;
         this.authGuard = authGuard;
+        this.liveService = liveService;
     }
 
     @GetMapping
@@ -147,8 +152,10 @@ public class TournamentController {
     }
 
     @PostMapping("/{id}/knockout-preview")
-    public ApiResponse<KnockoutPreviewVO> previewKnockout(@PathVariable("id") String id) {
-        return ApiResponse.ok(tournamentService.previewKnockout(authGuard.requireUserId(), id));
+    public ApiResponse<KnockoutPreviewVO> previewKnockout(@PathVariable("id") String id,
+            @RequestParam(value = "versioned", defaultValue = "false") boolean versioned) {
+        KnockoutPreviewVO preview = tournamentService.previewKnockout(authGuard.requireUserId(), id);
+        return ApiResponse.ok(preview.forClient(versioned));
     }
 
     @PostMapping("/{id}/generate-knockout")
@@ -167,6 +174,18 @@ public class TournamentController {
     public ApiResponse<DivisionDetailVO> getDivisionDetail(@PathVariable("id") String id,
                                                             @PathVariable("divisionId") String divisionId) {
         return ApiResponse.ok(tournamentService.getDivisionDetail(id, divisionId, AuthContext.getUserId()));
+    }
+
+    @GetMapping("/{id}/divisions/{divisionId}/referee-sessions")
+    public ApiResponse<List<TournamentLiveService.RefereeSession>> getRefereeSessions(@PathVariable("id") String id,
+            @PathVariable("divisionId") String divisionId) {
+        return ApiResponse.ok(liveService.refereeSessions(authGuard.requireUserId(), id, divisionId));
+    }
+
+    @GetMapping("/{id}/divisions/{divisionId}/live")
+    public ApiResponse<TournamentLiveVO> getDivisionLive(@PathVariable("id") String id,
+            @PathVariable("divisionId") String divisionId) {
+        return ApiResponse.ok(liveService.get(authGuard.requireUserId(), id, divisionId));
     }
 
     @GetMapping("/{id}/divisions/{divisionId}/bracket")
@@ -210,8 +229,10 @@ public class TournamentController {
 
     @PostMapping("/{id}/divisions/{divisionId}/knockout-preview")
     public ApiResponse<KnockoutPreviewVO> previewDivisionKnockout(@PathVariable("id") String id,
-                                                                   @PathVariable("divisionId") String divisionId) {
-        return ApiResponse.ok(tournamentService.previewDivisionKnockout(authGuard.requireUserId(), id, divisionId));
+                                                                   @PathVariable("divisionId") String divisionId,
+            @RequestParam(value = "versioned", defaultValue = "false") boolean versioned) {
+        KnockoutPreviewVO preview = tournamentService.previewDivisionKnockout(authGuard.requireUserId(), id, divisionId);
+        return ApiResponse.ok(preview.forClient(versioned));
     }
 
     @PutMapping("/{id}/divisions/{divisionId}/draw-slots")

@@ -5,6 +5,10 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.NullSerializer;
+
 import java.time.LocalDateTime;
 
 @TableName("match_record")
@@ -24,6 +28,19 @@ public class MatchRecord {
 
     @TableField("match_index")
     private Integer matchIndex;
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @TableField("court_no")
+    private Integer courtNo;
+    public Integer getCourtNo() { return courtNo; }
+    public void setCourtNo(Integer value) { courtNo = value; }
+
+    @TableField(exist = false)
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean courtLocked;
+    public Boolean getCourtLocked() { return courtLocked; }
+    public void setCourtLocked(Boolean value) { courtLocked = value; }
+
 
     @TableField("stage_type")
     private Integer stageType;
@@ -72,14 +89,40 @@ public class MatchRecord {
     @TableField("retired_side")
     private String retiredSide;
 
+    // 签表与分组直接序列化实体。沿用旧版字段形状，绝不向读者传递执裁凭证或内部账号。
+    @JsonSerialize(using = NullSerializer.class)
     @TableField("locked_by_user_id")
     private String lockedByUserId;
 
+    @JsonSerialize(using = NullSerializer.class)
     @TableField("lock_token")
     private String lockToken;
 
     @TableField("lock_expire_time")
     private LocalDateTime lockExpireTime;
+
+    @JsonIgnore
+    private String lockSessionVersion;
+    @JsonIgnore
+    private Long lockActivitySeq;
+    @JsonIgnore
+    private LocalDateTime legacyActivityAt;
+    @JsonIgnore
+    private String lockReleaseBy;
+    @JsonIgnore
+    private Integer lineupPendingGame;
+
+    public LocalDateTime getLegacyActivityAt() { return legacyActivityAt; }
+    public void setLegacyActivityAt(LocalDateTime value) { legacyActivityAt = value; }
+    public String getLockReleaseBy() { return lockReleaseBy; }
+    public void setLockReleaseBy(String value) { lockReleaseBy = value; }
+    public Integer getLineupPendingGame() { return lineupPendingGame; }
+    public void setLineupPendingGame(Integer value) { lineupPendingGame = value; }
+
+    public String getLockSessionVersion() { return lockSessionVersion; }
+    public void setLockSessionVersion(String value) { lockSessionVersion = value; }
+    public Long getLockActivitySeq() { return lockActivitySeq; }
+    public void setLockActivitySeq(Long value) { lockActivitySeq = value; }
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }

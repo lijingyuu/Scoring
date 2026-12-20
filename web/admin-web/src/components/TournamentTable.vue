@@ -8,8 +8,8 @@
           <th>赛制</th>
           <th>状态</th>
           <th>收藏</th>
-          <th :aria-sort="descending ? 'descending' : 'ascending'">
-            <button type="button" @click="$emit('sort')">创建时间 {{ descending ? '↓' : '↑' }}</button>
+          <th :aria-sort="prioritySort ? 'none' : descending ? 'descending' : 'ascending'">
+            <button type="button" @click="$emit('sort')">创建时间 {{ prioritySort ? '↕' : descending ? '↓' : '↑' }}</button>
           </th>
           <th class="actions-title">操作</th>
         </tr>
@@ -22,17 +22,31 @@
                 <UiIcon :name="item.sportType === 1 ? 'ball' : 'shuttle'" :size="22" />
               </div>
               <div>
-                <RouterLink class="table-tournament-link" :to="`/tournaments/${item.id}/schedule`">
+                <button v-if="item.recommendedTarget === 'CHOOSE'" type="button" class="table-tournament-link chooser" @click="emit('choose', item)">
+                  <strong>{{ item.name }}</strong>
+                </button>
+                <RouterLink v-else class="table-tournament-link" :to="entryRoute(item)">
                   <strong>{{ item.name }}</strong>
                 </RouterLink>
+                <span v-if="item.role" class="role">{{ item.role === 'CREATOR' ? '创建者' : '协管' }}</span>
                 <span class="location"><UiIcon name="pin" :size="13" />{{ item.location || '未填写地点' }}</span>
               </div>
             </div>
           </td>
           <td class="sport">{{ sportText(item) }}</td>
           <td class="format">{{ typeText(item) }}</td>
-          <td class="event-state"><span class="event-status" :class="'status-' + item.status">{{ statusText(item.status) }}</span></td>
-          <td class="favorites"><UiIcon name="star" :size="14" /> {{ item.favoriteCount || 0 }}</td>
+          <td class="event-state">
+            <span class="event-status" :class="item.state">{{ statusText(summary(item)) }}</span>
+            <small v-if="item.divisions?.length === 1">{{ progressText(item.divisions[0]) }}</small>
+            <button v-else-if="item.divisions?.length > 1" class="text-action" type="button" @click="emit('choose', item)">组别进度</button>
+          </td>
+          <td class="favorites">
+            <button v-if="allowFavorite" class="star" type="button" :aria-pressed="!!item.favorite"
+              :aria-label="(item.favorite ? '取消收藏' : '收藏') + item.name" :disabled="favoriteBusy" @click="emit('favorite', item)">
+              <UiIcon name="star" :size="17" />{{ item.favoriteCount ?? '–' }}
+            </button>
+            <span v-else><UiIcon name="star" :size="14" /> {{ item.favoriteCount ?? '–' }}</span>
+          </td>
           <td class="created-at"><time :title="formatTime(item.createTime)">{{ formatTime(item.createTime).slice(0, 10) }}</time></td>
           <td class="actions">
             <div>
@@ -54,16 +68,23 @@
 <script setup>
 import UiIcon from './UiIcon.vue'
 import { RouterLink, useRouter } from 'vue-router'
+import { entryRoute, progressText, statusText } from '../utils/workbench'
 
 const router = useRouter()
+const summary = item => item.divisions?.length === 1 ? item.divisions[0] : item
 function openCard(event, item) {
   if (!event.target.closest('a,button') && window.matchMedia('(max-width:599px)').matches) {
-    router.push('/tournaments/' + item.id + '/schedule')
+    const route = entryRoute(item)
+    if (route) router.push(route)
+    else emit('choose', item)
   }
 }
-defineEmits(['sort'])
+const emit = defineEmits(['sort', 'choose', 'favorite'])
 defineProps({
   descending: Boolean,
+  prioritySort: Boolean,
+  allowFavorite: Boolean,
+  favoriteBusy: Boolean,
   items: { type: Array, default: () => [] },
   emptyText: { type: String, default: '暂无数据' },
 })
@@ -82,12 +103,6 @@ function typeText(item) {
   if (item.tournamentType === 1) return '小组+淘汰'
   if (item.tournamentType === 2) return '循环赛'
   return '淘汰赛'
-}
-
-function statusText(value) {
-  if (value === 2) return '已结束'
-  if (value === 1) return '进行中'
-  return '未开始'
 }
 
 function formatTime(value) {
@@ -115,8 +130,18 @@ tbody tr:hover { background: rgba(var(--accent-rgb),.035); }
 .favorites svg { vertical-align: -2px; }
 .event-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; border-radius: 6px; background: var(--panel-strong); padding: 4px 9px; margin: 0; font-size: 13px; font-weight: 600; }
 .event-status::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
-.status-1 { background: rgba(var(--success-rgb),.1); color: var(--success); }
-.status-0 { background: rgba(var(--focus-rgb),.09); color: rgb(var(--focus-rgb)); }
+.SCORING, .STARTED, .PROMOTE { background: rgba(var(--success-rgb),.1); color: var(--success); }
+.CLAIMED { background: rgba(var(--focus-rgb),.09); color: rgb(var(--focus-rgb)); }
+.VERIFY, .SETTLE { background: var(--warn-bg); color: var(--warn-ink); }
+.event-state small, .event-state button { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.event-state button { color: var(--accent); }
+.role { display: inline-block; font-size: 12px; color: var(--muted); margin-left: 6px; }
+.star, .chooser { background: transparent; border: 0; color: inherit; text-align: left; padding: 0; }
+.star { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; min-height: 44px; }
+.star[aria-pressed=true] { color: var(--accent); }
+.star[aria-pressed=true] svg { fill: currentColor; }
+.chooser { overflow-wrap: anywhere; }
+.chooser:hover { color: var(--accent); }
 .actions-title { text-align: right; }
 .actions > div { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px 14px; }
 .actions :deep(.text-action) { font-weight: 600; padding: 6px 0; font-size: 14px; color: var(--accent); white-space: nowrap; }

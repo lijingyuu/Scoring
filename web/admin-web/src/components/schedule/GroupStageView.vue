@@ -9,15 +9,8 @@
         </div>
       </div>
       <div class="banner-action banner-action-group">
-        <button
-          v-if="canGenerateKnockout"
-          class="secondary-action small"
-          type="button"
-          :disabled="generating"
-          @click="openPreview"
-        >
-          预览并生成淘汰赛
-        </button>
+        <KnockoutAction v-if="canGenerateKnockout" :tournament-id="tournamentId" :division-id="divisionId"
+          @generated="onGenerated" @stale="emit('refresh-schedule')" />
         <button
           v-if="canManageKnockout && hasUnresolvedTie && !knockoutGenerated"
           class="ghost-action small"
@@ -137,17 +130,6 @@
       暂未查到小组赛程数据
     </div>
 
-    <!-- 淘汰赛预览 → 确认生成 -->
-    <KnockoutPreviewModal
-      :visible="previewVisible"
-      :preview="previewData"
-      :loading="previewLoading"
-      :generating="generating"
-      :error="previewError"
-      @close="previewVisible = false"
-      @confirm="confirmGenerateKnockout"
-    />
-
     <!-- 出线资格人工覆盖 -->
     <QualificationOverrideModal
       :visible="qualificationVisible"
@@ -163,9 +145,9 @@
 
 <script setup>
 import MobileStandings from './MobileStandings.vue'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import MatchCard from './MatchCard.vue'
-import KnockoutPreviewModal from '../manage/KnockoutPreviewModal.vue'
+import KnockoutAction from '../manage/KnockoutAction.vue'
 import QualificationOverrideModal from '../manage/QualificationOverrideModal.vue'
 import {
   findStandings,
@@ -175,11 +157,7 @@ import {
   groupName,
   resolveStandingColumns,
 } from '../../utils/groupStandings'
-import {
-  generateTournamentKnockout,
-  previewTournamentKnockout,
-  updateQualificationOverrides,
-} from '../../services/api'
+import { updateQualificationOverrides } from '../../services/api'
 
 const props = defineProps({
   tournamentId: { type: String, required: true },
@@ -191,17 +169,10 @@ const props = defineProps({
   isTeamMatch: { type: Boolean, default: false },
   isVolleyball: { type: Boolean, default: false },
   repairable: Boolean,
+  showQualification: Boolean,
 })
 
 const emit = defineEmits(['click-match', 'switch-to-knockout', 'refresh-schedule'])
-
-const generating = ref(false)
-
-// 淘汰赛预览弹窗状态
-const previewVisible = ref(false)
-const previewLoading = ref(false)
-const previewData = ref(null)
-const previewError = ref('')
 
 // 出线人工覆盖弹窗状态
 const qualificationVisible = ref(false)
@@ -328,41 +299,20 @@ function getRounds(group) {
   return groupMatchesByRound(group?.matches)
 }
 
-/** 先拉预览再弹窗确认，确认后才真正 generate */
-async function openPreview() {
-  previewVisible.value = true
-  previewError.value = ''
-  previewData.value = null
-  previewLoading.value = true
-  try {
-    previewData.value = await previewTournamentKnockout(props.tournamentId, props.divisionId)
-  } catch (err) {
-    previewError.value = err?.message || '获取淘汰赛预览失败'
-  } finally {
-    previewLoading.value = false
-  }
-}
-
-async function confirmGenerateKnockout() {
-  if (generating.value) return
-  generating.value = true
-  previewError.value = ''
-  try {
-    await generateTournamentKnockout(props.tournamentId, props.divisionId)
-    previewVisible.value = false
-    emit('refresh-schedule')
-    emit('switch-to-knockout')
-  } catch (err) {
-    previewError.value = err?.message || '生成淘汰赛失败'
-  } finally {
-    generating.value = false
-  }
+function onGenerated() {
+  emit('refresh-schedule')
+  emit('switch-to-knockout')
 }
 
 function groupNeedsConfirmation(group) {
   const rows = findStandings(props.standingsData, group?.groupNo ?? group?.group_no)
   return rows.some((standing) => standing?.tieUnresolved === true)
 }
+
+watch(() => props.showQualification && canManageKnockout.value && allGroupMatchesFinished.value
+  && hasUnresolvedTie.value && !knockoutGenerated.value, (ready) => {
+  if (ready) openQualification()
+}, { immediate: true })
 
 function openQualification() {
   qualificationError.value = ''

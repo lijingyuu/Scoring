@@ -60,6 +60,7 @@ import com.scoring.backend.mapper.TournamentTeamMemberMapper;
 import com.scoring.backend.mapper.TeamMatchItemMapper;
 import com.scoring.backend.service.TournamentService;
 import com.scoring.backend.service.tournament.TournamentAccessGuard;
+import com.scoring.backend.service.tournament.MatchCourtService;
 import com.scoring.backend.service.tournament.TournamentCreationFactory;
 import com.scoring.backend.service.tournament.TournamentRankingService;
 import com.scoring.backend.service.tournament.TournamentRefereeService;
@@ -121,6 +122,7 @@ public class TournamentServiceImpl implements TournamentService {
     private static final DateTimeFormatter DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final TournamentMapper tournamentMapper;
+    private final MatchCourtService courtService;
     private final PlayerMapper playerMapper;
     private final MatchRecordMapper matchRecordMapper;
     private final TournamentFavoriteMapper tournamentFavoriteMapper;
@@ -160,7 +162,9 @@ public class TournamentServiceImpl implements TournamentService {
                                   TournamentTeamEditService teamEditService,
                                   TournamentRankingService rankingService,
                                   TournamentCustomItemMapper tournamentCustomItemMapper,
+                                  MatchCourtService courtService,
                                   TournamentCreationFactory creationFactory) {
+        this.courtService = courtService;
         this.tournamentMapper = tournamentMapper;
         this.playerMapper = playerMapper;
         this.matchRecordMapper = matchRecordMapper;
@@ -404,6 +408,7 @@ public class TournamentServiceImpl implements TournamentService {
         TournamentBracketVO vo = new TournamentBracketVO();
         fillBracketCommonFields(vo, tournament, division);
         fillMatchAccess(vo, tournament, currentUserId);
+        if (Boolean.TRUE.equals(vo.getCanManageKnockout())) courtService.markLockedCourts(matches);
         attachTeamMembersIfNeeded(tournament, players);
         vo.setPlayers(players);
         vo.setMatches(matches);
@@ -467,6 +472,7 @@ public class TournamentServiceImpl implements TournamentService {
         TournamentGroupsVO vo = new TournamentGroupsVO();
         fillGroupsCommonFields(vo, tournament, division);
         fillMatchAccess(vo, tournament, currentUserId);
+        if (Boolean.TRUE.equals(vo.getCanManageKnockout())) courtService.markLockedCourts(matches);
         vo.setGroups(groups);
         return vo;
     }
@@ -651,6 +657,10 @@ public class TournamentServiceImpl implements TournamentService {
         }
 
         GroupedKnockoutContext context = loadGroupedKnockoutContext(tournament, lockedDivision);
+        if (req != null && req.getPreviewVersion() != null
+                && !req.getPreviewVersion().equals(previewVersion(lockedDivision, context))) {
+            throw new ConflictException("晋级名单或对阵已变化，请重新预览");
+        }
         List<String> slots = resolveKnockoutSlots(context, req);
         List<MatchRecord> knockoutMatches = creationFactory.appendThirdPlaceMatch(lockedDivision,
                 bracketEngine.generateKnockoutBracketBySlots(tournament.getId(), lockedDivision.getId(), slots));
@@ -705,6 +715,13 @@ public class TournamentServiceImpl implements TournamentService {
         return new GroupedKnockoutContext(players, standingsVO, plan);
     }
 
+    // 使用同一份排名和排签结果。旧客户端无版本时仍走原有生成校验。
+    private String previewVersion(TournamentDivision division, GroupedKnockoutContext context) {
+        String state = division.getId() + "|" + division.getThirdPlaceEnabled() + "|"
+                + JSONUtil.toJsonStr(context.standingsVO()) + "|" + JSONUtil.toJsonStr(context.plan().slots());
+        return cn.hutool.crypto.digest.DigestUtil.sha256Hex(state);
+    }
+
     private KnockoutPreviewVO buildKnockoutPreviewVO(Tournament tournament, TournamentDivision division, GroupedKnockoutContext context) {
         Map<String, Player> playerMap = context.players().stream()
                 .filter(player -> player.getId() != null)
@@ -727,6 +744,8 @@ public class TournamentServiceImpl implements TournamentService {
         }
 
         KnockoutPreviewVO vo = new KnockoutPreviewVO();
+        vo.setPreviewVersion(previewVersion(division, context));
+        vo.setThirdPlaceEnabled(Boolean.TRUE.equals(division.getThirdPlaceEnabled()) && slots.size() >= 4);
         vo.setId(tournament.getId());
         vo.setKnockoutSlots(division.getKnockoutSlots());
         vo.setQualifiersPerGroup(division.getQualifiersPerGroup());
@@ -958,6 +977,7 @@ public class TournamentServiceImpl implements TournamentService {
              summary.setGroupStageStarted(startedGroupDivisionIds.contains(division.getId()));
              summary.setCurrentStage(division.getCurrentStage());
              summary.setPlayerCount(playerCounts.getOrDefault(division.getId(), 0L).intValue());
+             summary.setEntryPlayerCount(division.getEntryPlayerCount() == null ? 1 : division.getEntryPlayerCount());
              summary.setKnockoutSlots(division.getKnockoutSlots());
              summary.setKnockoutRounds(division.getKnockoutRounds());
              summary.setQualifiersPerGroup(division.getQualifiersPerGroup());

@@ -23,6 +23,7 @@
         "divisionId" : "<id>",
         "drawMode" : 0,
         "enableDeuce" : true,
+        "entryPlayerCount" : 1,
         "gamesToWin" : 2,
         "groupStageStarted" : false,
         "knockoutGenerated" : true,

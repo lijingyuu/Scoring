@@ -22,8 +22,8 @@
       </view>
 
       <view class="doubles-center">
-        <text v-if="showResultRow" class="doubles-score">{{ resultScore }}</text>
-        <text v-else class="doubles-vs">VS</text>
+        <text v-if="showResultRow" class="doubles-score">{{ resultScore }}{{ courtNo ? " · " + courtNo + "号场" : "" }}</text>
+        <text v-else class="doubles-vs">{{ courtNo ? courtNo + "号场" : "VS" }}</text>
       </view>
 
       <view class="doubles-side right-side">
@@ -40,14 +40,14 @@
     <!-- 单打/其他模式：完赛状态 -->
     <view v-else-if="showResultRow" class="result-row">
       <text class="result-name left-name" :class="[leftClass, { 'team-name': showTeamResult }]">{{ leftName }}</text>
-      <text class="result-score">{{ resultScore }}</text>
+      <text class="result-score">{{ resultScore }}{{ courtNo ? " · " + courtNo + "号场" : "" }}</text>
       <text class="result-name right-name" :class="[rightClass, { 'team-name': showTeamResult }]">{{ rightName }}</text>
     </view>
 
     <!-- 单打/其他模式：未完赛状态 -->
     <view v-else class="match-row">
       <text class="player-name" :class="leftClass">{{ leftName }}</text>
-      <text class="vs">vs</text>
+      <text class="vs">{{ courtNo ? courtNo + "号场" : "vs" }}</text>
       <text class="player-name" :class="rightClass">{{ rightName }}</text>
     </view>
 
@@ -67,6 +67,7 @@ import { computed } from 'vue'
 import { isDoublesMatch as checkIsDoublesMatch, splitDoublesName } from './match-card-doubles'
 
 const props = defineProps({
+  courtNo: Number,
   matchId: { type: String, required: true },
   leftName: { type: String, default: '待定' },
   rightName: { type: String, default: '待定' },

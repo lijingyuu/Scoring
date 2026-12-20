@@ -92,7 +92,7 @@
                     height: `${bracketLayout.cardHeight || 128}rpx`,
                     minHeight: `${bracketLayout.cardHeight || 128}rpx`,
                   }"
-                  :match-id="node.match.id"
+                  :court-no="node.match.courtNo" :match-id="node.match.id"
                   :left-name="getKnockoutPlayerName(node.match, 'left')"
                   :right-name="getKnockoutPlayerName(node.match, 'right')"
                   :status="node.match.status ?? 0"

@@ -1,6 +1,6 @@
 <template>
-  <div v-if="visible" class="modal-overlay" @click.self="handleClose">
-    <section class="message-modal form-modal qualification-modal" role="dialog" aria-modal="true">
+  <dialog v-if="visible" ref="dialog" aria-label="人工确认出线名单" @cancel.prevent="handleClose" @click.self="handleClose">
+    <section class="message-modal form-modal qualification-modal">
       <h2>人工确认出线名单</h2>
       <p class="muted">
         以下小组存在成绩相同的并列名次，无法自动判定出线。请为每组勾选出线选手，填满空余名额后确认，结果将覆盖自动判定。
@@ -50,7 +50,7 @@
         </button>
       </div>
     </section>
-  </div>
+  </dialog>
 </template>
 
 <script setup>
@@ -68,6 +68,8 @@ const props = defineProps({
 
 const emit = defineEmits(['confirm', 'close'])
 
+const dialog = ref(null)
+watch(dialog, el => el?.showModal())
 const selections = ref({})
 
 const unresolvedGroups = computed(() => {
@@ -140,6 +142,7 @@ function buildOverrides() {
 
 function handleClose() {
   if (props.saving) return
+  dialog.value?.close()
   emit('close')
 }
 
@@ -157,3 +160,9 @@ watch(
   { immediate: true },
 )
 </script>
+
+<style scoped>
+dialog { padding: 0; border: none; border-radius: 16px; color: var(--text); background: var(--panel-solid); max-width: 94vw; max-height: 88vh; }
+dialog::backdrop { background: #001f1980; }
+.qualification-modal { max-width: 92vw; }
+</style>

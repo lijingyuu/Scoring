@@ -62,6 +62,7 @@ GitHub Actions（`.github/workflows/ci.yml`）：推送到 GitHub 远端的 `dev
 | 文档 | 内容 | 何时读 |
 |---|---|---|
 | [`docs/README.md`](docs/README.md) | 文档总入口（主文档/手册/测试/方案/归档分类） | 第一次看文档 |
+| [OPC 智慧赛事管理后台](docs/plans/OPC智慧赛事管理后台.md) · [开发日志](DevelopmentLog.md) | 竞赛开发计划、视觉规范、分轮验收与实际进展 | 竞赛开发与审查 |
 | [`docs/架构.md`](docs/架构.md) | 目录规范与分层、路由、数据流、部署拓扑 | 写代码前 / 了解整体 |
 | [`docs/数据库.md`](docs/数据库.md) | 24 张表字段字典 + 枚举 + 表关系 | 写 SQL / 条件渲染 |
 | [`docs/业务规则.md`](docs/业务规则.md) | 状态机、赛制流转、排名/晋级算法 | 写计分/排表逻辑 |

@@ -123,6 +123,11 @@ public class MatchAccessGuard {
         return StrUtil.equals(userId, tournament.getCreatorUserId());
     }
 
+    boolean canReleaseLock(String userId, Tournament tournament) {
+        return isCreator(userId, tournament)
+                || hasGrantOfRole(userId, tournament.getId(), TournamentRefereeGrant.GRANT_ROLE_ADMIN);
+    }
+
     private boolean isOperator(String userId, Tournament tournament) {
         return isCreator(userId, tournament)
                 || hasGrantOfRole(userId, tournament.getId(), null);

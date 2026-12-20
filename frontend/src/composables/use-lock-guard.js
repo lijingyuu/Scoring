@@ -169,7 +169,7 @@ export function useLockGuard(options = {}) {
       }
       return
     }
-    maskMessage.value = LOST_EXPIRED
+    maskMessage.value = options.noTakeover?.() ? '执裁会话已失效，是否重新获取？' : LOST_EXPIRED
     retryDisabled.value = false
   }
 
@@ -233,6 +233,10 @@ export function useLockGuard(options = {}) {
         retryDisabled.value = true
         return
       }
+      if (options.noTakeover?.() && status?.locked && !status.sameToken) {
+        maskMessage.value = LOST_TAKEN_OVER
+        return
+      }
       if (shouldConfirmReplace(status)) {
         if (!(await confirmImpl())) return
       } else if (status?.locked === true && status.sameAccount === false) {
@@ -244,7 +248,7 @@ export function useLockGuard(options = {}) {
 
       let result
       try {
-        result = await acquireImpl()
+        result = options.noTakeover?.() ? await acquireImpl(status) : await acquireImpl()
       } catch (error) {
         // 抢锁命中 403 = 已无执裁权限：专门文案 + 禁用重试；其余失败维持通用文案
         if (error?.statusCode === 403) {

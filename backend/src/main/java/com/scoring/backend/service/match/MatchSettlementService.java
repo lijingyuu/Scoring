@@ -773,7 +773,9 @@ public class MatchSettlementService {
         // 淘汰赛已生成后，小组名次已是签表的组成部分：重开小组赛会让 standings 与已生成签表脱钩
         // （draw-slots type1 重排锚定的是首轮签位，而非实时 standings），因此一律拒绝。
         if (Integer.valueOf(STAGE_GROUP).equals(match.getStageType())) {
-            TournamentDivision division = tournamentDivisionMapper.selectById(match.getDivisionId());
+            // 与生成签表互斥，等待后读取最新标志，避免用旧快照重开已晋级的小组。
+            tournamentMapper.selectByIdForUpdate(match.getTournamentId());
+            TournamentDivision division = tournamentDivisionMapper.selectByIdForUpdate(match.getDivisionId());
             if (division != null && Boolean.TRUE.equals(division.getKnockoutGenerated())) {
                 throw new IllegalArgumentException("淘汰赛已基于当前小组名次生成，小组赛不可重开");
             }
@@ -866,6 +868,11 @@ public class MatchSettlementService {
                         .set(MatchRecord::getRetiredSide, null)
                         .set(MatchRecord::getLockedByUserId, null)
                         .set(MatchRecord::getLockToken, null)
+                        .set(MatchRecord::getLegacyActivityAt, null)
+                        .set(MatchRecord::getLockReleaseBy, null)
+                        .set(MatchRecord::getLineupPendingGame, null)
+                        .set(MatchRecord::getLockSessionVersion, null)
+                        .set(MatchRecord::getLockActivitySeq, null)
                         .set(MatchRecord::getLockExpireTime, null)
         );
     }

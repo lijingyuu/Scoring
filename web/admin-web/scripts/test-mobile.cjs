@@ -3,7 +3,7 @@
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || 'playwright')
 const assert = require('node:assert/strict')
 ;(async () => {
-  const b = await chromium.launch()
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined })
   try {
     const p = await b.newPage({
       viewport: { width: 390, height: 844 },
@@ -186,6 +186,13 @@ const assert = require('node:assert/strict')
     assert.equal(await p.evaluate((k) => localStorage.getItem(k), key), null)
     await go('lobby')
     await click('.table-tournament-link')
+    await p.waitForURL('**/tournaments/game')
+    await p.locator('.overview-content').waitFor()
+    await p.locator('.format-hero').waitFor()
+    await shot('overview')
+    await p.locator('.tournament-nav a').filter({ hasText: '赛程与排名' }).click()
+    await p.waitForURL(/\/tournaments\/game\/schedule\?divisionId=d$/)
+    await p.locator('.schedule-content').waitFor()
     await p.waitForTimeout(400)
     await shot('schedule')
     await p.getByText('排名', { exact: true }).first().click()
@@ -198,6 +205,13 @@ const assert = require('node:assert/strict')
     await shot('decision')
     await go('lobby')
     assert.equal(await p.locator('.recent').count(), 1)
+    await p.locator('tbody tr .sport').first().click()
+    await p.waitForURL('**/tournaments/game')
+    await p.locator('.overview-content').waitFor()
+    await go('lobby')
+    await p.locator('.actions .text-action').first().click()
+    await p.waitForURL(/\/tournaments\/game\/schedule$/)
+    await p.locator('.schedule-content').waitFor()
     type = 0
     await go(eventPage + 'schedule')
 

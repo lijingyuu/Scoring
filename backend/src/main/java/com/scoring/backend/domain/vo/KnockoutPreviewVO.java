@@ -4,6 +4,23 @@ import java.util.List;
 
 public class KnockoutPreviewVO {
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private String previewVersion;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Boolean thirdPlaceEnabled;
+
+    public KnockoutPreviewVO forClient(boolean versioned) {
+        if (!versioned) {
+            previewVersion = null;
+            thirdPlaceEnabled = null;
+        }
+        return this;
+    }
+    public String getPreviewVersion() { return previewVersion; }
+    public void setPreviewVersion(String value) { previewVersion = value; }
+    public Boolean getThirdPlaceEnabled() { return thirdPlaceEnabled; }
+    public void setThirdPlaceEnabled(Boolean value) { thirdPlaceEnabled = value; }
+
     private String id;
     private Integer knockoutSlots;
     private Integer qualifiersPerGroup;

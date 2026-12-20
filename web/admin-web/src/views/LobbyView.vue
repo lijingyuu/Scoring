@@ -2,17 +2,10 @@
   <div class="app-shell">
     <AppHeader :nickname="profile?.nickname || '工作台用户'" @logout="logout" />
     <main v-show="!accountOpen" class="content lobby">
-      <button v-if="recent" class="recent" @click="router.push('/tournaments/' + recent.id + '/schedule')">
-        <span>最近访问</span><strong>{{ recent.name }}</strong><UiIcon name="right" />
-      </button>
-      <section class="lobby-hero">
-        <h1>赛事大厅</h1>
-        <form role="search" @submit.prevent="runSearch">
-          <UiIcon name="search" :size="20" />
-          <input v-model="keyword" type="search" aria-label="全站赛事搜索" placeholder="输入赛事名称或地点，搜索全站赛事" @keydown.esc.prevent="clearSearch" />
-          <button type="submit" :disabled="searching">{{ searching ? '搜索中' : '搜索' }}</button>
-        </form>
-      </section>
+      <div class="title-bar">
+        <h1>我的赛事</h1>
+        <RouterLink class="primary-action" to="/create"><UiIcon name="plus" />创建赛事</RouterLink>
+      </div>
       <p v-if="profile && !profile.profileCompleted" class="profile-incomplete-banner">
         请在微信小程序「我的」设置昵称与头像，完善后即可创建赛事。浏览与收藏不受影响。
       </p>
@@ -23,6 +16,14 @@
         </p>
         <RouterLink class="secondary-action" to="/ai-import">进入 AI 一键建赛</RouterLink>
       </section>
+      <p v-if="workbenchError && !searchMode" class="archive-note" role="status">{{ workbenchError }}
+        <button class="text-action" type="button" @click="loadHome">重试</button>
+      </p>
+      <WorkbenchAttention v-if="managing && !loading && !workbenchError" :items="collection.items" />
+      <button v-if="recent && !searchMode && !loading" class="recent" @click="router.push('/tournaments/' + recent.id + '/schedule')">
+        <span>最近访问</span><strong>{{ recent.name }}</strong><UiIcon name="right" />
+      </button>
+      <p v-if="favoriteError" class="error-text" role="alert">{{ favoriteError }}</p>
       <p v-if="error" role="alert" class="error-text">{{ error }}</p>
       <section class="library" aria-label="赛事列表" :aria-busy="loading || searching">
         <div class="library-head">
@@ -36,15 +37,32 @@
               <span v-if="!loading">{{ tab.items.length }}</span>
             </button>
           </div>
+        </div>
+        <div class="list-tools">
+          <form role="search" @submit.prevent="runSearch">
+            <UiIcon name="search" :size="20" />
+            <input v-model="keyword" type="search" :disabled="loading" aria-label="全站赛事搜索" placeholder="输入赛事名称或地点，搜索全站赛事" @keydown.esc.prevent="clearSearch" />
+            <button type="submit" :disabled="searching">{{ searching ? '搜索中' : '搜索' }}</button>
+          </form>
           <div class="filters">
             <select v-model="sport" aria-label="筛选运动项目">
               <option value="">全部项目</option><option value="0">羽毛球</option><option value="1">排球</option>
             </select>
             <select v-model="status" aria-label="筛选赛事状态">
-              <option value="">全部状态</option><option value="0">未开始</option><option value="1">进行中</option><option value="2">已结束</option>
+              <option value="">全部状态</option>
+              <template v-if="managing && !workbenchError">
+                <option value="pending">待处理</option><option value="active">进行中</option>
+                <option value="ready">待开始</option><option value="finished">已结束</option>
+              </template>
+              <template v-else>
+                <option value="0">未开始</option><option value="1">赛程开放</option><option value="2">已结束</option>
+              </template>
             </select>
-            <button class="mobile-sort" type="button" :aria-label="descending ? '改为最早创建在前' : '改为最新创建在前'" @click="descending = !descending">{{ descending ? '↓' : '↑' }}</button>
-            <button type="button" aria-label="刷新赛事列表" title="刷新赛事列表" :disabled="loading || searching" @click="refresh">
+            <select v-model="sort" aria-label="赛事排序">
+              <option v-if="managing && !workbenchError" value="priority">关注优先</option>
+              <option value="latest">最新创建</option><option value="earliest">最早创建</option>
+            </select>
+            <button type="button" aria-label="刷新赛事列表" title="刷新赛事列表" :disabled="loading || searching || favoriteBusy" @click="refresh">
               <UiIcon name="refresh" />
             </button>
           </div>
@@ -53,9 +71,15 @@
           {{ archiveError || '归档赛事仅创建者可见，只能查看。取消归档后将恢复原有访问权限。' }}
         </p>
         <div v-if="loading || searching" class="loading" role="status">正在加载赛事…</div>
-        <TournamentTable v-else :items="visibleItems" :empty-text="emptyText" :descending="descending" @sort="descending = !descending">
+        <TournamentTable v-else :items="visibleItems" :empty-text="emptyText" :descending="descending" :priority-sort="sort === 'priority'"
+          :allow-favorite="searchMode || current !== 'archived'" :favorite-busy="favoriteBusy"
+          @sort="sort = sort === 'latest' ? 'earliest' : 'latest'" @choose="choosing = $event" @favorite="toggleFavorite">
           <template #actions="{ item }">
-            <template v-if="!searchMode && current === 'created' && Number(item.status) !== 2">
+            <template v-if="managing && item.role">
+              <button v-if="item.recommendedTarget === 'CHOOSE'" class="text-action" type="button" @click="choosing = item">选择组别</button>
+              <RouterLink v-else class="text-action" :to="entryRoute(item)">{{ actionText(item) }}</RouterLink>
+            </template>
+            <template v-if="managing && (item.role === 'CREATOR' || current === 'created') && Number(item.status) !== 2">
               <button v-if="canAdjustDraw(item)" class="text-action" type="button" @click="openDrawSlots(item)">调整签位</button>
               <button v-if="canAdjustGroups(item)" class="text-action" type="button" @click="openGroupAssignments(item)">调整分组</button>
             </template>
@@ -63,7 +87,7 @@
           </template>
           <template #empty>
             <button v-if="status || sport" class="secondary-action small" @click="resetFilters">清除筛选</button>
-            <RouterLink v-else-if="!searchMode && current === 'created' && !error" class="primary-action" to="/create">创建比赛</RouterLink>
+            <RouterLink v-else-if="managing && !error && current !== 'assisted'" class="primary-action" to="/create">创建比赛</RouterLink>
             <button v-else-if="error || (current === 'archived' && archiveError)" class="ghost-action small" @click="refresh">重试</button>
           </template>
         </TournamentTable>
@@ -91,6 +115,7 @@
       <RouterLink to="/create"><UiIcon name="plus"/>创建比赛</RouterLink>
       <button :aria-pressed="accountOpen" @click="accountOpen = true"><UiIcon name="user"/>我的</button>
     </nav>
+    <DivisionEntryDialog v-if="choosing" :item="choosing" @close="choosing = null" />
     <ConfirmDialog
       :visible="!!pendingUnarchive"
       title="确认取消归档"
@@ -119,6 +144,10 @@ import {
   searchTournaments,
   unarchiveTournament,
 } from '../services/api'
+import { fetchWorkbench, setFavorite } from '../services/workbench'
+import { actionText, entryRoute, needsAttention, urgency } from '../utils/workbench'
+import WorkbenchAttention from '../components/workbench/WorkbenchAttention.vue'
+import DivisionEntryDialog from '../components/workbench/DivisionEntryDialog.vue'
 import TournamentTable from '../components/TournamentTable.vue'
 import UiIcon from '../components/UiIcon.vue'
 import AppHeader from '../components/AppHeader.vue'
@@ -131,14 +160,20 @@ const profile = ref(null)
 const created = ref([])
 const favorites = ref([])
 const archived = ref([])
-const current = ref('created')
+const managed = ref([])
+const current = ref('managed')
+const workbenchError = ref('')
+const choosing = ref(null)
+const favoriteBusy = ref(false)
+const favoriteError = ref('')
 const loading = ref(true)
 const searching = ref(false)
 const archiveError = ref('')
 const query = ref('')
 const status = ref('')
 const sport = ref('')
-const descending = ref(true)
+const sort = ref('priority')
+const descending = computed(() => sort.value !== 'earliest')
 const page = ref(1)
 const pageSize = 12
 const searchResults = ref([])
@@ -150,18 +185,30 @@ const pendingUnarchive = ref(null)
 const unarchiving = ref(false)
 const unarchiveError = ref('')
 
+const managing = computed(() => !searchMode.value && ['managed', 'created', 'assisted'].includes(current.value))
 const tabs = computed(() => [
+  !workbenchError.value && { id: 'managed', icon: 'court', label: '全部管理', items: managed.value, empty: '还没有可管理的赛事' },
   { id: 'created', icon: 'trophy', label: '我创建的', items: created.value, empty: '还没有创建赛事' },
+  !workbenchError.value && { id: 'assisted', icon: 'user', label: '我协管的', items: managed.value.filter(item => item.role === 'ADMIN'), empty: '暂无协管赛事' },
   { id: 'favorites', icon: 'star', label: '我收藏的', items: favorites.value, empty: '还没有收藏赛事' },
   { id: 'archived', icon: 'archive', label: '已归档', items: archived.value, empty: '暂无归档赛事' },
-])
-const collection = computed(() => tabs.value.find(tab => tab.id === current.value))
+].filter(Boolean))
+const collection = computed(() => tabs.value.find(tab => tab.id === current.value) || tabs.value[0])
+function matchesStatus(item) {
+  switch (status.value) {
+    case 'pending': return urgency(item) < 3
+    case 'active': return needsAttention(item)
+    case 'ready': return ['READY', 'CLAIMED'].includes(item.state)
+    case 'finished': return item.state === 'FINISHED'
+    default: return !status.value || String(item.status) === status.value
+  }
+}
 const filtered = computed(() => {
   const items = searchMode.value ? searchResults.value : collection.value.items
   return items.filter(item =>
     (!sport.value || String(item.sportType ?? 0) === sport.value) &&
-    (!status.value || String(item.status ?? 0) === status.value)
-  ).sort((a, b) => String(a.createTime || '').localeCompare(String(b.createTime || '')) * (descending.value ? -1 : 1))
+    matchesStatus(item)
+  ).sort((a, b) => (sort.value === 'priority' && urgency(a) - urgency(b)) || String(a.createTime || '').localeCompare(String(b.createTime || '')) * (descending.value ? -1 : 1))
 })
 const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
 const visibleItems = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
@@ -170,7 +217,7 @@ const emptyText = computed(() => {
   if (status.value || sport.value) return '没有符合筛选条件的赛事'
   return searchMode.value ? '没有找到匹配的赛事，请换个关键词' : collection.value.empty
 })
-watch([sport, status, descending], () => { page.value = 1 })
+watch([sport, status, sort], () => { page.value = 1 })
 watch(pages, max => { page.value = Math.min(page.value, max) })
 function turnPage(delta) {
   page.value += delta
@@ -183,6 +230,7 @@ function resetFilters() {
 }
 function selectTab(id) {
   current.value = id
+  if (!managing.value && sort.value === 'priority') sort.value = 'latest'
   resetFilters()
 }
 function refresh() {
@@ -191,32 +239,82 @@ function refresh() {
     runSearch()
   } else loadHome()
 }
+let homeRequest
 async function loadHome() {
+  homeRequest?.abort()
+  const request = new AbortController()
+  homeRequest = request
   loading.value = true
-  archiveError.value = ''
-  error.value = ''
+  choosing.value = null
+  managed.value = []
+  created.value = []
+  favorites.value = []
+  archived.value = []
+  recent.value = null
+  archiveError.value = workbenchError.value = favoriteError.value = error.value = ''
   searchMode.value = false
   try {
-    const [me, createdList, favoriteList, archivedList] = await Promise.all([
-      fetchMe(),
-      fetchCreatedTournaments(),
-      fetchFavoriteTournaments(),
-      // 归档读取失败不影响其他列表。
-      fetchArchivedTournaments().catch(() => { archiveError.value = '归档列表读取失败，请刷新重试。'; return [] }),
+    const [me, board, favoriteList, archivedList] = await Promise.allSettled([
+      fetchMe(), fetchWorkbench(request.signal), fetchFavoriteTournaments(), fetchArchivedTournaments(),
     ])
-    profile.value = me
-    created.value = createdList || []
-    favorites.value = favoriteList || []
-    archived.value = archivedList || []
+    if (request.signal.aborted) return
+    if (me.status === 'rejected') throw me.reason
+    profile.value = me.value
+    favorites.value = favoriteList.value || []
+    archived.value = archivedList.value || []
+    if (archivedList.status === 'rejected') archiveError.value = '归档列表读取失败，请刷新重试。'
+    if (favoriteList.status === 'rejected') favoriteError.value = '收藏列表读取失败，请刷新重试。'
+    if (board.status === 'fulfilled') {
+      if (managing.value && ['0', '1', '2'].includes(status.value)) status.value = ''
+      managed.value = board.value.items
+      created.value = managed.value.filter(item => item.role === 'CREATOR')
+    } else {
+      workbenchError.value = board.reason?.status === 403
+        ? '暂无管理摘要权限，仍可查看原有列表。' : '管理摘要暂时不可用，仍可查看原有列表。'
+      if (managing.value) selectTab('created')
+      if (sort.value === 'priority') sort.value = 'latest'
+      const items = await fetchCreatedTournaments()
+      if (request.signal.aborted) return
+      created.value = items || []
+    }
+    try {
+      const id = localStorage.getItem(storageKey())
+      recent.value = [...managed.value, ...created.value, ...favorites.value].find(item => String(item.id) === id)
+    } catch { /* 浏览器禁用存储 */ }
   } catch (err) {
-    error.value = err?.message || '加载失败'
+    if (!request.signal.aborted) error.value = err?.message || '加载失败'
   } finally {
-    loading.value = false
+    if (!request.signal.aborted) loading.value = false
+  }
+}
+
+async function toggleFavorite(item) {
+  if (favoriteBusy.value || loading.value) return
+  favoriteBusy.value = true
+  favoriteError.value = ''
+  const origin = homeRequest
+  const next = !item.favorite
+  try {
+    await setFavorite(item.id, next)
+    if (origin !== homeRequest) return
+    const count = Math.max(0, (item.favoriteCount ?? 0) + (next ? 1 : -1))
+    for (const list of [managed.value, created.value, searchResults.value, favorites.value]) {
+      const row = list.find(row => row.id === item.id)
+      if (row) Object.assign(row, { favorite: next, favoriteCount: count })
+    }
+    // 收藏分页独立读取，避免把管理摘要带进普通查看入口。
+    const nextList = await fetchFavoriteTournaments()
+    if (origin === homeRequest) favorites.value = nextList || []
+  } catch (err) {
+    if (origin === homeRequest) favoriteError.value = err?.message || '收藏更新失败，请刷新重试。'
+  } finally {
+    favoriteBusy.value = false
   }
 }
 
 let searchSequence = 0
 async function runSearch() {
+  if (loading.value) return
   const term = keyword.value.trim()
   if (!term) return clearSearch()
   const request = ++searchSequence
@@ -224,6 +322,7 @@ async function runSearch() {
   error.value = ''
   query.value = term
   searchMode.value = true
+  if (sort.value === 'priority') sort.value = 'latest'
   resetFilters()
   try {
     const data = await searchTournaments(term)
@@ -310,8 +409,8 @@ onBeforeRouteLeave(to => {
   if (!profile.value?.id) return
   const id = to.params.id
   try {
-    if (id && to.path.endsWith('/schedule')) localStorage.setItem(storageKey(), String(id))
-    const state = { current: current.value, status: status.value, sport: sport.value, descending: descending.value,
+    if (id && (to.path.endsWith('/schedule') || to.path === `/tournaments/${id}`)) localStorage.setItem(storageKey(), String(id))
+    const state = { current: current.value, status: status.value, sport: sport.value, sort: sort.value,
       page: page.value, y: window.scrollY, query: searchMode.value ? query.value : '' }
     if (id) sessionStorage.setItem(storageKey(), JSON.stringify(state))
   } catch { /* 浏览器禁用存储时仍允许跳转 */ }
@@ -319,69 +418,49 @@ onBeforeRouteLeave(to => {
 onMounted(async () => {
   phoneQuery.addEventListener('change', resetAccount)
   await loadHome()
-  if (!profile.value?.id) return
+  if (!profile.value?.id || homeRequest?.signal.aborted) return
   try {
-    const id = localStorage.getItem(storageKey())
-    recent.value = [...created.value, ...favorites.value].find(item => String(item.id) === id)
     const state = JSON.parse(sessionStorage.getItem(storageKey()))
     sessionStorage.removeItem(storageKey())
     if (!state || !tabs.value.some(t => t.id === state.current)) return
-    current.value = state.current
+    selectTab(state.current)
     if (state.query) { keyword.value = state.query; await runSearch() }
-    status.value = state.status
+    const statuses = managing.value && !workbenchError.value
+      ? ['pending', 'active', 'ready', 'finished'] : ['0', '1', '2']
+    status.value = statuses.includes(state.status) ? state.status : ''
     sport.value = state.sport
-    descending.value = state.descending
+    if (state.sort && (state.sort !== 'priority' || (managing.value && !workbenchError.value))) sort.value = state.sort
     await nextTick()
     page.value = Math.min(state.page, pages.value)
     await nextTick()
     window.scrollTo(0, state.y)
   } catch { /* 没有可恢复的本机状态 */ }
 })
-onUnmounted(() => phoneQuery.removeEventListener('change', resetAccount))
+onUnmounted(() => {
+  homeRequest?.abort()
+  phoneQuery.removeEventListener('change', resetAccount)
+})
 </script>
 
 <style scoped>
 .lobby { max-width: 1480px; }
-.lobby-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background: linear-gradient(112deg,#063d33,#005343 58%,#037c62);
-  border-radius: 18px;
-  padding: 30px 38px 32px;
-  margin-bottom: 24px;
-}
-.lobby-hero::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: url('../assets/court.svg') right top / auto 136% no-repeat;
-  mask-image: linear-gradient(to left, black 28%, transparent 65%);
-}
-h1 { color: white; font-size: 28px; margin-bottom: 17px; }
-form {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-radius: 10px;
-  padding: 5px 5px 5px 15px;
-  max-width: min(500px,58%);
-  color: #536f68;
-  background: white;
-}
-form:focus-within { box-shadow: 0 0 0 3px #ccfa8e; }
-form input { flex: 1; padding: 0; box-shadow: none; border: 0; min-height: 36px; font-size: 14px; color: #12372e; background: white; color-scheme: light; }
-form input::placeholder { color: #637671; }
-form button { padding: 0 24px; min-height: 36px; border: 0; border-radius: 7px; color: white; font-weight: 600; font-size: 14px; background: #00694f; }
-form button:hover { background: #005641; }
+.title-bar, .list-tools { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.title-bar { margin-bottom: 20px; }
+.title-bar .primary-action { display: inline-flex; gap: 6px; align-items: center; border-radius: 9px; }
+h1 { color: var(--heading); font-size: 28px; }
+.list-tools { padding: 12px 22px; }
+form { flex: 1; display: flex; align-items: center; gap: 10px; border-radius: 9px; padding: 3px 4px 3px 12px; max-width: 490px; color: var(--muted); border: 1px solid var(--line); }
+form:focus-within { border-color: var(--accent); }
+form input { flex: 1; padding: 0; min-width: 0; box-shadow: none; border: 0; min-height: 34px; font-size: 14px; color: var(--text); background: transparent; }
+form button { padding: 0 18px; min-height: 34px; border: 0; border-radius: 7px; color: var(--accent); font-weight: 600; font-size: 14px; background: rgba(var(--accent-rgb),.08); }
+form button:hover { background: rgba(var(--accent-rgb),.14); }
 .library { background: var(--panel-solid); border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 3px 10px rgb(15 57 48 / 3%); }
 .library-head, .collections, .filters, .collections button, .search-result, footer { display: flex; align-items: center; }
 .library-head { padding: 0 22px; justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid var(--line); gap: 0 12px; }
-.collections { gap: 26px; }
+.collections { gap: 26px; overflow-x: auto; scrollbar-width: thin; }
 .collections button {
   gap: 7px;
-  min-height: 68px;
+  min-height: 56px; white-space: nowrap;
   padding: 0;
   position: relative;
   border: 0;
@@ -393,7 +472,7 @@ form button:hover { background: #005641; }
 .collections button[aria-pressed=true]::before { content: ''; position: absolute; inset: auto 0 -1px; height: 3px; border-radius: 4px; background: var(--accent); }
 .collections span { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: var(--panel-strong); }
 .collections [aria-pressed=true] span { background: rgba(var(--accent-rgb),.1); }
-.filters { gap: 10px; padding-block: 12px; }
+.filters { gap: 10px; }
 .filters select, .filters button { border-radius: 8px; border: 1px solid var(--line); height: 36px; min-height: 36px; color: var(--text); font-size: 14px; }
 .filters select { width: auto; padding: 0 8px; }
 .filters button { display: grid; place-items: center; width: 36px; background: none; }
@@ -406,29 +485,28 @@ footer { padding: 14px 22px; gap: 12px; font-size: 13px; color: var(--muted); }
 footer span:first-child { margin-right: auto; }
 .loading { padding: 52px; text-align: center; color: var(--muted); }
 .ai-import-entry .entry-hint { margin-block: 10px; }
-@media(min-width: 1021px) { .filters .mobile-sort { display: none; } }
-@media(max-width: 830px) {
-  .library-head { padding-inline: 16px; }
-  .collections { width: 100%; }
+@media(max-width: 860px) {
+  .library-head { padding-inline: 14px; }
+  .collections { gap: 20px; }
   .collections button { min-height: 54px; }
-  .lobby-hero { padding: 24px; }
-  form { max-width: 74%; }
+  .list-tools { flex-direction: column; align-items: stretch; padding: 12px 14px; gap: 10px; }
+  form { max-width: 100%; }
+  .filters select { flex: 1; min-width: 0; }
 }
-@media(max-width: 590px) {
-  .lobby-hero { padding: 18px 14px; margin-bottom: 16px; }
-  .lobby-hero::before { background-position: right top; background-size: auto 94%; mask-image: linear-gradient(to left, black, transparent 74%); }
+@media(max-width: 599px) {
+  .title-bar { margin-bottom: 14px; }
   h1 { font-size: 23px; }
-  form { max-width: 100%; gap: 5px; padding-left: 10px; }
+  form { gap: 5px; padding-left: 10px; }
   form input { font-size: 13px; }
   form button { padding-inline: 12px; }
-  .collections { gap: 6px; justify-content: space-between; }
+  .collections { gap: 12px; width: 100%; justify-content: space-between; }
   .collections button { gap: 4px; font-size: 14px; }
   .collections button svg { display: none; }
-  .collections span { padding-inline: 4px; }
-  .filters { width: 100%; gap: 5px; }
-  .filters select { font-size: 13px; padding: 0 1px; }
-  .filters select { flex: 1; }
-  .library-head, footer { padding-inline: 12px; }
+  .collections span { display: none; }
+  .filters { gap: 5px; }
+  .filters select { font-size: 13px; padding: 0 1px; min-height: 44px; }
+  .filters button { width: 44px; }
+  .library-head, footer, .list-tools { padding-inline: 12px; }
 }
 .phone-tabs,.recent { display:none; }
 .personal { display:grid; gap:16px; justify-items:center; padding-block:40px; }
@@ -440,8 +518,6 @@ footer span:first-child { margin-right: auto; }
   .recent { display:flex; align-items:center; width:100%; gap:10px; min-height:48px; padding:10px; background:var(--panel-solid); border:1px solid var(--line); color:var(--text); border-radius:10px; margin-bottom:12px; }
   .recent span { color:var(--accent); font-size:13px; flex:none; }
   .recent strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-right:auto; }
-  .lobby-hero { padding:12px; }
-  .lobby-hero h1 { margin-bottom:10px; font-size:20px; }
-  .lobby-hero button,.filters button { min-height:44px; }
+  form button,.filters button { min-height:44px; }
 }
 </style>

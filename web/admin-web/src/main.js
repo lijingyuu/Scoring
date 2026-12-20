@@ -6,6 +6,7 @@ import LobbyView from './views/LobbyView.vue'
 import CreateTournamentView from './views/CreateTournamentView.vue'
 import DrawSlotsView from './views/DrawSlotsView.vue'
 import TournamentScheduleView from './views/TournamentScheduleView.vue'
+import TournamentOverviewView from './views/TournamentOverviewView.vue'
 import GroupAssignmentsView from './views/GroupAssignmentsView.vue'
 import { getToken } from './services/api'
 import { THEME_KEY, normalizeTheme } from './themes'
@@ -29,8 +30,10 @@ const router = createRouter({
     ]),
     { path: '/tournaments/:id/draw-slots', component: DrawSlotsView, meta: { auth: true } },
     { path: '/tournaments/:id/group-assignments', component: GroupAssignmentsView, meta: { auth: true } },
+    // The projection handles missing credentials locally so a login QR never reaches the screen.
+    { path: '/tournaments/:id/display', name: 'display', component: () => import('./views/TournamentDisplayView.vue'), meta: { display: true } },
     { path: '/tournaments/:id/schedule', component: TournamentScheduleView, meta: { auth: true } },
-    { path: '/tournaments/:id', redirect: (to) => `/tournaments/${to.params.id}/schedule` },
+    { path: '/tournaments/:id', component: TournamentOverviewView, meta: { auth: true } },
   ],
 })
 

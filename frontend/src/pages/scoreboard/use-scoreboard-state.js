@@ -360,6 +360,8 @@ export function useScoreboardState(options = {}) {
         ...buildSnapshot(),
         historyStack: historyStack.value,
         matchEvents: matchEvents.value,
+        idleVersion: options.getIdleVersion?.(),
+        refereeId: options.getReferee?.(),
         nextEventSeq: nextEventSeq.value,
         lastSyncedEventSeq: lastSyncedEventSeq.value,
       })

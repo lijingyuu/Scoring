@@ -27,7 +27,14 @@ export function sportText(tournament) {
   if (tournament.participantType === 1 && tournament.teamMatchTemplate === 2) return '羽毛球接力'
   if (tournament.participantType === 1 && tournament.teamMatchTemplate === 3) return '羽毛球自定义多项'
   if (tournament.participantType === 1) return '羽毛球团体'
+  if (tournament.entryPlayerCount === 1) return '羽毛球单打'
+  if (tournament.entryPlayerCount === 2) return '羽毛球双打'
   return '羽毛球个人'
+}
+
+export function participantUnitText(info) {
+  if (Number(info.sportType) === 1 || Number(info.participantType) === 1) return '队'
+  return ({ 1: '人', 2: '对' })[info.entryPlayerCount] || '个参赛方'
 }
 
 export function tournamentTypeText(type) {
@@ -35,6 +42,13 @@ export function tournamentTypeText(type) {
   if (val === 1) return '小组+淘汰'
   if (val === 2) return '循环赛'
   return '淘汰赛'
+}
+
+// 下一轮等待晋级的空位仍算比赛，首轮自动晋级才按轮空处理。
+export function isAutomaticBye(match) {
+  return Number(match.roundNum) === 1 && [2, 3].includes(Number(match.status)) &&
+    Boolean(match.leftPlayerId) !== Boolean(match.rightPlayerId) &&
+    String(match.winnerId) === String(match.leftPlayerId || match.rightPlayerId)
 }
 
 export function matchStatusText(status) {

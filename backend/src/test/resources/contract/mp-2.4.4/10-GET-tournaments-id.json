@@ -23,6 +23,7 @@
         "divisionId" : "t-mp244-1D01",
         "drawMode" : 0,
         "enableDeuce" : true,
+        "entryPlayerCount" : 1,
         "gamesToWin" : 2,
         "groupStageStarted" : true,
         "knockoutGenerated" : false,

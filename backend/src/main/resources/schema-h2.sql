@@ -246,6 +246,7 @@ CREATE TABLE match_record (
    division_id VARCHAR(32) NOT NULL,
   round_num INT NOT NULL,
   match_index INT NOT NULL DEFAULT 0,
+  court_no INT NULL,
   stage_type TINYINT NOT NULL DEFAULT 1,
   match_role TINYINT NOT NULL DEFAULT 0,
   group_no INT,
@@ -264,7 +265,12 @@ CREATE TABLE match_record (
   retired_side VARCHAR(10),
   locked_by_user_id VARCHAR(32),
   lock_token VARCHAR(64),
-  lock_expire_time TIMESTAMP,
+  lock_expire_time TIMESTAMP(6),
+  lock_session_version VARCHAR(36),
+  lock_activity_seq BIGINT,
+  legacy_activity_at TIMESTAMP(6),
+  lock_release_by VARCHAR(32),
+  lineup_pending_game INT,
   PRIMARY KEY (id)
 );
 

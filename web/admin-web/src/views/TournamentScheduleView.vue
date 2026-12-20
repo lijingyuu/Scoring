@@ -7,7 +7,7 @@
       <div class="schedule-topbar">
         <div class="topbar-left">
           <button class="ghost-action small back-btn" type="button" @click="goBack">
-            &larr; 返回赛事大厅
+            &larr; 返回赛事概览
           </button>
           <div class="tournament-title-row">
             <h1 class="tournament-title">{{ tournament?.name || '赛事赛程' }}</h1>
@@ -30,6 +30,13 @@
           </button>
         </div>
       </div>
+
+      <TournamentNav
+        v-if="tournament"
+        :tournament-id="tournamentId"
+        :division-id="activeDivisionId"
+        :active="manageExpanded ? 'manage' : 'schedule'"
+      />
 
       <!-- 提示消息 -->
       <div v-if="toastMessage" class="schedule-floating-toast" role="status">
@@ -59,7 +66,7 @@
             @click="switchDivision(div.divisionId)"
           >
             <span class="pill-name">{{ div.name || '未命名组别' }}</span>
-            <span v-if="div.playerCount" class="pill-count">{{ div.playerCount }}{{ Number(div.participantType ?? tournament?.participantType) === 1 ? ' 队' : ' 人' }}</span>
+            <span v-if="div.playerCount != null" class="pill-count">{{ div.playerCount }} {{ participantUnitText({ ...tournament, ...div }) }}</span>
           </button>
         </div>
       </section>
@@ -72,18 +79,18 @@
           class="stage-tab-btn"
           :class="{ active: !rankings && !manageExpanded && currentStage === stage.key }"
           :aria-pressed="!rankings && !manageExpanded && currentStage === stage.key"
-          @click="activeStage = stage.key; manageExpanded = false; rankings = false; showDiagram = false"
+          @click="selectStage(stage.key)"
         >{{ stage.label }}</button>
         <button v-if="compact && effectiveTournamentType !== 0" class="stage-tab-btn" type="button"
           :class="{ active: rankings && !manageExpanded }" :aria-pressed="rankings && !manageExpanded"
-          @click="activeStage = 'group'; rankings = true; manageExpanded = false; filterActive = false">排名</button>
+          @click="selectRankings">排名</button>
         <button
-          v-if="manageAreaVisible"
+          v-if="compact && manageAreaVisible"
           class="stage-tab-btn manage-tab"
           type="button"
           :class="{ active: manageExpanded }"
           :aria-pressed="manageExpanded"
-          @click="manageExpanded = true"
+          @click="setManageView(true)"
         >
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
             <path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/>
@@ -248,6 +255,8 @@
           <!-- 小组赛标签 -->
           <div v-show="activeStage === 'group'">
             <GroupStageView
+              :key="tournamentId + '/' + activeDivisionId"
+              :show-qualification="route.query.view === 'qualification'"
               :tournament-id="tournamentId"
               :division-id="activeDivisionId"
               :groups-data="groupsData"
@@ -388,6 +397,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
+import TournamentNav from '../components/TournamentNav.vue'
 import ScheduleFinder from '../components/schedule/ScheduleFinder.vue'
 import KnockoutBracket from '../components/schedule/KnockoutBracket.vue'
 import GroupStageView from '../components/schedule/GroupStageView.vue'
@@ -403,7 +413,7 @@ import {
   fetchTournamentGroups,
   fetchTournamentGroupStandings,
 } from '../services/api'
-import { sportText, tournamentTypeText } from '../utils/matchFormatters'
+import { sportText, participantUnitText, tournamentTypeText } from '../utils/matchFormatters'
 import RefereeManager from '../components/manage/RefereeManager.vue'
 import TeamManager from '../components/manage/TeamManager.vue'
 import RankingConfigCard from '../components/manage/RankingConfigCard.vue'
@@ -440,7 +450,7 @@ const drawerVisible = ref(false)
 const selectedMatchId = ref('')
 
 // —— 赛事管理区状态 ——
-const manageExpanded = ref(false)
+const manageExpanded = ref(route.query.view === 'manage')
 const manageSelection = ref('')
 const filterActive = ref(false)
 const updatedAt = ref('')
@@ -522,8 +532,8 @@ const sportLabel = computed(() => {
 const statusLabel = computed(() => {
   const s = Number(tournament.value?.status ?? 0)
   if (s === 2) return '已结束'
-  if (s === 1) return '进行中'
-  return '未开始'
+  if (isKnockoutGenerated.value || hasAnyData.value) return '赛程已生成'
+  return s === 1 ? '赛程状态待确认' : '未开始'
 })
 
 const activeDivision = computed(() => {
@@ -543,13 +553,22 @@ const activeFormatLabel = computed(() => {
 })
 
 const ruleDetailsLabel = computed(() => {
-  const bestOf = activeDivisionInfo.value.bestOf
-  const points = activeDivisionInfo.value.pointsToWin
+  const config = effectiveTournamentType.value === 0 ? bracketData.value : groupsData.value
+  if (config?.roundRuleEnabled || config?.thirdPlaceEnabled || config?.roundRules?.length) return '分赛段规则'
+  const bestOf = activeDivision.value?.bestOf ?? tournament.value?.bestOf
+  const points = activeDivision.value?.pointsToWin ?? tournament.value?.pointsToWin
   if (bestOf && points) {
-    return `${bestOf}局${activeDivisionInfo.value.gamesToWin || Math.ceil(bestOf / 2)}胜，每局${points}分`
+    return `${bestOf}局${activeDivision.value?.gamesToWin ?? tournament.value?.gamesToWin ?? Math.ceil(bestOf / 2)}胜，每局${points}分`
   }
   return ''
 })
+
+const canViewLiveBoard = computed(() => (isCreator.value || tournament.value?.refereeRole === 'ADMIN')
+  && !isArchived.value
+  && Number(tournament.value?.sportType) === 0
+  && Number(activeDivisionInfo.value?.participantType ?? 0) === 0
+  && Number(activeDivision.value?.entryPlayerCount) === 1
+  && !!activeDivisionId.value)
 
 const isKnockoutGenerated = computed(() => !!activeDivisionInfo.value.knockoutGenerated)
 
@@ -578,7 +597,7 @@ const identityBadge = computed(() => {
 
 /** 归档后仅创建者能进入本页；非归档赛事所有人都可见管理区（至少含口令认证入口） */
 const manageAreaVisible = computed(() => {
-  return !!tournament.value && (!isArchived.value || isCreator.value)
+  return !!tournament.value && (!activeDivisionId.value || !!activeDivision.value) && (!isArchived.value || isCreator.value)
 })
 
 const showAuthEntry = computed(() => !isArchived.value && !isCreator.value)
@@ -645,7 +664,10 @@ function showToast(msg) {
 }
 
 function goBack() {
-  router.push('/lobby')
+  router.push({
+    path: `/tournaments/${encodeURIComponent(tournamentId.value)}`,
+    query: activeDivisionId.value ? { divisionId: activeDivisionId.value } : {},
+  })
 }
 
 function logout() {
@@ -665,29 +687,36 @@ function handleMatchClick(match) {
     // 未开赛或进行中：提示网页端边界
     const leftName = match.leftName || currentPlayers.value.find(p => String(p.id) === String(match.leftPlayerId))?.name || '待定'
     const rightName = match.rightName || currentPlayers.value.find(p => String(p.id) === String(match.rightPlayerId))?.name || '待定'
-    showToast(`场次 [${leftName} vs ${rightName}] 尚未完赛。网页端仅提供赛后战报查阅，执裁与计分请使用微信小程序。`)
+    showToast(`${leftName} vs ${rightName} 尚未完赛。${canViewLiveBoard.value ? '可在现场看板查看执裁状态与比分。' : '完赛后可查看战报。'}`)
   }
 }
 
 async function loadTournamentOverview() {
   if (!tournamentId.value) return
   try {
-    const [me, tData, divList] = await Promise.all([
+    const [me, tData, divListResult] = await Promise.all([
       fetchMe().catch(() => null),
       fetchTournamentDetail(tournamentId.value),
-      fetchTournamentDivisions(tournamentId.value).catch(() => []),
+      fetchTournamentDivisions(tournamentId.value).catch(() => null),
     ])
     overviewError.value = ''
     profile.value = me
     tournament.value = tData
-    divisions.value = Array.isArray(divList) ? divList : []
+    const detailDivisions = Array.isArray(tData?.divisions) ? tData.divisions : []
+    divisions.value = Array.isArray(divListResult) && divListResult.length ? divListResult : detailDivisions
 
     // 默认激活组别：优先从 route query 取，其次第一个组别，其次空
-    const queryDiv = activeDivisionId.value || route.query.divisionId
+    const queryDiv = route.query.divisionId || activeDivisionId.value
     if (queryDiv && divisions.value.some((d) => String(d.divisionId) === String(queryDiv))) {
       activeDivisionId.value = String(queryDiv)
+    } else if (queryDiv && !divisions.value.length) {
+      activeDivisionId.value = String(queryDiv)
+      overviewError.value = '无法确认所选组别，请重试'
     } else if (divisions.value.length) {
       activeDivisionId.value = String(divisions.value[0].divisionId)
+      if (queryDiv) await router.replace({ query: { ...route.query, divisionId: activeDivisionId.value } })
+    } else {
+      activeDivisionId.value = ''
     }
   } catch (err) {
     overviewError.value = err?.message || '加载赛事基本信息失败'
@@ -700,6 +729,15 @@ let currentRequestId = 0
 
 async function loadScheduleData(preferKnockout = false, background = false) {
   if (!tournamentId.value) return
+  if (activeDivisionId.value && !activeDivision.value) {
+    currentRequestId++
+    bracketData.value = { matches: [], players: [] }
+    groupsData.value = { groups: [] }
+    standingsData.value = { groups: [] }
+    error.value = '无法确认所选组别，请重试'
+    loading.value = false
+    return
+  }
   const reqId = ++currentRequestId
   loading.value = true
   error.value = ''
@@ -767,8 +805,40 @@ async function reloadAll() {
   loading.value = true
   const initial = !tournament.value
   await loadTournamentOverview()
-  if (tournament.value) await loadScheduleData(initial)
+  if (tournament.value) {
+    const showRanks = route.query.view === 'rankings' && effectiveTournamentType.value !== 0
+    await loadScheduleData(initial && !showRanks)
+    if (showRanks) selectRankings()
+  }
   else loading.value = false
+}
+
+function setManageView(expanded) {
+  manageExpanded.value = expanded
+  if (expanded) {
+    rankings.value = false
+    filterActive.value = false
+  }
+  const isManageRoute = route.query.view === 'manage'
+  if (isManageRoute === expanded) return
+  const query = { ...route.query }
+  if (expanded) query.view = 'manage'
+  else delete query.view
+  router.push({ query })
+}
+
+function selectStage(stage) {
+  activeStage.value = stage
+  rankings.value = false
+  showDiagram.value = false
+  setManageView(false)
+}
+
+function selectRankings() {
+  activeStage.value = 'group'
+  rankings.value = true
+  filterActive.value = false
+  setManageView(false)
 }
 
 // —— 口令认证（功能 2） ——
@@ -860,6 +930,29 @@ function switchDivision(divId) {
   })
 }
 
+watch(() => route.query.view, (value) => {
+  manageExpanded.value = value === 'manage'
+  if (manageExpanded.value) {
+    rankings.value = false
+    filterActive.value = false
+  }
+})
+watch(() => route.query.divisionId, (value) => {
+  if (!divisions.value.length) return
+  const requested = String(value || divisions.value[0].divisionId)
+  if (!divisions.value.some((division) => String(division.divisionId) === requested)) {
+    const fallbackId = String(divisions.value[0].divisionId)
+    router.replace({ query: { ...route.query, divisionId: fallbackId } })
+    return
+  }
+  if (requested === String(activeDivisionId.value)) return
+  activeStage.value = 'group'
+  activeDivisionId.value = requested
+  bracketData.value = { matches: [], players: [] }
+  groupsData.value = { groups: [] }
+  standingsData.value = { groups: [] }
+  loadScheduleData(true)
+})
 watch(activeDivisionId, () => {
   showDiagram.value = rankings.value = bracketFullscreen.value = false
   document.querySelector('.division-pill.active')?.scrollIntoView({block:'nearest',inline:'center'})

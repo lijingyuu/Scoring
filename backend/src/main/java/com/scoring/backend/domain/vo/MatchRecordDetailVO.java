@@ -11,6 +11,10 @@ public class MatchRecordDetailVO {
     private String divisionName;
     private String location;
     private Integer roundNum;
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    private Integer courtNo;
+    public Integer getCourtNo() { return courtNo; }
+    public void setCourtNo(Integer value) { courtNo = value; }
     private Integer matchIndex;
     private Integer matchRole;
     private Integer status;

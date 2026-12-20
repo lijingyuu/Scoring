@@ -42,7 +42,7 @@ async function readApiResponse(response) {
       clearToken()
       if (unauthorizedHandler) unauthorizedHandler()
     }
-    throw new Error(message)
+    throw Object.assign(new Error(message), { status: response.status })
   }
 
   if (body && body.code === 0) {
@@ -54,7 +54,7 @@ async function readApiResponse(response) {
     clearToken()
     if (unauthorizedHandler) unauthorizedHandler()
   }
-  throw new Error(message)
+  throw Object.assign(new Error(message), { status: body?.code })
 }
 
 export async function apiRequest(path, options = {}) {
@@ -69,6 +69,7 @@ export async function apiRequest(path, options = {}) {
   const response = await fetch(API_PREFIX + path, {
     method: options.method || 'GET',
     headers,
+    signal: options.signal,
     body: options.body == null ? undefined : JSON.stringify(options.body),
   })
 
@@ -155,6 +156,28 @@ export function fetchTournamentDivisions(tournamentId) {
   return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions`)
 }
 
+export function releaseIdleSession(tournamentId, matchId, version) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/force-release`, {
+    method: 'POST', body: { version },
+  })
+}
+
+export function fetchRefereeSessions(tournamentId, divisionId, signal) {
+  const base = '/tournaments/' + encodeURIComponent(tournamentId) + '/divisions/' + encodeURIComponent(divisionId)
+  return apiRequest(base + '/referee-sessions', { signal })
+}
+
+export function updateMatchCourt(tournamentId, matchId, courtNo) {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/matches/${encodeURIComponent(matchId)}/court`, {
+    method: 'PUT', body: { courtNo },
+  })
+}
+
+export function fetchDivisionLive(tournamentId, divisionId, signal) {
+  const base = `/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}`
+  return apiRequest(base + '/live', { signal })
+}
+
 export function fetchDivisionBracket(tournamentId, divisionId) {
   return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/bracket`)
 }
@@ -181,18 +204,18 @@ export function fetchTournamentDetail(tournamentId) {
   return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}`)
 }
 
-export function fetchTournamentBracket(tournamentId, divisionId) {
+export function fetchTournamentBracket(tournamentId, divisionId, signal) {
   if (divisionId) {
-    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/bracket`)
+    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/bracket`, { signal })
   }
-  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/bracket`)
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/bracket`, { signal })
 }
 
-export function fetchTournamentGroups(tournamentId, divisionId) {
+export function fetchTournamentGroups(tournamentId, divisionId, signal) {
   if (divisionId) {
-    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/groups`)
+    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/groups`, { signal })
   }
-  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/groups`)
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/groups`, { signal })
 }
 
 export function fetchTournamentGroupStandings(tournamentId, divisionId) {
@@ -259,25 +282,22 @@ export function releaseMatchLock(matchId, lockToken) {
   })
 }
 
-export function generateTournamentKnockout(tournamentId, divisionId) {
-  if (divisionId) {
-    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/generate-knockout`, {
-      method: 'POST',
-    })
-  }
-  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/generate-knockout`, {
-    method: 'POST',
+export function generateTournamentKnockout(tournamentId, divisionId, previewVersion) {
+  const path = '/tournaments/' + encodeURIComponent(tournamentId)
+    + (divisionId ? '/divisions/' + encodeURIComponent(divisionId) : '')
+  return apiRequest(path + '/generate-knockout', {
+    method: 'POST', body: { previewVersion },
   })
 }
 
 /** 淘汰赛预览：仅计算不落库，返回 KnockoutPreviewVO（全部完赛/同分待裁定/预估对阵） */
 export function previewTournamentKnockout(tournamentId, divisionId) {
   if (divisionId) {
-    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/knockout-preview`, {
+    return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/divisions/${encodeURIComponent(divisionId)}/knockout-preview?versioned=true`, {
       method: 'POST',
     })
   }
-  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/knockout-preview`, {
+  return apiRequest(`/tournaments/${encodeURIComponent(tournamentId)}/knockout-preview?versioned=true`, {
     method: 'POST',
   })
 }

@@ -11,13 +11,13 @@
     :title="cardTooltip"
     role="button"
     tabindex="0"
-    :aria-label="[groupLabel, stageLabel, leftName, '对阵', rightName, statusBadgeText, scoreDetailsText, cardTooltip].filter(Boolean).join('，')"
+    :aria-label="[groupLabel, stageLabel, match.courtNo && match.courtNo + '号场', leftName, '对阵', rightName, statusBadgeText, scoreDetailsText, cardTooltip].filter(Boolean).join('，')"
     @keydown.enter.prevent="handleClick"
     @keydown.space.prevent="handleClick"
     @click="handleClick"
   >
     <div class="match-card-header">
-      <span class="match-stage-label">{{ groupLabel }} {{ stageLabel }}</span>
+      <span class="match-stage-label">{{ groupLabel }} {{ stageLabel }}{{ match.courtNo ? " · " + match.courtNo + "号场" : "" }}</span>
       <span class="match-status-badge" :class="statusBadgeClass">
         <span v-if="isLive" class="live-dot" />
         {{ statusBadgeText }}

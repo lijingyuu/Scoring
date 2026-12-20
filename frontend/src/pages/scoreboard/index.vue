@@ -1,7 +1,14 @@
 <template>
-  <view class="scoreboard-page">
+  <view class="scoreboard-page" @pointerdown="idle.touch" @keydown="idle.touch">
+    <view v-if="recovering || idle.verifying.value" class="session-check" :class="{ confirming: confirmingRecovery }">
+      <text v-if="!confirmingRecovery">正在核对执裁会话与比分…</text>
+    </view>
+    <view v-else-if="idle.remaining.value && !isReadOnly && (idle.remaining.value <= 15 || idle.offline.value)" class="session-warning">
+      <text>{{ idle.offline.value ? '网络中断，操作可能未同步' : '执裁权即将释放' }} · {{ idle.remaining.value }} 秒</text>
+      <button @pointerdown.stop @click.stop="idle.touch()">继续执裁</button>
+    </view>
     <LockMask
-      v-if="lockGuard.maskMode.value"
+      v-if="lockGuard.maskMode.value && !confirmingRecovery"
       :title="lockGuard.maskTitle.value"
       :message="lockGuard.maskMessage.value"
       :score="lockGuard.maskScore.value"
@@ -303,8 +310,12 @@
 
 <script setup>
 import { reactive, ref, computed, watch, onUnmounted } from 'vue'
+// #ifdef H5
+import { onHide } from '@dcloudio/uni-app'
+import { watchScoreboardBack } from './browser-back'
+// #endif
 import { onBackPress, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
-import { guardProfileBeforeAction } from '@/store/auth'
+import { authState, guardProfileBeforeAction } from '@/store/auth'
 import { navigateBackOrHome } from '@/utils/back-navigation'
 import { request } from '@/utils/request'
 import { useScoreAnnouncer } from '@/composables/useScoreAnnouncer'
@@ -327,6 +338,7 @@ import {
 } from '@/utils/match-lock'
 import { buildIndividualRecordUrl } from '@/pages/tournament/tournament-navigation'
 import LockMask from '@/components/LockMask.vue'
+import { useIdleSession, canRestorePending } from './idle-session'
 import { useLockGuard } from '@/composables/use-lock-guard'
 
 // 纯状态机与规则逻辑已提取至 ./use-scoreboard-state（单一事实源），
@@ -351,7 +363,13 @@ let lockReady = false
 // announceScore/isScoreMuted 白屏（无头 fuzzer 只驱动状态机，页面层未覆盖）
 const { isMuted: isScoreMuted, toggleMuted: toggleScoreMuted, announceScore, destroyScoreAnnouncer } = useScoreAnnouncer()
 
+const recovering = ref(false)
+const confirmingRecovery = ref(false)
+const idle = useIdleSession(() => matchId.value, enterReadOnly)
+const getIdleVersion = () => idle.session()?.version
 const scoreboard = useScoreboardState({
+  getIdleVersion,
+  getReferee: () => authState.profile?.id,
   announceScore,
   onMatchEnded: scheduleAutoSettlement,
   onAction: (descriptor) => {
@@ -425,6 +443,8 @@ const {
   setFirstServeSide,
 } = scoreboard
 eventPipeline = createMatchEventPipeline({
+  getIdleVersion,
+  onSessionRejected: enterReadOnly,
   events: matchEvents,
   nextEventSeq,
   lastSyncedEventSeq,
@@ -497,10 +517,12 @@ const lockGuard = useLockGuard({
   getMatchId: () => matchId.value,
   // 探测头带本页 token 换回 sameToken：转交锁/幂等重进由服务端判定是否弹顶替确认
   getLockToken: () => sessionLockToken.value,
-  acquire: () => acquireMatchLockWithRetry(matchId.value, sessionLockToken.value),
+  noTakeover: () => idle.enabled.value,
+  acquire: (status) => idle.enabled.value ? idle.acquire(!status?.sameToken)
+    : acquireMatchLockWithRetry(matchId.value, sessionLockToken.value),
   onRetrySuccess: async (result) => {
     beginLockSession(result)
-    await loadMatchState(routeOptions)
+    if (!(await restoreSession())) throw new Error('恢复失败')
   },
   onBack: () => leaveDeniedEntry(),
   buildScore: () => ({
@@ -542,8 +564,13 @@ function beginLockSession(result) {
   lockDenied.value = false
   lockDeniedMessage.value = ''
   lockReady = true
-  saveMatchLockToken(matchId.value, sessionLockToken.value)
   stopMatchLockHeartbeat()
+  if (result.supported) {
+    sessionLockToken.value = result.lockToken
+    stopHeartbeat = idle.start(result)
+    return
+  }
+  saveMatchLockToken(matchId.value, sessionLockToken.value)
   stopHeartbeat = startMatchLockHeartbeat(matchId.value, sessionLockToken.value, () => {
     enterReadOnly()
   })
@@ -551,6 +578,27 @@ function beginLockSession(result) {
 
 async function setupMatchLock() {
   if (!matchId.value) return true
+  // #ifdef H5
+  try {
+    const result = await idle.acquire()
+    if (result.supported) {
+      if (!result.success) {
+        denyMatchEntry('原会话已失效或已有设备接场。确认无人执裁后可重新获取。')
+        return false
+      }
+      beginLockSession(result)
+      return true
+    }
+  } catch (error) {
+    if (error.statusCode === 409 && [2, 3].includes((await fetchMatchRecord())?.status)) {
+      leaveToRecord()
+      return false
+    }
+    idle.enabled.value = true
+    denyMatchEntry('执裁状态核验失败，请确认比赛状态并重试。')
+    return false
+  }
+  // #endif
   // 锁 token 持久化：同一设备重进可被判为 sameSession，从而允许本地续裁优先于服务端重放
   sessionLockToken.value = loadMatchLockToken(matchId.value) || createMatchLockToken()
   lockDenied.value = false
@@ -889,7 +937,7 @@ function handleBack() {
  }
 
  if (canLeaveWithoutResult.value) {
-   clearCache()
+   if (!eventPipeline.hasPendingEvents()) clearCache()
    navigateBackOrHome()
    return
  }
@@ -955,11 +1003,13 @@ async function syncAndBack() {
     stopMatchLockHeartbeat()
     eventPipeline.reset()
     // 排球同款：结算后立即交还执裁权并清 token，避免残锁阻塞其他裁判
-    clearMatchLockToken(matchId.value)
+    if (idle.enabled.value) idle.forget(sessionLockToken.value)
+    else clearMatchLockToken(matchId.value)
     void releaseMatchLock(matchId.value, sessionLockToken.value)
     clearCache()
     setTimeout(() => leaveToRecord(), 1000)
-  } catch (_) {
+  } catch (error) {
+    if (idle.enabled.value && error.statusCode === 403) enterReadOnly()
     // request handles toast
   } finally {
     isSyncingSettlement.value = false
@@ -983,12 +1033,59 @@ async function fetchMatchRecord() {
  * - sameSession 且本地已同步水位不低于服务端 → 本地续裁（含未同步事件）；
  * - 其余（换设备 / 顶锁 / 锁过期 / 本地落后）→ 服务端事件重放。
  */
+async function restoreSession() {
+  recovering.value = true
+  try {
+    await loadMatchState(routeOptions)
+    return !isReadOnly.value
+  } catch (_) {
+    denyMatchEntry('未能核实最新比分，请重试。已保留本机记录。')
+    return false
+  } finally {
+    recovering.value = false
+  }
+}
+
+async function reconcileCache(cached, record) {
+  const session = idle.session()
+  if (!cached) return null
+  const pending = cached.matchEvents?.some(e => e.syncStatus === 'pending')
+  if (pending && cached.refereeId && cached.refereeId === authState.profile?.id && canRestorePending(cached, record, session)) {
+    if (session.sameSession) return cached
+    // 重取时原失锁遮罩仍在。给确认弹窗让出焦点，同时继续阻止底层记分操作。
+    confirmingRecovery.value = true
+    const confirmed = await new Promise(resolve => uni.showModal({
+      title: '发现未同步的记分',
+      content: '未发现其他设备接写。是否恢复本机未同步的操作？',
+      confirmText: '恢复记分', cancelText: '用云端', success: r => resolve(r.confirm), fail: () => resolve(false),
+    })).finally(() => { confirmingRecovery.value = false })
+    if (confirmed) {
+      sameSession.value = true
+      return cached
+    }
+  }
+  if (pending) {
+    uni.setStorageSync('pending-review:' + matchId.value + ':' + Date.now(), cached)
+    uni.showToast({ title: '已隔离未同步记分，请核对服务端比分', icon: 'none', duration: 3500 })
+  }
+  return null
+}
+
 async function loadMatchState(options) {
   const record = await fetchMatchRecord()
   // W2：record 拉取失败（离线）的会话中，服务端状态未知——冲刷 pending 前管道会先探测，
   // 防「restart 清空 + 离线续传」把旧一局事件写进空事件表
   eventPipeline.setServerStateConfirmed(record != null)
   let cached = readStateCache()
+  if (idle.enabled.value) {
+    if (!record) throw new Error('无法读取比赛记录')
+    cached = await reconcileCache(cached, record)
+    if (isReadOnly.value) throw new Error('会话已失效')
+    if (!cached) {
+      eventPipeline.reset()
+      resetMatchState()
+    }
+  }
   const source = decideEntrySource({ record, cached, sameSession: sameSession.value === true })
 
   applyRules({
@@ -1089,23 +1186,29 @@ onLoad(async (options) => {
   if (options?.divisionId) divisionId.value = options.divisionId
   if (options?.source) pageSource.value = options.source
   if (!(await guardProfileBeforeAction('请先完善个人资料，再进入记分'))) {
-    clearCache()
     navigateBackOrHome()
     return
   }
   const allowed = await requireMatchOperator(matchId.value)
   if (!allowed) {
-    clearCache()
     setTimeout(() => navigateBackOrHome(), 1500)
     return
   }
   // 排球 scoreboard 页同款语义：首次抢锁失败即拒绝进入（锁被他人持有时不降级进页面）
-  if (!(await setupMatchLock())) return
-  await loadMatchState(routeOptions)
+  recovering.value = !!matchId.value
+  if (!(await setupMatchLock())) {
+    recovering.value = false
+    return
+  }
+  await restoreSession()
 })
 onShow(() => {
   // lockReady 未就绪说明 onLoad 的首次抢锁还在进行中，绝不并发抢锁
   if (!lockReady || !matchId.value || isReadOnly.value || lockDenied.value || lockGuard.maskMode.value) return
+  if (idle.enabled.value) {
+    void idle.verify()
+    return
+  }
   if (stopHeartbeat || isLocked.value) return
   // 前后台切换后若心跳已停（执裁权需重新取得），静默重取锁并续传未同步事件
   void setupMatchLock().then((acquired) => {
@@ -1124,6 +1227,7 @@ onUnmounted(() => {
 onUnload(() => {
   stopMatchLockHeartbeat()
   lockGuard.stop()
+  if (idle.enabled.value && (isReadOnly.value || !sessionLockToken.value)) return
   // B1 先冲刷后释锁：释锁后 PUT /events 必 403，未同步事件必须赶在释锁前上云，
   // 冲刷与释锁不能并发赛跑（释锁先到则事件全灭）。已出栈的请求不随页面卸载回收
   // （W-NEW-3 佐证），发起后即可继续卸载；冲刷失败释锁照发——releaseMatchLock
@@ -1132,6 +1236,7 @@ onUnload(() => {
   void flushed
     .catch(() => {})
     .finally(() => {
+      idle.forget(sessionLockToken.value)
       releaseMatchLock(matchId.value, sessionLockToken.value)
       // 释锁后 in-flight 冲刷若失败，flushInternal 的 catch 在下方同步 stop() 之后、
       // 冲刷 promise 结算之时才 arm 重试定时器，而释锁后每次重试必 403（写守卫），
@@ -1144,7 +1249,7 @@ onUnload(() => {
   eventPipeline?.stop()
 })
 
-onBackPress(() => {
+function shouldBlockBack() {
   if (isPromptActive.value) {
     uni.showToast({
       title: '请先处理当前弹窗',
@@ -1173,10 +1278,31 @@ onBackPress(() => {
     duration: 2500,
   })
   return true
-})
+}
+
+onBackPress(shouldBlockBack)
+
+// #ifdef H5
+let stopBrowserBackGuard
+onShow(() => { stopBrowserBackGuard = watchScoreboardBack(shouldBlockBack) })
+onHide(() => stopBrowserBackGuard?.())
+onUnload(() => stopBrowserBackGuard?.())
+// #endif
 </script>
 
 <style scoped>
+.session-check, .session-warning {
+  position: fixed; z-index: 9999; display: flex; align-items: center; justify-content: center;
+  background: #112a30f5; color: white; font-size: 14px;
+}
+.session-check { inset: 0; }
+.session-check.confirming { z-index: 50; background: transparent; }
+.session-warning {
+  left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom));
+  padding: 8px 12px; gap: 10px; border-radius: 14px; width: max-content; max-width: 92vw;
+}
+.session-warning button { background: #dfff64; color: #15362f; font-size: 14px; padding: 0 10px; flex: none; }
+
 .scoreboard-page {
   position: relative;
   width: 100vw;

@@ -5,6 +5,7 @@
       <text class="title">赛事详情</text>
     </view>
 
+    <view v-if="linkNotice" class="detail-card">{{ linkNotice }}</view>
     <view class="detail-card" v-if="detail">
       <text class="name">{{ detail.name }}</text>
       <text class="line" v-if="detail.location">{{ detail.location }}</text>
@@ -24,12 +25,13 @@
         <view class="division-list">
           <view
             class="division-card"
-            v-for="div in detail.divisions"
+            v-for="div in orderedDivisions"
+            :class="{ 'target-division': div === targetDivision }"
             :key="div.divisionId"
             @click="goDivision(div)"
           >
             <view class="division-card-top">
-              <text class="division-name">{{ div.name }}</text>
+              <text class="division-name">{{ div.name }}{{ div === targetDivision ? ' · 扫码组别' : '' }}</text>
               <view class="division-card-header-right">
                 <text class="division-status-badge" :class="'status-' + (div.status || 0)">{{ divisionStatusText(div.status) }}</text>
                 <text class="division-arrow">›</text>
@@ -215,6 +217,15 @@ function buildBasePortraitPageStyle(extraTopRpx = 0) {
 const pageStyle = buildBasePortraitPageStyle()
 
 const tournamentId = ref('')
+const requestedDivision = ref('')
+const linkNotice = ref('')
+const targetDivision = computed(() => detail.value?.divisions?.find(
+  div => requestedDivision.value && String(div.divisionId) === requestedDivision.value))
+const orderedDivisions = computed(() => {
+  const list = detail.value?.divisions || []
+  const target = targetDivision.value
+  return target ? [target, ...list.filter(div => div !== target)] : list
+})
 const detail = ref(null)
 const showRefereeAuth = ref(false)
 const showLoginPrompt = ref(false)
@@ -283,7 +294,8 @@ const ruleText = computed(() => {
 
 async function fetchDetail() {
   if (!tournamentId.value) return
-  detail.value = await request('/api/v1/tournaments/' + tournamentId.value, { method: 'GET' })
+  detail.value = await request('/api/v1/tournaments/' + encodeURIComponent(tournamentId.value), { method: 'GET' })
+  linkNotice.value = requestedDivision.value && !targetDivision.value ? '目标组别已失效，请核实赛事链接' : ''
 }
 
 function goBack() {
@@ -294,6 +306,10 @@ function goBack() {
 
 function navigateToTournament() {
   if (!detail.value?.id) return
+  if (requestedDivision.value) {
+    if (targetDivision.value) goDivision(targetDivision.value)
+    return
+  }
   const url = Number(detail.value.tournamentType || 0) === 0
     ? '/pages/tournament/bracket?id=' + detail.value.id
     : '/pages/tournament/groups?id=' + detail.value.id
@@ -587,7 +603,13 @@ async function goJudge() {
 }
 
 onLoad((options) => {
-  tournamentId.value = options?.id || ''
+  const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(value)
+  if (!validId(options?.id) || (options.divisionId != null && !validId(options.divisionId))) {
+    linkNotice.value = '赛事链接无效，请重新扫码'
+    return
+  }
+  tournamentId.value = options.id
+  requestedDivision.value = options.divisionId || ''
 })
 
 let detailFetching = false
@@ -610,8 +632,21 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-onShow(() => {
-  refreshDetail()
+let prompted = false
+onShow(async () => {
+  // #ifdef H5
+  // 登录页只返回已有页面栈，不接受 URL 传入的回跳地址。
+  if (requestedDivision.value && !prompted) {
+    prompted = true
+    try { await ensureAuth() } catch {
+      linkNotice.value = '请先登录后查看目标组别'
+      return
+    }
+  }
+  // #endif
+  if (!await refreshDetail() && tournamentId.value && !detail.value && !detailFetching) {
+    linkNotice.value = '赛事不存在或暂时无法加载，请核对链接后重试'
+  }
 })
 
 onPullDownRefresh(async () => {
@@ -625,6 +660,7 @@ onPullDownRefresh(async () => {
 </script>
 
 <style scoped>
+.division-card.target-division { outline: 2px solid #00694f; }
 .page {
   min-height: 100vh;
   padding: 0 24rpx 40rpx;

@@ -4,6 +4,10 @@ import java.util.List;
 
 public class GenerateKnockoutReq {
 
+    private String previewVersion;
+    public String getPreviewVersion() { return previewVersion; }
+    public void setPreviewVersion(String value) { previewVersion = value; }
+
     private String generationMode;
     private List<String> slots;
 

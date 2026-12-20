@@ -1,5 +1,5 @@
 <template>
-  <p v-if="offline" class="offline-alert" role="status">网络已断开，当前数据可能过期。请联网后刷新再提交。</p>
+  <p v-if="offline && !router.currentRoute.value.meta.display" class="offline-alert" role="status">网络已断开，当前数据可能过期。请联网后刷新再提交。</p>
   <RouterView />
 </template>
 
@@ -18,7 +18,7 @@ onUnmounted(() => {
 })
 const router = useRouter()
 setUnauthorizedHandler(() => {
-  router.replace('/login')
+  if (!router.currentRoute.value.meta.display) router.replace('/login')
 })
 </script>
 

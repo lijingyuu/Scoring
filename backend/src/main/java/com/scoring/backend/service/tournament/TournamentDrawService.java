@@ -27,10 +27,12 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -345,6 +347,11 @@ public class TournamentDrawService {
         Map<String, MatchRecord> byId = matches.stream()
                 .collect(Collectors.toMap(MatchRecord::getId, Function.identity(), (a, b) -> a));
 
+        // 场地保留必须在写入前判定：按真实晋级链（胜者→下一轮、负者→季军赛）计算每场的签位来源签名，
+        // 只有来源实际变化的场次才清空 court_no；原样提交或仅左右对调时保留场地。
+        Map<String, String> beforeSignatures = slotSourceSignatures(matches, null);
+        Map<String, String> afterSignatures = slotSourceSignatures(matches, slotIds);
+
         // 1) 清空旧签表传播来的一切选手位/胜者/状态（第二轮及以后 + 季军赛）
         for (MatchRecord match : matches) {
             if (isFirstRoundSlotMatch(match)) {
@@ -354,12 +361,16 @@ public class TournamentDrawService {
                 // 团体子场不是签表的组成部分，不参与签位清写（防御：子场存在时痕迹守卫早已拒绝重排）
                 continue;
             }
-            matchRecordMapper.update(null, new UpdateWrapper<MatchRecord>()
+            UpdateWrapper<MatchRecord> update = new UpdateWrapper<MatchRecord>()
                     .eq("id", match.getId())
                     .set("left_player_id", null)
                     .set("right_player_id", null)
                     .set("winner_id", null)
-                    .set("status", 0));
+                    .set("status", 0);
+            if (sourceChanged(match, beforeSignatures, afterSignatures)) {
+                update.set("court_no", null);
+            }
+            matchRecordMapper.update(null, update);
         }
 
         // 2) 首轮按新签位写入，并重放轮空坍缩（type1 无轮空：oneSided 恒为 false，仅重写两侧）
@@ -373,16 +384,94 @@ public class TournamentDrawService {
             String right = slotIds.get(index * 2 + 1);
             boolean oneSided = (left == null) != (right == null);
             String winner = oneSided ? (left != null ? left : right) : null;
-            matchRecordMapper.update(null, new UpdateWrapper<MatchRecord>()
+            UpdateWrapper<MatchRecord> update = new UpdateWrapper<MatchRecord>()
                     .eq("id", match.getId())
                     .set("left_player_id", left)
                     .set("right_player_id", right)
                     .set("winner_id", winner)
-                    .set("status", oneSided ? 2 : 0));
+                    .set("status", oneSided ? 2 : 0);
+            if (sourceChanged(match, beforeSignatures, afterSignatures)) {
+                update.set("court_no", null);
+            }
+            matchRecordMapper.update(null, update);
             if (oneSided && match.getNextMatchId() != null) {
                 propagateToParent(byId, match, winner);
             }
         }
+    }
+
+    /**
+     * 签位来源签名：首轮用无序对（仅左右对调视为同一场对阵），后续轮按晋级链有序拼接子场签名；
+     * 季军赛按 loser_next_match_id/loser_next_match_slot 取负者来源，避免误清空未受影响分支的场地。
+     * slotIds 为 null 时取当前落库的首轮签位（重排前），否则取本次提交的新签位。
+     */
+    private Map<String, String> slotSourceSignatures(List<MatchRecord> matches, List<String> slotIds) {
+        Map<String, String> signatures = new HashMap<>();
+        for (MatchRecord match : matches) {
+            signatureOf(match, matches, slotIds, signatures);
+        }
+        return signatures;
+    }
+
+    private String signatureOf(MatchRecord match, List<MatchRecord> matches, List<String> slotIds,
+                               Map<String, String> signatures) {
+        String cached = signatures.get(match.getId());
+        if (cached != null) {
+            return cached;
+        }
+        String signature;
+        if (isFirstRoundSlotMatch(match)) {
+            String left;
+            String right;
+            if (slotIds == null) {
+                left = match.getLeftPlayerId();
+                right = match.getRightPlayerId();
+            } else {
+                int index = safeInt(match.getMatchIndex());
+                left = slotIds.get(index * 2);
+                right = slotIds.get(index * 2 + 1);
+            }
+            signature = unorderedPair(left, right);
+        } else {
+            boolean thirdPlace = Integer.valueOf(MATCH_ROLE_THIRD_PLACE).equals(match.getMatchRole());
+            MatchRecord leftChild = null;
+            MatchRecord rightChild = null;
+            for (MatchRecord candidate : matches) {
+                if (Integer.valueOf(STAGE_TYPE_TEAM_CHILD).equals(candidate.getStageType())) {
+                    continue;
+                }
+                String targetId = thirdPlace ? candidate.getLoserNextMatchId() : candidate.getNextMatchId();
+                if (!match.getId().equals(targetId)) {
+                    continue;
+                }
+                String slot = thirdPlace ? candidate.getLoserNextMatchSlot() : candidate.getNextMatchSlot();
+                if ("left".equals(slot)) {
+                    leftChild = candidate;
+                } else if ("right".equals(slot)) {
+                    rightChild = candidate;
+                }
+            }
+            signature = "(" + childSignature(leftChild, matches, slotIds, signatures) + "|"
+                    + childSignature(rightChild, matches, slotIds, signatures) + ")";
+        }
+        signatures.put(match.getId(), signature);
+        return signature;
+    }
+
+    private String childSignature(MatchRecord child, List<MatchRecord> matches, List<String> slotIds,
+                                  Map<String, String> signatures) {
+        return child == null ? "" : signatureOf(child, matches, slotIds, signatures);
+    }
+
+    /** 无序对签名：左右对调但双方相同视为同一场对阵，场地保留。 */
+    private String unorderedPair(String left, String right) {
+        String a = left == null ? "" : left;
+        String b = right == null ? "" : right;
+        return a.compareTo(b) <= 0 ? a + "|" + b : b + "|" + a;
+    }
+
+    private boolean sourceChanged(MatchRecord match, Map<String, String> before, Map<String, String> after) {
+        return !Objects.equals(before.get(match.getId()), after.get(match.getId()));
     }
 
     /** 轮空坍缩只可能发生在首轮（容量为最小 2^k 且禁双轮空），传播单层即可。 */

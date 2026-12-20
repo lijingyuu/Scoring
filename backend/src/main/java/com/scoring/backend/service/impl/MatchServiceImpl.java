@@ -58,6 +58,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -246,6 +247,24 @@ public class MatchServiceImpl implements MatchService {
             entity.setUpdateTime(LocalDateTime.now());
             matchLineupConfigMapper.updateById(entity);
         }
+        if (requireLock && match.getLegacyActivityAt() != null && !sameLineup(current, entity)
+                && (match.getLineupPendingGame() == null || gameNo >= match.getLineupPendingGame())) {
+            match.setLineupPendingGame(0);
+            matchLockService.recordLegacyAction(match);
+        }
+    }
+
+    private boolean sameLineup(MatchLineupConfig a, MatchLineupConfig b) {
+        return a != null
+                && Objects.equals(a.getLeftCourtJson(), b.getLeftCourtJson())
+                && Objects.equals(a.getRightCourtJson(), b.getRightCourtJson())
+                && Objects.equals(a.getLeftMiddlePairIndexesJson(), b.getLeftMiddlePairIndexesJson())
+                && Objects.equals(a.getRightMiddlePairIndexesJson(), b.getRightMiddlePairIndexesJson())
+                && Objects.equals(a.getLeftLibero1Id(), b.getLeftLibero1Id())
+                && Objects.equals(a.getLeftLibero2Id(), b.getLeftLibero2Id())
+                && Objects.equals(a.getRightLibero1Id(), b.getRightLibero1Id())
+                && Objects.equals(a.getRightLibero2Id(), b.getRightLibero2Id())
+                && Objects.equals(a.getServeSide(), b.getServeSide());
     }
 
     @Override
@@ -324,7 +343,7 @@ public class MatchServiceImpl implements MatchService {
 
     private void saveMatchEventsInternal(String userId, String matchId, SaveMatchEventsReq req, String lockToken, boolean requireLock) {
         MatchRecord match = requireMatchForUpdate(matchId);
-        requireMatchOperator(userId, match.getTournamentId());
+        Tournament tournament = requireMatchOperator(userId, match.getTournamentId());
         if (requireLock) {
             requireActiveMatchLock(match, userId, lockToken);
         }
@@ -359,6 +378,9 @@ public class MatchServiceImpl implements MatchService {
         // 并发同 seq（两个执裁请求同时判定"该 seq 不存在"后一起插入）会撞唯一键
         // uk_match_event_seq，这里归位为 409：前端据此按服务端最大序号重排后重试，
         // 而不是冒泡成 500 让客户端无从自愈。
+        boolean legacy = requireLock && match.getLegacyActivityAt() != null;
+        int previousMax = legacy ? resolveServerMaxEventSeq(matchId) : 0;
+        boolean activeInput = false;
         try {
             for (SaveMatchEventsReq.EventItem item : normalizedEvents) {
                 MatchEvent existing = existingBySeq.get(item.getEventSeq());
@@ -382,6 +404,20 @@ public class MatchServiceImpl implements MatchService {
                 entity.setServeSide(normalizeServeSide(item.getServeSide()));
                 entity.setPayloadJson(normalizePayloadJson(item.getPayloadJson()));
                 matchEventMapper.insert(entity);
+                if (legacy) {
+                    // 只接受本次新增、超过原事件水位的动作。按事件顺序更新局间状态。
+                    if (item.getEventSeq() > previousMax) {
+                        activeInput |= legacyAction(match, entity, Objects.equals(tournament.getSportType(), 1));
+                    }
+                } else if (requireLock && match.getLockActivitySeq() != null) {
+                    String reason = parseObject(item.getPayloadJson()).getStr("reason");
+                    activeInput |= java.util.List.of("score", "undo", "retire", "manual", "between_games",
+                            "deciding_technical", "court_setup", "court_swap").contains(reason == null ? "" : reason);
+                }
+            }
+            if (activeInput) {
+                if (legacy) matchLockService.recordLegacyAction(match);
+                else matchLockService.recordActivity(match, null);
             }
         } catch (DuplicateKeyException ex) {
             throw new ConflictException("事件序号与已有记录冲突，请刷新后重试（服务端最大序号 "
@@ -464,6 +500,7 @@ public class MatchServiceImpl implements MatchService {
         vo.setLocation(tournament.getLocation());
         vo.setRoundNum(match.getRoundNum());
         vo.setMatchIndex(match.getMatchIndex());
+        vo.setCourtNo(match.getCourtNo());
         vo.setMatchRole(match.getMatchRole());
         vo.setStatus(match.getStatus());
         MatchRuleConfig matchRule = tournamentRuleResolver.resolveForMatch(tournament, match);
@@ -783,6 +820,25 @@ public class MatchServiceImpl implements MatchService {
 
     private String normalizeOptionalId(String rawId) {
         return StrUtil.blankToDefault(StrUtil.trim(rawId), null);
+    }
+
+    private boolean legacyAction(MatchRecord match, MatchEvent event, boolean volleyball) {
+        JSONObject data = parseObject(event.getPayloadJson());
+        String reason = StrUtil.nullToEmpty(data.getStr("reason"));
+        boolean action = switch (event.getEventType()) {
+            case "score_snapshot" -> Set.of("score", "undo", "retire").contains(reason);
+            case "side_switch" -> Set.of("manual", "between_games", "deciding_technical", "deciding_game_mid_switch").contains(reason);
+            case "lineup_snapshot" -> Set.of("court_setup", "court_swap", "starting_rotation_adjust").contains(reason);
+            case "captain_change" -> "manual".equals(data.getStr("source"));
+            case "timeout", "substitution" -> true;
+            default -> false;
+        };
+        if (!volleyball || !action) return action;
+        int game = event.getGameNo();
+        if (match.getLineupPendingGame() != null && game < match.getLineupPendingGame()) return false;
+        boolean between = "side_switch".equals(event.getEventType()) && "between_games".equals(reason);
+        match.setLineupPendingGame(between && findLineupConfig(match.getId(), game) == null ? game : 0);
+        return true;
     }
 
     private void validateMatchEventItem(SaveMatchEventsReq.EventItem item) {

@@ -669,6 +669,22 @@ GET /api/v1/tournaments/mine/created  🔒
 
 ---
 
+#### 5.7.1 我的赛事工作台（R6，2026-12-20 新增）
+
+`GET /api/v1/tournaments/mine/workbench` 需登录，无请求参数。未登录返回 401。服务端仅返回当前账号创建或被授予 ADMIN 的未归档赛事，身份重合时只列一次，优先显示创建者。无可管理赛事时返回空数组。SCORER 和收藏关系不授予管理能力。归档仍走创建者的 `mine/archived`。
+
+标准响应的 `data` 包含 `serverTime` 和 `items[]`。每项包含 `id, name, location, role (CREATOR/ADMIN), sportType, participantType, teamMatchTemplate, tournamentType, status, favoriteCount, favorite, createTime, divisionCount, state, recommendedTarget, recommendedDivisionId, divisions[]`。原始 `status=1` 不能证明有过得分，多组别赛制按各组数据展示。
+
+每个组别返回 `divisionId, name, tournamentType, phase (GROUP/KNOCKOUT/ROUND_ROBIN/UNKNOWN), pointMode, generatedMatchCount, finishedMatchCount, scoringCount, claimedCount, verificationCount, pendingSettlementCount, awaitingPromotion, state, recommendedTarget`。排除自动轮空和团体子场，保留已生成的后续赛程位置。对手未定不计异常。仅羽毛球个人单打统计逐分状态，其他赛制或证据不足时相应计数为 null。
+
+- 正式赛果优先。最新可信终局未结算为 SETTLE。得分后即使撤销回零，仍按有效锁区分 SCORING 和 VERIFY。仅接场为 CLAIMED。重开按清理后的事件重新判断。
+- 小组完成待生成淘汰赛为 PROMOTE。进度优先级依次为 VERIFY、SETTLE、PROMOTE、SCORING、STARTED、CLAIMED、READY、UNKNOWN、FINISHED。全部组别完赛后才标记整项 FINISHED。
+- 默认进入目标为 OVERVIEW、LIVE、RANKINGS（循环赛完赛）或 BRACKET（淘汰赛完赛）。多个最高优先级组别并列时统一返回 CHOOSE，包括概览、现场和结果目标；唯一最高优先级组别直接返回目标及组别 ID。未指定组别时 `recommendedDivisionId` 为空。仅管理列表默认进入时应用，明确导航始终优先。
+
+只读快照在进入和刷新时取得，不请求或续期执裁锁，不返回令牌、人员身份及事件正文。旧四个列表接口和小程序 2.4.4 契约保持不变。
+
+---
+
 ### 5.8 淘汰赛对阵表
 
 ```
@@ -2060,6 +2076,7 @@ PUT /api/v1/matches/{id}/team-items/{itemCode}/void  🔒
 | 59 | `PUT` | `/api/v1/matches/{id}/void` | 🔒 | 作废团体赛子项（双方退赛），见 6.16 |
 | 60 | `PUT` | `/api/v1/matches/{id}/team-match/decide` | 🔒 | 团体赛父场打平挂起后指定胜方（后台），见 6.17 |
 | 61 | `PUT` | `/api/v1/matches/{id}/team-items/{itemCode}/void` | 🔒 | 作废团体赛子项（子项级入口，未开始亦可作废），见 6.18 |
+| 62 | `GET` | `/api/v1/tournaments/mine/workbench` | 🔒 | 个人赛事工作台，见 5.7.1 |
 
 ---
 
@@ -2072,17 +2089,57 @@ PUT /api/v1/matches/{id}/team-items/{itemCode}/void  🔒
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/v1/tournaments/{id}/divisions` | 组别摘要列表（id/name/sortOrder/status/tournamentType/playerCount/进度） |
+| GET | `/api/v1/tournaments/{id}/divisions` | 组别摘要列表（id/name/sortOrder/status/tournamentType/playerCount/entryPlayerCount/进度；playerCount 为参赛方数，entryPlayerCount 为每参赛方人数） |
+| PUT | `/api/v1/tournaments/{id}/matches/{matchId}/court` | 创建者或 ADMIN 安排、修改或清空单场场地号，主后端写入 |
+| GET | `/api/v1/tournaments/{id}/divisions/{divisionId}/live` | 羽毛球个人单打现场只读摘要（创建者或 ADMIN），含 serverTime、knockoutGenerated、fixtures 和 matches |
+| GET | `/api/v1/tournaments/{id}/divisions/{divisionId}/display` | 赛事投影白名单（仅未归档赛事的创建者或 ADMIN），当前阶段赛程、比分、正式赛果和进度 |
 | GET | `/api/v1/tournaments/{id}/divisions/{divisionId}` | 组别详情（赛制+规则+选手+进度，≈ 赛事详情的组别版） |
 | GET | `/api/v1/tournaments/{id}/divisions/{divisionId}/bracket` | 该组别的淘汰赛对阵 |
 | GET | `/api/v1/tournaments/{id}/divisions/{divisionId}/groups` | 该组别的小组/循环赛程 |
 | GET | `/api/v1/tournaments/{id}/divisions/{divisionId}/group-standings` | 该组别的小组积分榜 |
 | GET/PUT | `/api/v1/tournaments/{id}/divisions/{divisionId}/ranking-config` | 该组别的排名规则（每组别独立锁定） |
 | PUT | `/api/v1/tournaments/{id}/divisions/{divisionId}/qualification-overrides` | 该组别的手动出线覆盖（仅创建者或赛务管理员） |
-| POST | `/api/v1/tournaments/{id}/divisions/{divisionId}/knockout-preview` | 该组别的淘汰赛预览（仅创建者或赛务管理员） |
-| POST | `/api/v1/tournaments/{id}/divisions/{divisionId}/generate-knockout` | 为该组别生成淘汰赛（仅创建者或赛务管理员） |
+| POST | `/api/v1/tournaments/{id}/divisions/{divisionId}/knockout-preview` | 该组别的淘汰赛预览（仅创建者或赛务管理员，可选 versioned） |
+| POST | `/api/v1/tournaments/{id}/divisions/{divisionId}/generate-knockout` | 为该组别生成淘汰赛（仅创建者或赛务管理员，可选 previewVersion） |
 | PUT | `/api/v1/tournaments/{id}/divisions/{divisionId}/draw-slots` | 调整淘汰赛签位：type0 手写签表开赛前 / type1 淘汰赛生成后首场开赛前（仅创建者） |
 | PUT | `/api/v1/tournaments/{id}/divisions/{divisionId}/group-assignments` | 手写分组重抽（type1 首场小组赛开赛前，仅创建者） |
+
+**赛事大屏（R7，本地实现）**
+
+`GET /api/v1/tournaments/{id}/divisions/{divisionId}/display` 仅供已登录创建者和该赛事 ADMIN 使用。每次读取重新校验身份、组别归属和归档状态。匿名或登录失效返回 401，无权限、赛事不存在、组别不存在或错配返回 403，归档返回 409。成功响应为标准信封，禁止缓存。接口不申请执裁权，不续期，不写入事件。
+
+- `data` 只含 `tournamentName, divisionName, tournamentType, pointMode, stage, serverTime, progress, matches, standings`。已确认的羽毛球个人单打使用逐分模式（3 秒），其他组别只同步赛程与正式赛果（30 秒）。
+- `stage` 为 GROUP、KNOCKOUT 或 LEAGUE。进度 `progress.finished / total` 仅统计当前阶段已生成的有效场次，排除轮空和团体子场。纯循环赛按赛制识别。
+- `matches[]` 只含展示序号 `displayKey`、`groupNo, roundNum, roundLabel, courtNo, leftName, rightName, state, currentGameNo, leftScore, rightScore, leftGameWins, rightGameWins, serveSide, winnerSide, games`。缺失字段可省略，不推算零分。左右按初始参赛方，发球和胜方只用 left / right，正式每局分数 `games[]` 仅含 left、right。
+- `state` 为 UPCOMING、READY、LIVE、BREAK、PENDING、FINISHED 或 RETIRED，分别表示未开始、准备中、记分中、间歇、赛果待确认、已完赛和退赛。仅正式结果计入完赛数。小组赛或循环赛完赛且无待裁定同分时提供 `standings[]`（groupNo、name、rank、qualified）。
+- 断网保留最后成功的快照和时间。权限丢失、归档或组别失效时立即清屏。后续发布需将 www 对应的 GET 路由指向具备该接口的后端，保留鉴权并禁用缓存。
+
+**场地号与晋级确认（R5）**
+
+`PUT /api/v1/tournaments/{id}/matches/{matchId}/court` 需登录，提交 `{"courtNo":3}` 或 `{"courtNo":null}`。成功返回标准空数据响应。缺字段、非整数、超出 1～999 或场次归属错误返回 400，未登录 401，非创建者且无 ADMIN 授权 403，已归档、轮空、团体子场、已记分、终局或已结算返回 409。允许重复使用同一场地。接场无得分可改，撤销到零不可改。团体赛只为父场安排，子场得分或完赛后锁定。正式重开保留同一赛程位置的场地并重新核验，重排受影响的签位清空，重建场次不继承。修改不刷新执裁会话、空闲时间或撤销释放申请。
+
+`groups`、`bracket` 的场次、`GET /api/v1/matches/{id}/record` 和 `live.fixtures[]` 增加可选 `courtNo`，无值时为空或省略。管理用户的分组、签表场次可含 `courtLocked:true`，用于提示未正式结算但已有得分或终局记录，写接口始终重新核验。
+
+默认及分组版 `POST .../knockout-preview?versioned=true` 额外返回 `previewVersion` 和 `thirdPlaceEnabled`。Web 在人工确认后向对应 `POST .../generate-knockout` 提交 `{"previewVersion":"预览返回值"}`。后端在赛事、组别行锁内重新检查赛制、成绩和裁定，已生成或版本变化返回 409，须重新预览。小组未完赛或同分未决仍按原接口拒绝。未请求版本的旧预览响应和旧生成请求保持兼容，预览不会生成场次。
+
+**现场只读摘要（OPC 竞赛分支）**
+
+> **生产范围（2026-12-19）**　下述现场摘要仅在 `www.eunomia.cc` 分流到只读实例。组别列表从该实例取得 `entryPlayerCount`。原赛事详情的内嵌组别和其他域名仍可能缺少该字段。管理后台遇到缺失值时显示赛况总览。双打、团体与排球使用既有 groups 和 bracket 查询，不调用单打现场接口。详见[部署说明](架构.md#opc-现场看板部署)。
+
+组别摘要中的 `playerCount` 表示参赛方数量。新增的 `entryPlayerCount` 表示每参赛方人数，个人赛 1 为单打、2 为双打，历史空值默认 1。旧服务端缺少该字段时客户端沿用“参赛方”。
+
+`GET /api/v1/tournaments/{id}/divisions/{divisionId}/live` 需要登录，限未归档羽毛球个人单打的创建者或赛务管理员。复用赛事权限检查，普通裁判或旁观者、组别不匹配、赛制不支持返回 400，归档返回 409。读取不会抢锁或续期。标准响应的 `data` 包含以下字段。
+
+| 字段 | 含义 |
+|---|---|
+| `serverTime`、`knockoutGenerated` | 本次读取的服务器时间、该组是否已生成淘汰赛 |
+| `fixtures[]` | 当前赛程，含 `matchId, stageType, groupNo, roundNum, matchRole, leftName, rightName, finished, courtNo`。排除自动轮空，保留待晋级的空位。完成数只统计正式结算的对局 |
+| `matches[]` | 双方已确定且未结算，有有效执裁锁、真实记分历史或终局状态的场次。通过 `matchId` 关联赛程 |
+| `matches[].locked, refereeName` | 有效执裁会话及持锁人昵称。失锁后不返回姓名。响应不含内部账号 ID、锁令牌和原始事件载荷 |
+| `matches[].hasScored, matchEnded` | 曾发生得分动作、最新运行态是否终局。撤销到零仍记为曾得分，零分退赛也可待结算 |
+| `matches[].currentGameNo, leftScore, rightScore, leftGameWins, rightGameWins, serveSide, lastEventAt` | 局号、当前分、局分、发球方及最近事件时间。左右对应原始对阵，刚接场时比分和事件时间可为空 |
+
+小程序 2.4.4 兼容性保持不变。现场看板使用新增接口，既有记分、心跳和结算端点的请求与响应不变。
 
 **手写签表（V27，仅纯淘汰赛 `tournamentType=0`）**
 

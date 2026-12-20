@@ -12,6 +12,11 @@ import com.scoring.backend.common.ForbiddenException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.Objects;
+import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -26,7 +31,9 @@ import java.time.format.DateTimeFormatter;
 @Service
 public class MatchLockService {
 
-    private static final long MATCH_LOCK_SECONDS = 75L;
+    private static final Logger log = LoggerFactory.getLogger(MatchLockService.class);
+    static final long LEGACY_IDLE_SECONDS = 180;
+    static final long MATCH_LOCK_SECONDS = 75L;
     private static final DateTimeFormatter DATETIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private final MatchRecordMapper matchRecordMapper;
@@ -41,11 +48,15 @@ public class MatchLockService {
     public MatchLockVO acquireMatchLock(String userId, String matchId, MatchLockReq req) {
         String lockToken = requireLockToken(req);
         MatchRecord match = requireMatchForUpdate(matchId);
-        requireLockOperator(userId, match.getTournamentId());
+        Tournament tournament = requireLockOperator(userId, match.getTournamentId());
         LocalDateTime now = LocalDateTime.now();
         boolean sameSession = StrUtil.equals(match.getLockToken(), lockToken)
                 && StrUtil.equals(match.getLockedByUserId(), userId);
 
+        // 旧版同账号顶替只适用于旧版会话。已释放或过期的新版凭证不能被旧入口复活。
+        if (lockToken.startsWith("idle:") || (match.getLockActivitySeq() != null && isLockActive(match))) {
+            return buildLockVO(false, false, null, match.getLockExpireTime());
+        }
         if (isLockAvailable(match, now)
                 || StrUtil.equals(match.getLockedByUserId(), userId)) {
             LocalDateTime expireTime = now.plusSeconds(MATCH_LOCK_SECONDS);
@@ -54,7 +65,25 @@ public class MatchLockService {
             update.setLockedByUserId(userId);
             update.setLockToken(lockToken);
             update.setLockExpireTime(expireTime);
-            matchRecordMapper.updateById(update);
+            boolean volleyball = Objects.equals(tournament.getSportType(), 1);
+            boolean supported = volleyball || (Objects.equals(tournament.getSportType(), 0)
+                    && Objects.equals(tournament.getParticipantType(), 0));
+            boolean playable = !Integer.valueOf(2).equals(match.getStatus()) && !Integer.valueOf(3).equals(match.getStatus())
+                    && StrUtil.isNotBlank(match.getLeftPlayerId()) && StrUtil.isNotBlank(match.getRightPlayerId());
+            if (sameSession && isLockActive(match)) {
+                // 页面跳转、重复申请只续租，不取消已经登记的申请。
+                matchRecordMapper.updateById(update);
+            } else {
+                boolean managed = supported && playable;
+                UpdateWrapper<MatchRecord> fields = new UpdateWrapper<MatchRecord>().eq("id", matchId)
+                        .set("lock_session_version", managed ? UUID.randomUUID().toString() : null)
+                        .set("lock_activity_seq", null).set("lock_release_by", null)
+                        .set("legacy_activity_at", managed ? now : null);
+                if (managed && volleyball && match.getLineupPendingGame() == null) {
+                    fields.set("lineup_pending_game", matchRecordMapper.pendingLineupGame(matchId));
+                }
+                matchRecordMapper.update(update, fields);
+            }
             // 顶锁提示：同账号换设备接管了仍有效的旧锁（首次加锁/过期接管不算 kicked）
             MatchLockVO vo = buildLockVO(true, sameSession, userId, expireTime);
             vo.setKicked(!sameSession && isLockActive(match));
@@ -69,22 +98,39 @@ public class MatchLockService {
     public MatchLockVO heartbeatMatchLock(String userId, String matchId, MatchLockReq req) {
         String lockToken = requireLockToken(req);
         MatchRecord match = requireMatchForUpdate(matchId);
-        requireLockOperator(userId, match.getTournamentId());
+        Tournament tournament = requireLockOperator(userId, match.getTournamentId());
+        LocalDateTime now = LocalDateTime.now();
         if (!StrUtil.equals(match.getLockToken(), lockToken)
                 || !StrUtil.equals(match.getLockedByUserId(), userId)
                 || match.getLockExpireTime() == null
-                || match.getLockExpireTime().isBefore(LocalDateTime.now())) {
+                || expired(match, now)) {
             // F2（2026-11-21 夜间混沌 r4 S18 发现）：过期锁心跳不续租——与 acquire/lock-status 的
             // isLockActive 判活口径同源，防止原持有者迟到心跳「复活」过期锁，破坏「提示没锁=一定抢得到」
             // 与 75s 过期接管窗口保证。失败分支同样不下发持锁人 userId（A4 口径）。
             return buildLockVO(false, false, null, match.getLockExpireTime());
         }
 
-        LocalDateTime expireTime = LocalDateTime.now().plusSeconds(MATCH_LOCK_SECONDS);
-        MatchRecord update = new MatchRecord();
-        update.setId(matchId);
-        update.setLockExpireTime(expireTime);
-        matchRecordMapper.updateById(update);
+        if (match.getLegacyActivityAt() != null) {
+            boolean manual = match.getLockReleaseBy() != null
+                    && matchAccessGuard.canReleaseLock(match.getLockReleaseBy(), tournament);
+            if (manual || autoReleaseDue(match, now)) {
+                clearMatchLock(matchId);
+                log.info("heartbeat-release match={} holder={} reason={} operator={}", matchId,
+                        userId, manual ? "manager" : "idle", match.getLockReleaseBy());
+                return buildLockVO(false, false, null, null);
+            }
+        } else if (match.getLockSessionVersion() != null) {
+            return buildLockVO(true, true, userId, match.getLockExpireTime());
+        }
+        LocalDateTime expireTime = now.plusSeconds(MATCH_LOCK_SECONDS);
+        UpdateWrapper<MatchRecord> renewal = new UpdateWrapper<MatchRecord>().eq("id", matchId)
+                .set("lock_expire_time", expireTime);
+        if (match.getLockReleaseBy() != null) {
+            // 申请人在等待心跳期间被撤权。保留原业务计时，不执行人工释放。
+            renewal.set("lock_release_by", null);
+            log.info("heartbeat-release cancelled match={} operator={} reason=revoked", matchId, match.getLockReleaseBy());
+        }
+        matchRecordMapper.update(null, renewal);
         return buildLockVO(true, true, userId, expireTime);
     }
 
@@ -132,7 +178,7 @@ public class MatchLockService {
                 || StrUtil.isBlank(lockToken)
                 || !StrUtil.equals(match.getLockToken(), StrUtil.trim(lockToken))
                 || match.getLockExpireTime() == null
-                || match.getLockExpireTime().isBefore(now)) {
+                || expired(match, now)) {
             throw new ForbiddenException("执裁会话已失效，请重新进入比赛");
         }
     }
@@ -146,7 +192,41 @@ public class MatchLockService {
                 && StrUtil.isNotBlank(match.getLockedByUserId())
                 && StrUtil.isNotBlank(match.getLockToken())
                 && match.getLockExpireTime() != null
-                && !match.getLockExpireTime().isBefore(LocalDateTime.now());
+                && !expired(match, LocalDateTime.now());
+    }
+
+    private boolean expired(MatchRecord match, LocalDateTime now) {
+        return match.getLockSessionVersion() == null ? match.getLockExpireTime().isBefore(now)
+                : !match.getLockExpireTime().isAfter(now);
+    }
+
+    // 调用方已经持有该场行锁。仅更新租约，避免覆盖比分和结算字段。
+    public void recordActivity(MatchRecord match, Long sequence) {
+        LocalDateTime deadline = LocalDateTime.now().plusSeconds(MATCH_LOCK_SECONDS);
+        UpdateWrapper<MatchRecord> update = new UpdateWrapper<MatchRecord>()
+                .eq("id", match.getId()).set("lock_expire_time", deadline);
+        if (sequence != null) update.set("lock_activity_seq", sequence);
+        matchRecordMapper.update(null, update);
+        match.setLockExpireTime(deadline);
+    }
+
+    public static boolean autoReleaseDue(MatchRecord match, LocalDateTime now) {
+        return match.getLegacyActivityAt() != null && !waitingForLineup(match)
+                && !now.isBefore(match.getLegacyActivityAt().plusSeconds(LEGACY_IDLE_SECONDS));
+    }
+
+    static boolean waitingForLineup(MatchRecord match) {
+        return match.getLineupPendingGame() != null && match.getLineupPendingGame() > 0;
+    }
+
+    // 调用方已校验持锁人与凭证并锁定比赛。旧版业务动作不替代心跳。
+    public void recordLegacyAction(MatchRecord match) {
+        matchRecordMapper.update(null, new UpdateWrapper<MatchRecord>().eq("id", match.getId())
+                .set("legacy_activity_at", LocalDateTime.now()).set("lock_release_by", null)
+                .set("lineup_pending_game", match.getLineupPendingGame()));
+        if (match.getLockReleaseBy() != null) {
+            log.info("heartbeat-release cancelled match={} operator={} reason=activity", match.getId(), match.getLockReleaseBy());
+        }
     }
 
     public void clearMatchLock(String matchId) {
@@ -159,6 +239,8 @@ public class MatchLockService {
                         .eq("id", matchId)
                         .set("locked_by_user_id", null)
                         .set("lock_token", null)
+                        .set("legacy_activity_at", null)
+                        .set("lock_release_by", null)
                         .set("lock_expire_time", null)
         );
     }
@@ -193,7 +275,7 @@ public class MatchLockService {
         return match;
     }
 
-    private MatchRecord requireMatchForUpdate(String matchId) {
+    MatchRecord requireMatchForUpdate(String matchId) {
         if (StrUtil.isBlank(matchId)) {
             throw new IllegalArgumentException("比赛 ID 不能为空");
         }
@@ -216,7 +298,7 @@ public class MatchLockService {
                 || StrUtil.isBlank(match.getLockedByUserId())
                 || StrUtil.isBlank(match.getLockToken())
                 || match.getLockExpireTime() == null
-                || match.getLockExpireTime().isBefore(now);
+                || expired(match, now);
     }
 
     private MatchLockVO buildLockVO(boolean success, boolean sameSession, String lockedByUserId, LocalDateTime lockExpireTime) {
