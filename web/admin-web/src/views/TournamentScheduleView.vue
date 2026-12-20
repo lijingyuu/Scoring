@@ -394,6 +394,7 @@
 </template>
 
 <script setup>
+import { rememberVisit } from '../utils/recentTournaments'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
@@ -702,6 +703,7 @@ async function loadTournamentOverview() {
     overviewError.value = ''
     profile.value = me
     tournament.value = tData
+    rememberVisit(profile.value?.id, tournament.value)
     const detailDivisions = Array.isArray(tData?.divisions) ? tData.divisions : []
     divisions.value = Array.isArray(divListResult) && divListResult.length ? divListResult : detailDivisions
 

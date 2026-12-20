@@ -1,4 +1,5 @@
 // node --test scripts/test-workbench.mjs
+import { recentIds, rememberVisit } from '../src/utils/recentTournaments.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { choiceOrder, details, entryRoute, needsAttention, progressText, statusText, urgency } from '../src/utils/workbench.js'
@@ -82,4 +83,22 @@ test('choose never becomes a route and division entries keep their own targets',
     { path: '/tournaments/t1', query: { view: 'live', divisionId: 'bing' } })
   // 无推荐组别 ID 的 LIVE 不得伪装成现场入口（保持原有兜底为概览地址）
   assert.deepEqual(entryRoute({ id: 't1', recommendedTarget: 'LIVE' }), { path: '/tournaments/t1' })
+})
+
+test('recent visits are distinct, scoped to the account and limited to five', () => {
+  const store = new Map([['eunomia.last.a', '1234567890123456789']])
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => store.get(key), setItem: (key, value) => store.set(key, value),
+  } })
+  try {
+    assert.deepEqual(recentIds('a'), ['1234567890123456789'])
+    for (const id of ['1', '2', '3', '4', '5', '2']) rememberVisit('a', { id })
+    rememberVisit('a', { id: '6', archived: true })
+    assert.deepEqual(recentIds('a'), ['2', '5', '4', '3', '1'])
+    assert.deepEqual(recentIds('b'), [])
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  }
 })

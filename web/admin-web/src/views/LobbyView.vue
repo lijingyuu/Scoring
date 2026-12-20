@@ -1,9 +1,9 @@
 <template>
   <div class="app-shell">
-    <AppHeader :nickname="profile?.nickname || '工作台用户'" @logout="logout" />
+    <AppHeader :nickname="profile?.nickname || '赛事用户'" @logout="logout" />
     <main v-show="!accountOpen" class="content lobby">
-      <div class="title-bar">
-        <h1>我的赛事</h1>
+      <div v-if="showSummary" class="title-bar">
+        <h1>赛事大厅</h1>
         <RouterLink class="primary-action" to="/create"><UiIcon name="plus" />创建赛事</RouterLink>
       </div>
       <p v-if="profile && !profile.profileCompleted" class="profile-incomplete-banner">
@@ -19,16 +19,13 @@
       <p v-if="workbenchError && !searchMode" class="archive-note" role="status">{{ workbenchError }}
         <button class="text-action" type="button" @click="loadHome">重试</button>
       </p>
-      <WorkbenchAttention v-if="managing && !loading && !workbenchError" :items="collection.items" />
-      <button v-if="recent && !searchMode && !loading" class="recent" @click="router.push('/tournaments/' + recent.id + '/schedule')">
-        <span>最近访问</span><strong>{{ recent.name }}</strong><UiIcon name="right" />
-      </button>
+      <WorkbenchAttention v-if="showSummary && managing && !loading && !workbenchError" :items="collection.items" />
       <p v-if="favoriteError" class="error-text" role="alert">{{ favoriteError }}</p>
       <p v-if="error" role="alert" class="error-text">{{ error }}</p>
       <section class="library" aria-label="赛事列表" :aria-busy="loading || searching">
         <div class="library-head">
           <div v-if="searchMode" class="search-result">
-            <button type="button" class="text-action" @click="clearSearch">← 返回我的赛事</button>
+            <button type="button" class="text-action" @click="clearSearch">← 返回赛事大厅</button>
             <strong>“{{ query }}” 的结果 · {{ searchResults.length }}</strong>
           </div>
           <div v-else class="collections" role="group" aria-label="赛事分类">
@@ -59,6 +56,7 @@
               </template>
             </select>
             <select v-model="sort" aria-label="赛事排序">
+              <option v-if="!searchMode && current === 'recent'" value="recent">最近访问</option>
               <option v-if="managing && !workbenchError" value="priority">关注优先</option>
               <option value="latest">最新创建</option><option value="earliest">最早创建</option>
             </select>
@@ -71,15 +69,15 @@
           {{ archiveError || '归档赛事仅创建者可见，只能查看。取消归档后将恢复原有访问权限。' }}
         </p>
         <div v-if="loading || searching" class="loading" role="status">正在加载赛事…</div>
-        <TournamentTable v-else :items="visibleItems" :empty-text="emptyText" :descending="descending" :priority-sort="sort === 'priority'"
+        <TournamentTable v-else :items="visibleItems" :empty-text="emptyText" :descending="descending" :priority-sort="sort === 'priority' || sort === 'recent'"
           :allow-favorite="searchMode || current !== 'archived'" :favorite-busy="favoriteBusy"
           @sort="sort = sort === 'latest' ? 'earliest' : 'latest'" @choose="choosing = $event" @favorite="toggleFavorite">
           <template #actions="{ item }">
-            <template v-if="managing && item.role">
+            <template v-if="!searchMode && item.role">
               <button v-if="item.recommendedTarget === 'CHOOSE'" class="text-action" type="button" @click="choosing = item">选择组别</button>
               <RouterLink v-else class="text-action" :to="entryRoute(item)">{{ actionText(item) }}</RouterLink>
             </template>
-            <template v-if="managing && (item.role === 'CREATOR' || current === 'created') && Number(item.status) !== 2">
+            <template v-if="!searchMode && (item.role === 'CREATOR' || current === 'created') && Number(item.status) !== 2">
               <button v-if="canAdjustDraw(item)" class="text-action" type="button" @click="openDrawSlots(item)">调整签位</button>
               <button v-if="canAdjustGroups(item)" class="text-action" type="button" @click="openGroupAssignments(item)">调整分组</button>
             </template>
@@ -105,12 +103,12 @@
     <main v-if="accountOpen" class="content lobby">
       <section class="panel personal">
         <UiIcon name="user" :size="34" />
-        <h1>{{ profile?.nickname || '工作台用户' }}</h1>
+        <h1>{{ profile?.nickname || '赛事用户' }}</h1>
         <p>{{ profile?.profileCompleted ? '资料已完善' : '请在小程序「我的」完善资料' }}</p>
         <button class="ghost-action" @click="logout">退出登录</button>
       </section>
     </main>
-    <nav class="phone-tabs" aria-label="工作台导航">
+    <nav class="phone-tabs" aria-label="赛事大厅导航">
       <button :aria-pressed="!accountOpen" @click="accountOpen = false"><UiIcon name="court"/>赛事大厅</button>
       <RouterLink to="/create"><UiIcon name="plus"/>创建比赛</RouterLink>
       <button :aria-pressed="accountOpen" @click="accountOpen = true"><UiIcon name="user"/>我的</button>
@@ -141,9 +139,11 @@ import {
   fetchCreatedTournaments,
   fetchFavoriteTournaments,
   fetchMe,
+  fetchTournamentDetail,
   searchTournaments,
   unarchiveTournament,
 } from '../services/api'
+import { recentIds } from '../utils/recentTournaments'
 import { fetchWorkbench, setFavorite } from '../services/workbench'
 import { actionText, entryRoute, needsAttention, urgency } from '../utils/workbench'
 import WorkbenchAttention from '../components/workbench/WorkbenchAttention.vue'
@@ -161,7 +161,9 @@ const created = ref([])
 const favorites = ref([])
 const archived = ref([])
 const managed = ref([])
-const current = ref('managed')
+const showSummary = false
+const current = ref('recent')
+const recent = ref([])
 const workbenchError = ref('')
 const choosing = ref(null)
 const favoriteBusy = ref(false)
@@ -172,7 +174,7 @@ const archiveError = ref('')
 const query = ref('')
 const status = ref('')
 const sport = ref('')
-const sort = ref('priority')
+const sort = ref('recent')
 const descending = computed(() => sort.value !== 'earliest')
 const page = ref(1)
 const pageSize = 12
@@ -185,12 +187,12 @@ const pendingUnarchive = ref(null)
 const unarchiving = ref(false)
 const unarchiveError = ref('')
 
-const managing = computed(() => !searchMode.value && ['managed', 'created', 'assisted'].includes(current.value))
+const managing = computed(() => !searchMode.value && ['created', 'assisted'].includes(current.value))
 const tabs = computed(() => [
-  !workbenchError.value && { id: 'managed', icon: 'court', label: '全部管理', items: managed.value, empty: '还没有可管理的赛事' },
+  { id: 'recent', icon: 'clock', label: '最近访问', items: recent.value, empty: '暂无访问记录，打开赛事后会显示在这里' },
   { id: 'created', icon: 'trophy', label: '我创建的', items: created.value, empty: '还没有创建赛事' },
   !workbenchError.value && { id: 'assisted', icon: 'user', label: '我协管的', items: managed.value.filter(item => item.role === 'ADMIN'), empty: '暂无协管赛事' },
-  { id: 'favorites', icon: 'star', label: '我收藏的', items: favorites.value, empty: '还没有收藏赛事' },
+  { id: 'favorites', icon: 'star', label: '收藏', items: favorites.value, empty: '还没有收藏赛事' },
   { id: 'archived', icon: 'archive', label: '已归档', items: archived.value, empty: '暂无归档赛事' },
 ].filter(Boolean))
 const collection = computed(() => tabs.value.find(tab => tab.id === current.value) || tabs.value[0])
@@ -205,10 +207,12 @@ function matchesStatus(item) {
 }
 const filtered = computed(() => {
   const items = searchMode.value ? searchResults.value : collection.value.items
-  return items.filter(item =>
+  const results = items.filter(item =>
     (!sport.value || String(item.sportType ?? 0) === sport.value) &&
     matchesStatus(item)
-  ).sort((a, b) => (sort.value === 'priority' && urgency(a) - urgency(b)) || String(a.createTime || '').localeCompare(String(b.createTime || '')) * (descending.value ? -1 : 1))
+  )
+  if (sort.value === 'recent') return results
+  return results.sort((a, b) => (sort.value === 'priority' && urgency(a) - urgency(b)) || String(a.createTime || '').localeCompare(String(b.createTime || '')) * (descending.value ? -1 : 1))
 })
 const pages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
 const visibleItems = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
@@ -230,7 +234,7 @@ function resetFilters() {
 }
 function selectTab(id) {
   current.value = id
-  if (!managing.value && sort.value === 'priority') sort.value = 'latest'
+  sort.value = id === 'recent' ? 'recent' : managing.value && !workbenchError.value ? 'priority' : 'latest'
   resetFilters()
 }
 function refresh() {
@@ -250,7 +254,7 @@ async function loadHome() {
   created.value = []
   favorites.value = []
   archived.value = []
-  recent.value = null
+  recent.value = []
   archiveError.value = workbenchError.value = favoriteError.value = error.value = ''
   searchMode.value = false
   try {
@@ -277,10 +281,20 @@ async function loadHome() {
       if (request.signal.aborted) return
       created.value = items || []
     }
-    try {
-      const id = localStorage.getItem(storageKey())
-      recent.value = [...managed.value, ...created.value, ...favorites.value].find(item => String(item.id) === id)
-    } catch { /* 浏览器禁用存储 */ }
+    const ids = recentIds(profile.value.id)
+    const known = new Map([...favorites.value, ...created.value, ...managed.value].map(item => [String(item.id), item]))
+    // 搜索打开的公开赛事可能不在个人列表中，重新检查可见性，不缓存赛事详情。
+    const visits = await Promise.all(ids.map(async id => {
+      if (known.has(id)) return known.get(id)
+      const detail = await fetchTournamentDetail(id).catch(() => null)
+      if (!detail || detail.archived) return null
+      // 普通详情的 divisions 不含管理进度，不能当作工作台摘要。
+      const { divisions, ...item } = detail
+      return { ...item, divisionCount: divisions?.length }
+    }))
+    if (request.signal.aborted) return
+    recent.value = visits.filter(item => item && !item.archived)
+    if (!recent.value.length && current.value === 'recent') selectTab('created')
   } catch (err) {
     if (!request.signal.aborted) error.value = err?.message || '加载失败'
   } finally {
@@ -298,7 +312,7 @@ async function toggleFavorite(item) {
     await setFavorite(item.id, next)
     if (origin !== homeRequest) return
     const count = Math.max(0, (item.favoriteCount ?? 0) + (next ? 1 : -1))
-    for (const list of [managed.value, created.value, searchResults.value, favorites.value]) {
+    for (const list of [managed.value, created.value, searchResults.value, favorites.value, recent.value]) {
       const row = list.find(row => row.id === item.id)
       if (row) Object.assign(row, { favorite: next, favoriteCount: count })
     }
@@ -322,7 +336,7 @@ async function runSearch() {
   error.value = ''
   query.value = term
   searchMode.value = true
-  if (sort.value === 'priority') sort.value = 'latest'
+  if (['priority', 'recent'].includes(sort.value)) sort.value = 'latest'
   resetFilters()
   try {
     const data = await searchTournaments(term)
@@ -342,6 +356,7 @@ function clearSearch() {
   error.value = ''
   searching.value = false
   searchMode.value = false
+  if (current.value === 'recent') sort.value = 'recent'
   resetFilters()
 }
 
@@ -401,7 +416,6 @@ async function confirmUnarchive() {
 }
 
 const accountOpen = ref(false)
-const recent = ref(null)
 const phoneQuery = window.matchMedia('(max-width:599px)')
 function resetAccount() { accountOpen.value = false }
 function storageKey() { return 'eunomia.last.' + profile.value.id }
@@ -409,7 +423,6 @@ onBeforeRouteLeave(to => {
   if (!profile.value?.id) return
   const id = to.params.id
   try {
-    if (id && (to.path.endsWith('/schedule') || to.path === `/tournaments/${id}`)) localStorage.setItem(storageKey(), String(id))
     const state = { current: current.value, status: status.value, sport: sport.value, sort: sort.value,
       page: page.value, y: window.scrollY, query: searchMode.value ? query.value : '' }
     if (id) sessionStorage.setItem(storageKey(), JSON.stringify(state))
@@ -451,13 +464,15 @@ h1 { color: var(--heading); font-size: 28px; }
 .list-tools { padding: 12px 22px; }
 form { flex: 1; display: flex; align-items: center; gap: 10px; border-radius: 9px; padding: 3px 4px 3px 12px; max-width: 490px; color: var(--muted); border: 1px solid var(--line); }
 form:focus-within { border-color: var(--accent); }
+form input:focus { outline: none; box-shadow: none; }
 form input { flex: 1; padding: 0; min-width: 0; box-shadow: none; border: 0; min-height: 34px; font-size: 14px; color: var(--text); background: transparent; }
 form button { padding: 0 18px; min-height: 34px; border: 0; border-radius: 7px; color: var(--accent); font-weight: 600; font-size: 14px; background: rgba(var(--accent-rgb),.08); }
 form button:hover { background: rgba(var(--accent-rgb),.14); }
 .library { background: var(--panel-solid); border: 1px solid var(--line); border-radius: 15px; box-shadow: 0 3px 10px rgb(15 57 48 / 3%); }
 .library-head, .collections, .filters, .collections button, .search-result, footer { display: flex; align-items: center; }
 .library-head { padding: 0 22px; justify-content: space-between; flex-wrap: wrap; border-bottom: 1px solid var(--line); gap: 0 12px; }
-.collections { gap: 26px; overflow-x: auto; scrollbar-width: thin; }
+.collections { gap: 26px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.collections::-webkit-scrollbar { display: none; }
 .collections button {
   gap: 7px;
   min-height: 56px; white-space: nowrap;
@@ -469,7 +484,7 @@ form button:hover { background: rgba(var(--accent-rgb),.14); }
   font-weight: 600;
 }
 .collections button[aria-pressed=true], .collections button:hover { color: var(--accent); }
-.collections button[aria-pressed=true]::before { content: ''; position: absolute; inset: auto 0 -1px; height: 3px; border-radius: 4px; background: var(--accent); }
+.collections button[aria-pressed=true]::before { content: ''; position: absolute; inset: auto 0 0; height: 3px; border-radius: 4px; background: var(--accent); }
 .collections span { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: var(--panel-strong); }
 .collections [aria-pressed=true] span { background: rgba(var(--accent-rgb),.1); }
 .filters { gap: 10px; }
@@ -499,7 +514,7 @@ footer span:first-child { margin-right: auto; }
   form { gap: 5px; padding-left: 10px; }
   form input { font-size: 13px; }
   form button { padding-inline: 12px; }
-  .collections { gap: 12px; width: 100%; justify-content: space-between; }
+  .collections { gap: 6px; width: 100%; justify-content: space-between; }
   .collections button { gap: 4px; font-size: 14px; }
   .collections button svg { display: none; }
   .collections span { display: none; }
@@ -508,16 +523,20 @@ footer span:first-child { margin-right: auto; }
   .filters button { width: 44px; }
   .library-head, footer, .list-tools { padding-inline: 12px; }
 }
-.phone-tabs,.recent { display:none; }
+@media(max-width: 350px) {
+  .collections button { font-size: 13px; }
+}
+@media(min-width: 600px) and (max-width: 820px) {
+  .collections { gap: 14px; }
+  .collections button svg { display: none; }
+}
+.phone-tabs { display:none; }
 .personal { display:grid; gap:16px; justify-items:center; padding-block:40px; }
 @media(max-width:599px) {
   .lobby { padding-bottom:calc(90px + env(safe-area-inset-bottom)); }
   .phone-tabs { position:fixed; inset:auto 0 0; z-index:30; display:flex; padding:6px 8px calc(6px + env(safe-area-inset-bottom)); background:var(--panel-solid); border-top:1px solid var(--line); }
   .phone-tabs > * { flex:1; display:grid; justify-items:center; align-content:center; gap:3px; color:var(--muted); font-size:13px; background:none; border:0; min-height:50px; }
   .phone-tabs [aria-pressed=true] { color:var(--accent); font-weight:700; }
-  .recent { display:flex; align-items:center; width:100%; gap:10px; min-height:48px; padding:10px; background:var(--panel-solid); border:1px solid var(--line); color:var(--text); border-radius:10px; margin-bottom:12px; }
-  .recent span { color:var(--accent); font-size:13px; flex:none; }
-  .recent strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-right:auto; }
   form button,.filters button { min-height:44px; }
 }
 </style>

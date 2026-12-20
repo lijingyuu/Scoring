@@ -152,6 +152,7 @@
 </template>
 
 <script setup>
+import { rememberVisit } from '../utils/recentTournaments'
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
@@ -507,6 +508,7 @@ async function loadOverview() {
     return
   }
   tournament.value = detailResult.value
+  rememberVisit(profile.value?.id, tournament.value)
   if (detailResult.value.creator || detailResult.value.refereeRole === 'ADMIN') liveAccessNotice.value = ''
   const fromDetail = detailResult.value.divisions
   divisions.value = Array.isArray(divisionResult.value) && divisionResult.value.length
