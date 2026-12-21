@@ -16,6 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Objects;
+import java.util.Map;
+import com.scoring.backend.common.JsonUtils;
 import java.util.UUID;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -38,6 +40,25 @@ public class MatchLockService {
 
     private final MatchRecordMapper matchRecordMapper;
     private final MatchAccessGuard matchAccessGuard;
+
+    public static boolean isRelay(Tournament tournament) {
+        return Objects.equals(tournament.getSportType(), 0)
+                && Objects.equals(tournament.getParticipantType(), 1)
+                && Objects.equals(tournament.getTeamMatchTemplate(), 2);
+    }
+
+    public static int pendingRelaySegment(Map<String, Object> payload, int gameNo) {
+        return payload.get("runtime") instanceof Map<?, ?> state
+                && Boolean.TRUE.equals(state.get("segmentSwitchPending"))
+                && !Boolean.TRUE.equals(state.get("matchEnded")) ? gameNo + 1 : 0;
+    }
+
+    // 仅首次进入增强锁时需要从升级前的比分记录恢复等待状态。
+    private int initialRelayWait(String matchId) {
+        if (matchRecordMapper.relayLineupSize(matchId) == 0) return 1;
+        var last = matchRecordMapper.latestRelaySnapshot(matchId);
+        return last == null ? 0 : pendingRelaySegment(JsonUtils.parseObject(last.getPayloadJson()), last.getGameNo());
+    }
 
     public MatchLockService(MatchRecordMapper matchRecordMapper, MatchAccessGuard matchAccessGuard) {
         this.matchRecordMapper = matchRecordMapper;
@@ -66,7 +87,7 @@ public class MatchLockService {
             update.setLockToken(lockToken);
             update.setLockExpireTime(expireTime);
             boolean volleyball = Objects.equals(tournament.getSportType(), 1);
-            boolean supported = volleyball || (Objects.equals(tournament.getSportType(), 0)
+            boolean supported = volleyball || isRelay(tournament) || (Objects.equals(tournament.getSportType(), 0)
                     && Objects.equals(tournament.getParticipantType(), 0));
             boolean playable = !Integer.valueOf(2).equals(match.getStatus()) && !Integer.valueOf(3).equals(match.getStatus())
                     && StrUtil.isNotBlank(match.getLeftPlayerId()) && StrUtil.isNotBlank(match.getRightPlayerId());
@@ -81,6 +102,11 @@ public class MatchLockService {
                         .set("legacy_activity_at", managed ? now : null);
                 if (managed && volleyball && match.getLineupPendingGame() == null) {
                     fields.set("lineup_pending_game", matchRecordMapper.pendingLineupGame(matchId));
+                }
+                // 接力共用等待字段，1 表示尚未保存首份阵容，2 起表示等待进入对应段。
+                // 释锁不清比赛进度，接场时保留换段保护。重开会将字段重置为 null。
+                if (managed && isRelay(tournament) && match.getLineupPendingGame() == null) {
+                    fields.set("lineup_pending_game", initialRelayWait(matchId));
                 }
                 matchRecordMapper.update(update, fields);
             }

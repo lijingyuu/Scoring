@@ -2,6 +2,7 @@ package com.scoring.backend.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.scoring.backend.domain.entity.MatchRecord;
+import com.scoring.backend.domain.entity.MatchEvent;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -48,4 +49,14 @@ public interface MatchRecordMapper extends BaseMapper<MatchRecord> {
         GROUP BY g.game_no
         """)
     int pendingLineupGame(@Param("id") String id);
+
+    @Select("SELECT COUNT(*) FROM team_match_item WHERE match_id = #{id}")
+    int relayLineupSize(@Param("id") String id);
+
+    @Select("""
+        SELECT game_no, payload_json FROM match_event
+        WHERE match_id = #{id} AND event_type = 'score_snapshot'
+        ORDER BY event_seq DESC LIMIT 1
+        """)
+    MatchEvent latestRelaySnapshot(@Param("id") String id);
 }

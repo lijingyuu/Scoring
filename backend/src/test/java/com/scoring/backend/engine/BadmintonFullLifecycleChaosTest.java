@@ -935,7 +935,7 @@ public class BadmintonFullLifecycleChaosTest {
                 eventMapper, lineupMapper, reportMetaMapper, qualOverrideMapper, ruleResolver, accessGuard,
                 reportAssembler, lockService);
         world.teamMatchService = new TeamMatchServiceImpl(matchMapper, reportMetaMapper, tournamentMapper, playerMapper,
-                memberMapper, itemMapper, accessGuard, customItemMapper, ruleResolver);
+                memberMapper, itemMapper, accessGuard, customItemMapper, ruleResolver, lockService);
         return world;
     }
 

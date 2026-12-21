@@ -1,6 +1,7 @@
 package com.scoring.backend.controller;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scoring.backend.ScoringBackendApplication;
 import com.scoring.backend.domain.entity.MatchRecord;
@@ -39,6 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static com.scoring.backend.controller.MatchLockTestSupport.withMatchLock;
 
@@ -46,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -559,6 +562,112 @@ class BadmintonTeamTournamentIntegrationTest {
                 .andExpect(jsonPath("$.data.gameScores[0].leftScore").value(10))
                 .andExpect(jsonPath("$.data.gameScores[5].leftScore").value(60))
                 .andExpect(jsonPath("$.data.gameScores[5].rightScore").value(35));
+    }
+
+    private JsonNode relayRequest(String path, Object body, String token, int code) throws Exception {
+        var request = body == null ? get(path)
+                : path.endsWith("/events") || path.endsWith("/team-lineup") ? put(path) : post(path);
+        if (token != null) request.header("X-Match-Lock-Token", token);
+        if (body != null) request.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(body));
+        var response = mockMvc.perform(request.header("Authorization", "Bearer test-token"))
+                .andReturn().getResponse();
+        var json = objectMapper.readTree(response.getContentAsByteArray());
+        assertEquals(code, json.path("code").asInt(-1), json::toString);
+        assertEquals(code == 0 ? 200 : code, response.getStatus());
+        return json.path("data");
+    }
+
+    private void setRelayIdle(String id, int seconds) {
+        MatchRecord change = new MatchRecord();
+        change.setId(id);
+        change.setLegacyActivityAt(LocalDateTime.now().minusSeconds(seconds));
+        matchRecordMapper.updateById(change);
+    }
+
+    private Map<String, Object> relayEvent(int seq, int game, int points, String reason, boolean pending) throws Exception {
+        var runtime = Map.of("currentSegmentNo", game, "segmentSwitchPending", pending, "matchEnded", false);
+        return Map.of("events", List.of(Map.of("eventSeq", seq, "eventType", "score_snapshot",
+                "leftScore", points, "rightScore", 0, "gameNo", game, "serveSide", "left",
+                "payloadJson", objectMapper.writeValueAsString(Map.of("reason", reason, "runtime", runtime)))));
+    }
+
+    @Test
+    void relayResumesPreUpgradeSegmentWaitAndStillExpiresOnDisconnect() throws Exception {
+        String t = createAndGetId(badmintonRelayBody());
+        var m = matchRecordMapper.selectOne(new QueryWrapper<MatchRecord>().eq("tournament_id", t));
+        String id = m.getId();
+        String base = "/api/v1/matches/" + id;
+        // 模拟旧会话写入，尚无增强锁等待字段。
+        var lineup = relayLineupBody6(membersByParticipant(t, m.getLeftPlayerId()),
+                membersByParticipant(t, m.getRightPlayerId()));
+        mockMvc.perform(put(base + "/team-lineup").header("Authorization", "Bearer test-token")
+                        .with(withMatchLock(matchRecordMapper, id)).contentType(MediaType.APPLICATION_JSON).content(lineup))
+                .andExpect(jsonPath("$.code").value(0));
+        relayRequest(base + "/events", relayEvent(1, 1, 10, "score", true), "test-lock-" + id, 0);
+        assertNull(matchRecordMapper.selectById(id).getLineupPendingGame());
+        var session = Map.of("lockToken", "new-device");
+        assertTrue(relayRequest(base + "/lock", session, null, 0).get("success").asBoolean());
+        assertEquals(2, matchRecordMapper.selectById(id).getLineupPendingGame());
+        var expired = new MatchRecord();
+        expired.setId(id);
+        expired.setLockExpireTime(LocalDateTime.now().minusSeconds(1));
+        matchRecordMapper.updateById(expired);
+        assertFalse(relayRequest(base + "/heartbeat", session, null, 0).get("success").asBoolean());
+        relayRequest(base + "/events", relayEvent(2, 2, 10, "segment_continue", false), "new-device", 403);
+    }
+
+    @Test
+    void relayProtectsLineupAndSegmentBreaksButRejectsStaleWriters() throws Exception {
+        String t = createAndGetId(badmintonRelayBody());
+        var m = matchRecordMapper.selectOne(new QueryWrapper<MatchRecord>().eq("tournament_id", t));
+        String id = m.getId();
+        String base = "/api/v1/matches/" + id;
+        String admin = "/api/v1/tournaments/" + t;
+        String sessions = admin + "/divisions/" + m.getDivisionId() + "/referee-sessions";
+        String release = admin + "/matches/" + id + "/force-release";
+        var first = Map.of("lockToken", "first");
+        var second = Map.of("lockToken", "second");
+        assertTrue(relayRequest(base + "/lock", first, null, 0).get("success").asBoolean());
+        setRelayIdle(id, 210);
+        assertTrue(relayRequest(base + "/heartbeat", first, null, 0).get("success").asBoolean());
+        var initial = relayRequest(sessions, null, null, 0).at("/0/session");
+        assertTrue(initial.get("lineupProtected").asBoolean());
+        var lineup = objectMapper.readTree(relayLineupBody6(membersByParticipant(t, m.getLeftPlayerId()),
+                membersByParticipant(t, m.getRightPlayerId())));
+        relayRequest(base + "/team-lineup", lineup, "first", 0);
+        assertFalse(relayRequest(sessions, null, null, 0).at("/0/session/releasable").asBoolean(true));
+        setRelayIdle(id, 50);
+        relayRequest(release, Map.of("version", initial.get("version").asText()), null, 409);
+        relayRequest(base + "/team-lineup", lineup, "first", 0);
+        assertTrue(relayRequest(sessions, null, null, 0).at("/0/session/releasable").asBoolean());
+
+        var end = relayEvent(1, 1, 10, "score", true);
+        relayRequest(base + "/events", end, "first", 0);
+        setRelayIdle(id, 200);
+        relayRequest(base + "/events", end, "first", 0);
+        assertTrue(relayRequest(base + "/heartbeat", first, null, 0).get("success").asBoolean());
+        var waiting = relayRequest(sessions, null, null, 0).at("/0/session");
+        assertTrue(waiting.get("lineupProtected").asBoolean());
+        assertTrue(waiting.get("idleSeconds").asInt() >= 200);
+        relayRequest(release, Map.of("version", waiting.get("version").asText()), null, 0);
+        assertTrue(relayRequest(base + "/lock", second, null, 0).get("success").asBoolean());
+        assertFalse(relayRequest(base + "/heartbeat", first, null, 0).get("success").asBoolean());
+        var next = relayEvent(2, 2, 10, "segment_continue", false);
+        relayRequest(base + "/events", next, "first", 403);
+        assertTrue(relayRequest(sessions, null, null, 0).at("/0/session/lineupProtected").asBoolean());
+        setRelayIdle(id, 190);
+        relayRequest(base + "/events", next, "second", 0);
+        assertTrue(relayRequest(base + "/heartbeat", second, null, 0).get("success").asBoolean());
+        assertFalse(relayRequest(sessions, null, null, 0).at("/0/session/lineupProtected").asBoolean(true));
+        relayRequest(base + "/events", relayEvent(3, 1, 9, "undo", false), "second", 0);
+        relayRequest(base + "/events", relayEvent(4, 1, 10, "score", true), "second", 0);
+        setRelayIdle(id, 200);
+        relayRequest(base + "/events", relayEvent(5, 2, 10, "side_switch", false), "second", 0);
+        assertTrue(relayRequest(base + "/heartbeat", second, null, 0).get("success").asBoolean());
+        setRelayIdle(id, 181);
+        assertFalse(relayRequest(base + "/heartbeat", second, null, 0).get("success").asBoolean());
+        assertEquals(5, relayRequest(base + "/record", null, null, 0).path("events").size());
+        assertTrue(relayRequest(sessions, null, null, 0).isEmpty());
     }
 
     private String relayLineupBody6(List<TournamentTeamMember> left, List<TournamentTeamMember> right) {

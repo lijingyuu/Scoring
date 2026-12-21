@@ -7,16 +7,17 @@ const root = path.resolve(process.env.WEB_DIST || 'dist')
 async function scenario(browser, mode) {
   const singles = mode === 'single' || mode === 'h5'
   const volleyball = mode === 'volleyball'
+  const relay = mode === 'relay'
   const page = await browser.newPage({ viewport: { width: singles ? 1366 : 390, height: 850 } })
   page.setDefaultTimeout(9000)
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   await page.addInitScript(() => localStorage.setItem('scoring_admin_token', 'test-local'))
-  const divisions = [{ divisionId: 'd', name: '公开组', tournamentType: 2, participantType: volleyball ? 1 : 0,
+  const divisions = [{ divisionId: 'd', name: '公开组', tournamentType: 2, participantType: volleyball || relay ? 1 : 0,
     entryPlayerCount: singles ? 1 : volleyball ? 6 : 2, status: 1 }]
   const fixture = { matchId: 'm', stageType: 1, groupNo: 1, roundNum: 1, leftName: '甲', rightName: '乙', finished: false }
   const session = { version: 'abc@1', idleSeconds: 50, releasable: true, heartbeat: mode !== 'h5',
-    pending: false, lineupProtected: volleyball }
+    pending: false, lineupProtected: volleyball || relay }
   const live = { matchId: 'm', hasScored: true, locked: true, refereeName: '裁判甲', session }
   let writes = 0
   let fail = false
@@ -27,7 +28,7 @@ async function scenario(browser, mode) {
     const ok = data => route.fulfill({ json: { code: 0, data } })
     if (p.endsWith('/users/me')) return ok({ id: 'creator', nickname: '甲', profileCompleted: true })
     if (p === '/api/v1/tournaments/game') return ok({ id: 'game', name: '执裁测试', sportType: volleyball ? 1 : 0,
-      participantType: volleyball ? 1 : 0, creator: true, refereeRole: 'ADMIN', archived: false, divisions })
+      participantType: volleyball || relay ? 1 : 0, teamMatchTemplate: relay ? 2 : 0, creator: true, refereeRole: 'ADMIN', archived: false, divisions })
     if (p.endsWith('/divisions')) return ok(divisions)
     if (p.endsWith('/live')) return ok({ fixtures: [fixture], matches: [live] })
     if (p.endsWith('/groups')) return ok({ groups: [{ groupNo: 1, players: [{ id: 'a', name: '甲' }, { id: 'b', name: '乙' }],
@@ -50,6 +51,7 @@ async function scenario(browser, mode) {
     if (singles) await page.locator('.live-card').first().click()
     const panel = page.locator('.idle-release')
     await panel.waitFor()
+    if (relay) assert.match(await panel.innerText(), /等换段/)
     if (volleyball) assert.match(await panel.innerText(), /已暂停自动释放/)
     if (!singles) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     const action = panel.getByRole('button', { name: '释放执裁权' })
@@ -79,7 +81,7 @@ async function scenario(browser, mode) {
 ;(async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined })
   try {
-    const results = await Promise.allSettled(['single', 'double', 'volleyball', 'h5'].map(mode => scenario(browser, mode)))
+    const results = await Promise.allSettled(['single', 'double', 'volleyball', 'relay', 'h5'].map(mode => scenario(browser, mode)))
     for (const r of results) if (r.status === 'rejected') throw r.reason
   } finally { await browser.close() }
 })().catch(e => { console.error(e); process.exitCode = 1 })

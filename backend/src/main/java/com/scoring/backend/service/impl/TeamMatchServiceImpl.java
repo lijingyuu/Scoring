@@ -40,6 +40,7 @@ import java.util.stream.Collectors;
 import com.scoring.backend.domain.entity.TournamentCustomItem;
 import com.scoring.backend.mapper.TournamentCustomItemMapper;
 import com.scoring.backend.service.match.MatchAccessGuard;
+import com.scoring.backend.service.match.MatchLockService;
 
 @Service
 public class TeamMatchServiceImpl implements TeamMatchService {
@@ -65,6 +66,7 @@ public class TeamMatchServiceImpl implements TeamMatchService {
     private final TournamentTeamMemberMapper tournamentTeamMemberMapper;
     private final TeamMatchItemMapper teamMatchItemMapper;
     private final MatchAccessGuard matchAccessGuard;
+    private final MatchLockService matchLockService;
     private final TournamentRuleResolver tournamentRuleResolver;
     private final TournamentCustomItemMapper tournamentCustomItemMapper;
 
@@ -76,7 +78,9 @@ public class TeamMatchServiceImpl implements TeamMatchService {
                                 TeamMatchItemMapper teamMatchItemMapper,
                                 MatchAccessGuard matchAccessGuard,
                                 TournamentCustomItemMapper tournamentCustomItemMapper,
-                                TournamentRuleResolver tournamentRuleResolver) {
+                                TournamentRuleResolver tournamentRuleResolver,
+                                MatchLockService matchLockService) {
+        this.matchLockService = matchLockService;
         this.matchRecordMapper = matchRecordMapper;
         this.matchReportMetaMapper = matchReportMetaMapper;
         this.tournamentMapper = tournamentMapper;
@@ -123,7 +127,11 @@ public class TeamMatchServiceImpl implements TeamMatchService {
         MatchContext context = loadContext(match, tournament);
         List<TeamMatchItem> items = normalizeItems(req, context);
 
-        upsertLineupItems(context.items(), items);
+        boolean changed = upsertLineupItems(context.items(), items);
+        if (changed && requireLock && isRelay(tournament) && match.getLegacyActivityAt() != null) {
+            if (Integer.valueOf(1).equals(match.getLineupPendingGame())) match.setLineupPendingGame(0);
+            matchLockService.recordLegacyAction(match);
+        }
         TeamMatchLineupVO vo = buildVO(loadContext(match, tournament));
         // 双级口令模型：下发重开权限（未完赛=创建者/ADMIN/SCORER；已完赛=仅创建者/ADMIN）
         vo.setCanRestartMatch(matchAccessGuard.canRestartMatch(userId, match, tournament));
@@ -249,20 +257,24 @@ public class TeamMatchServiceImpl implements TeamMatchService {
                 .orElseThrow(() -> new IllegalArgumentException("未知的团体赛项目: " + code));
     }
 
-    private void upsertLineupItems(List<TeamMatchItem> existingItems, List<TeamMatchItem> items) {
+    private boolean upsertLineupItems(List<TeamMatchItem> existingItems, List<TeamMatchItem> items) {
         Map<String, TeamMatchItem> existingByCode = existingItems.stream()
                 .collect(Collectors.toMap(TeamMatchItem::getItemCode, item -> item, (a, b) -> b));
+        boolean changed = existingItems.size() != items.size();
         Set<String> incomingCodes = items.stream()
                 .map(TeamMatchItem::getItemCode)
                 .collect(Collectors.toSet());
         for (TeamMatchItem item : items) {
             TeamMatchItem existing = existingByCode.get(item.getItemCode());
             if (existing == null) {
+                changed = true;
                 teamMatchItemMapper.insert(item);
                 continue;
             }
             // 已开始/已结束的子项名单不可再改：名单完全一致的重放放行，只要有变动就整批拒绝
-            if (existing.getStatus() != null && existing.getStatus() >= 1 && !sameLineup(item, existing)) {
+            boolean modified = !sameLineup(item, existing);
+            changed |= modified;
+            if (existing.getStatus() != null && existing.getStatus() >= 1 && modified) {
                 throw new IllegalArgumentException("单项已开始或已结束，不能修改出场名单");
             }
             item.setId(existing.getId());
@@ -276,6 +288,7 @@ public class TeamMatchServiceImpl implements TeamMatchService {
                 teamMatchItemMapper.deleteById(existing.getId());
             }
         }
+        return changed;
     }
 
     private boolean sameLineup(TeamMatchItem left, TeamMatchItem right) {

@@ -9,7 +9,7 @@
       </div>
       <p v-if="pending" role="status">等待心跳释放。当前仍可记分，裁判恢复操作会取消申请。</p>
       <p v-else-if="session.heartbeat">连续 40 秒无操作可立即释放。{{ session.lineupProtected
-        ? '可能正在填写轮次，已暂停自动释放。请先核实现场情况。'
+        ? '可能正在填阵容、等换段或填写轮次，已暂停自动释放。释放前请先联系裁判。'
         : '满 180 秒后，下一次有效心跳会自动释放。' }}</p>
       <p v-else-if="!session.releasable">连续 40 秒无操作后可释放，满 75 秒自动失效。</p>
       <template v-if="confirming">

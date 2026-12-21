@@ -407,7 +407,7 @@ public class MatchServiceImpl implements MatchService {
                 if (legacy) {
                     // 只接受本次新增、超过原事件水位的动作。按事件顺序更新局间状态。
                     if (item.getEventSeq() > previousMax) {
-                        activeInput |= legacyAction(match, entity, Objects.equals(tournament.getSportType(), 1));
+                        activeInput |= legacyAction(match, entity, tournament);
                     }
                 } else if (requireLock && match.getLockActivitySeq() != null) {
                     String reason = parseObject(item.getPayloadJson()).getStr("reason");
@@ -822,9 +822,18 @@ public class MatchServiceImpl implements MatchService {
         return StrUtil.blankToDefault(StrUtil.trim(rawId), null);
     }
 
-    private boolean legacyAction(MatchRecord match, MatchEvent event, boolean volleyball) {
+    private boolean legacyAction(MatchRecord match, MatchEvent event, Tournament tournament) {
         JSONObject data = parseObject(event.getPayloadJson());
         String reason = StrUtil.nullToEmpty(data.getStr("reason"));
+        if (MatchLockService.isRelay(tournament)) {
+            // mp 2.4.4 的换边、继续下一段、撤销都使用 score_snapshot。
+            // 按序处理动作后的快照，允许撤销回上一段，重传不走这里。
+            if (!"score_snapshot".equals(event.getEventType())
+                    || !Set.of("score", "undo", "side_switch", "segment_continue").contains(reason)) return false;
+            match.setLineupPendingGame(MatchLockService.pendingRelaySegment(data, event.getGameNo()));
+            return true;
+        }
+        boolean volleyball = Objects.equals(tournament.getSportType(), 1);
         boolean action = switch (event.getEventType()) {
             case "score_snapshot" -> Set.of("score", "undo", "retire").contains(reason);
             case "side_switch" -> Set.of("manual", "between_games", "deciding_technical", "deciding_game_mid_switch").contains(reason);

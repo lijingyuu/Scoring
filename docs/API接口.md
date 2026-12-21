@@ -2090,6 +2090,7 @@ PUT /api/v1/matches/{id}/team-items/{itemCode}/void  🔒
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/v1/tournaments/{id}/divisions` | 组别摘要列表（id/name/sortOrder/status/tournamentType/playerCount/entryPlayerCount/进度；playerCount 为参赛方数，entryPlayerCount 为每参赛方人数） |
+| GET | `/api/v1/tournaments/{id}/divisions/{divisionId}/referee-sessions` | 创建者或 ADMIN 查看本组有效心跳执裁会话，含羽毛球接力追分赛 |
 | POST | `/api/v1/tournaments/{id}/matches/{matchId}/force-release` | 创建者或 ADMIN 确认后立即释放空闲满 40 秒的当前会话，主后端写入 |
 | PUT | `/api/v1/tournaments/{id}/matches/{matchId}/court` | 创建者或 ADMIN 安排、修改或清空单场场地号，主后端写入 |
 | GET | `/api/v1/tournaments/{id}/divisions/{divisionId}/live` | 羽毛球个人单打现场只读摘要（创建者或 ADMIN），含 serverTime、knockoutGenerated、fixtures 和 matches |
@@ -2114,6 +2115,10 @@ PUT /api/v1/matches/{id}/team-items/{itemCode}/void  🔒
 - `matches[]` 只含展示序号 `displayKey`、`groupNo, roundNum, roundLabel, courtNo, leftName, rightName, state, currentGameNo, leftScore, rightScore, leftGameWins, rightGameWins, serveSide, winnerSide, games`。缺失字段可省略，不推算零分。左右按初始参赛方，发球和胜方只用 left / right，正式每局分数 `games[]` 仅含 left、right。
 - `state` 为 UPCOMING、READY、LIVE、BREAK、PENDING、FINISHED 或 RETIRED，分别表示未开始、准备中、记分中、间歇、赛果待确认、已完赛和退赛。仅正式结果计入完赛数。小组赛或循环赛完赛且无待裁定同分时提供 `standings[]`（groupNo、name、rank、qualified）。
 - 断网保留最后成功的快照和时间。权限丢失、归档或组别失效时立即清屏。后续发布需将 www 对应的 GET 路由指向具备该接口的后端，保留鉴权并禁用缓存。
+
+**接力追分执裁会话**
+
+羽毛球团体接力（`teamMatchTemplate=2`）沿用 2.4.4 的 `/lock`、`/heartbeat` 和 `/release`，请求、响应及错误文案不变。新取锁后，首次提交或实际修改阵容、按事件序号新增的 `score_snapshot`（`score`、`undo`、`side_switch`、`segment_continue`）刷新业务空闲时间。重复提交不刷新。首次阵容未提交或最新比分的 `runtime.segmentSwitchPending=true` 且未结束时，会话列表的 `session.lineupProtected=true`，暂停 180 秒自动释放。管理员仍可在空闲满 40 秒后确认释放。断联后 75 秒租约仍生效。
 
 **管理员释放执裁权**
 

@@ -51,7 +51,7 @@
         <TournamentLiveBoard v-else-if="showingLive" :key="tournamentId + '/' + activeDivisionId"
           :tournament-id="tournamentId" :division-id="activeDivisionId" :schedule-route="scheduleRoute"
           :tournament-type="tournamentType" :point-mode="pointMode"
-          :show-sessions="Number(tournament.sportType) === 1 || (Number(activeDivisionInfo?.participantType ?? 0) === 0 && Number(activeDivision?.entryPlayerCount) === 2)"
+          :show-sessions="showRefereeSessions"
           :can-manage-knockout="!!tournament.canManageKnockout"
           :expected-knockout="expectedKnockoutMatches" @generated="loadOverview" @access-denied="handleLiveAccessDenied"
           :tournament-name="tournament.name" :division-name="divisionName(activeDivision)"
@@ -203,6 +203,11 @@ const activeDivision = computed(() => {
 const activeDivisionInfo = computed(() => ({ ...(tournament.value || {}), ...(activeDivision.value || {}) }))
 const canViewLive = computed(() => !tournament.value?.archived &&
   (isCreator.value || tournament.value?.refereeRole === 'ADMIN'))
+const showRefereeSessions = computed(() => {
+  if (Number(tournament.value?.sportType) === 1) return true
+  const team = Number(activeDivisionInfo.value.participantType ?? 0) === 1
+  return team ? Number(tournament.value?.teamMatchTemplate) === 2 : Number(activeDivision.value?.entryPlayerCount) === 2
+})
 const pointMode = computed(() => !!activeDivisionId.value &&
   Number(tournament.value?.sportType) === 0 && Number(activeDivisionInfo.value?.participantType ?? 0) === 0 &&
   Number(activeDivision.value?.entryPlayerCount) === 1)
