@@ -521,6 +521,18 @@ class BadmintonTeamTournamentIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0));
 
+        var events = RelayScoringFixture.leftWins60To35(objectMapper);
+        for (int i = 0; i < events.size(); i += 20) {
+            mockMvc.perform(put("/api/v1/matches/{id}/events", match.getId())
+                            .header("Authorization", "Bearer test-token")
+                            .with(withMatchLock(matchRecordMapper, match.getId()))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsBytes(
+                                    Map.of("events", events.subList(i, Math.min(i + 20, events.size()))))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.code").value(0));
+        }
+
         // Finish the relay match
         mockMvc.perform(put("/api/v1/matches/{id}/finish", match.getId())
                         .header("Authorization", "Bearer test-token")

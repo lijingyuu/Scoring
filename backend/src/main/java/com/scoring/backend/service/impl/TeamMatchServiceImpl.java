@@ -733,16 +733,12 @@ public class TeamMatchServiceImpl implements TeamMatchService {
 
     private int relayBaseScore(MatchContext context) {
         MatchRuleConfig rule = tournamentRuleResolver.resolveForMatch(context.tournament(), context.match());
-        return rule.getPointsToWin() == null ? 10 : Math.max(1, rule.getPointsToWin());
+        return TournamentRuleResolver.relayBaseScore(rule);
     }
 
     /** 接力段数：权威值在组别 cap_point（tournament 同列为下沉列），组别缺失时退回赛事级字段 */
     private int relayMemberCount(MatchContext context) {
-        TournamentDivision division = context.division();
-        Integer capPoint = division != null && division.getCapPoint() != null
-                ? division.getCapPoint()
-                : context.tournament().getCapPoint();
-        return capPoint == null ? 6 : Math.max(3, Math.min(12, capPoint));
+        return TournamentRuleResolver.relaySegmentCount(context.tournament(), context.division());
     }
 
     /** 赛制：权威值在组别（tournament 同列为下沉列），组别缺失时退回赛事级字段兜底 */

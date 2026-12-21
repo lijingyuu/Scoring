@@ -1110,13 +1110,19 @@ PUT /api/v1/matches/{id}/finish  🔒
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `winnerSide` | string | **是** | `"left"` 或 `"right"` |
-| `leftScore` | int | **是** | 左侧赢得局数 |
-| `rightScore` | int | **是** | 右侧赢得局数 |
+| `leftScore` | int | **是** | 左侧赢得局数，接力赛填左队最终累计分 |
+| `rightScore` | int | **是** | 右侧赢得局数，接力赛填右队最终累计分 |
 | `retiredSide` | string | 否 | 弃权方 `"left"` / `"right"` |
  | `leftGameWins` | int | 标准完赛必传 | 左侧（参与方视角）已胜局数。**非遗留字段**：后端落库并与 `winnerSide`、`gamesToWin`、`gameScores` 局数三重交叉校验，排名引擎直接消费；换边场景前端须先还原为参与方视角再传 |
  | `rightGameWins` | int | 标准完赛必传 | 右侧（参与方视角）已胜局数，校验与消费同上 |
 | `gameScores` | array | **非弃权时必填** | 每局详细比分（`retiredSide` 为空时不得为空） |
-| `relaySegmentScores` | array | 否 | 接力赛分段比分数组，元素结构同 `gameScores`；有值时后端**优先于 `gameScores`** 采信并写入 `game_scores` |
+| `relaySegmentScores` | array | 接力赛必填 | 分段累计比分，元素结构同 `gameScores`，`gameNo` 从 1 按顺序覆盖全部配置段数。接力结算成功后写入 `game_scores`。其他赛制使用 `gameScores` |
+
+接力赛正常完赛时，`gameScores` 传唯一一局，`gameNo=1`，比分、胜方与末段及顶层字段一致。胜队胜局数为 1，负队为 0。比分按参赛双方原始位置填写。每段两队累计分均不得下降，领先方达到该段目标分。提交前同步全部计分事件。接力正常结算不接受 `retiredSide`。
+
+接力比分或分段阵容不合法时返回 400。事件未同步齐全、末分未到达或服务端分段记录与请求不符时返回 409。本次拒绝保留有效执裁会话和已有记录，确认原设备已补传后可重新提交。已完赛重复提交仍返回 400。
+
+接力结算前，服务端要求本场 `eventSeq` 从 1 连续到末条，并核对末条事件的比分及有效分段。缺号或末分未到时提示「比分未同步，请联网后重试」。分段记录与请求不一致时提示「分段记录不一致，请核对比分」。已标为同步但实际缺失的事件，不能仅靠重提结算补齐。
 
 > **打满三局校验（V32）**：当比赛生效规则中 `forceFullGames=true`（仅排球 BO3，创建时开启）时，胜方局数接受区间从「恰好等于 gamesToWin」放宽为「[gamesToWin, bestOf]」，且非弃权场总局数必须填满 bestOf（BO3 即终局只能 3:0 / 2:1，2:0 被拒绝）；弃权/退赛场次维持原契约（胜方局数补满 gamesToWin，`gameScores` 只保留已打完的局）。开关关闭时校验行为与历史完全一致。
 
@@ -2054,7 +2060,7 @@ PUT /api/v1/matches/{id}/team-items/{itemCode}/void  🔒
 | 37 | `PUT` | `/api/v1/matches/{id}/lineup-config` | 🔒 | 保存阵容配置 |
 | 38 | `PUT` | `/api/v1/matches/{id}/report-meta` | 🔒 | 保存比赛报告元数据 |
 | 39 | `PUT` | `/api/v1/matches/{id}/events` | 🔒 | 批量保存比赛事件 |
-| 40 | `PUT` | `/api/v1/matches/{id}/finish` | 🔒 | 结束比赛 |
+| 40 | `PUT` | `/api/v1/matches/{id}/finish` | 🔒 | 结束比赛。接力赛核对阵容、分段与已同步事件，未同步齐全时可重试 |
 | 41 | `PUT` | `/api/v1/matches/{id}/restart` | 🔒 | 重新开始比赛 |
 | 42 | `GET` | `/api/v1/tournaments/{id}/ranking-config` | 🔓 | 获取小组排名模板配置 |
 | 43 | `PUT` | `/api/v1/tournaments/{id}/ranking-config` | 🔒 | 保存小组排名模板配置 |

@@ -84,6 +84,9 @@ class RelayRoundRobinIntegrationTest {
     private MatchRecordMapper matchRecordMapper;
 
     @Autowired
+    private com.scoring.backend.mapper.TournamentMapper tournamentMapper;
+
+    @Autowired
     private TournamentTeamMemberMapper tournamentTeamMemberMapper;
 
     @Autowired
@@ -368,6 +371,28 @@ class RelayRoundRobinIntegrationTest {
             int won = wins.getOrDefault(row.get("playerId").asText(), 0);
             assertEquals(won, row.get("matchWins").asInt());
             assertEquals(5 - won, row.get("matchLosses").asInt());
+            int pointsFor = 0;
+            int pointsAgainst = 0;
+            String team = row.get("playerId").asText();
+            for (Map<String, Object> round : roundLogs) {
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> courts = (List<Map<String, Object>>) round.get("courts");
+                for (Map<String, Object> court : courts) {
+                    String[] score = matchRecordMapper.selectById((String) court.get("matchId"))
+                            .getScoreDisplay().split(":");
+                    int left = Integer.parseInt(score[0]);
+                    int right = Integer.parseInt(score[1]);
+                    if (team.equals(court.get("leftParticipantId"))) {
+                        pointsFor += left;
+                        pointsAgainst += right;
+                    } else if (team.equals(court.get("rightParticipantId"))) {
+                        pointsFor += right;
+                        pointsAgainst += left;
+                    }
+                }
+            }
+            assertEquals(pointsFor, row.path("pointsFor").asInt());
+            assertEquals(pointsAgainst, row.path("pointsAgainst").asInt());
             Map<String, Object> rowLog = new LinkedHashMap<>();
             rowLog.put("rank", row.path("rank").asInt());
             rowLog.put("playerId", row.get("playerId").asText());
@@ -381,6 +406,9 @@ class RelayRoundRobinIntegrationTest {
         cupLog.put("allGroupMatchesFinished", true);
         cupLog.put("standings", standingsLog);
         cupLog.put("standingsVerified", true);
+        call("owner", "/api/v1/tournaments/" + id + "/archive", null, Map.of(), 0);
+        assertTrue(tournamentMapper.selectById(id).getArchived());
+        cupLog.put("archived", true);
         cupLog.put("status", "ok");
         cupLog.put("durationMs", System.currentTimeMillis() - cupStart);
         writeLine(cupWriter, cupLog);
@@ -453,19 +481,25 @@ class RelayRoundRobinIntegrationTest {
         int l = 0, r = 0;
         var random = new Random(seed);
         var segments = new ArrayList<Object>();
-        var events = new ArrayList<Object>();
+        var events = new ArrayList<Map<String, Object>>();
+        var splits = new ArrayList<Map<String, Integer>>();
+        Map<String, Object> runtime = Map.of();
         List<Map<String, Object>> segmentLogs = new ArrayList<>();
         Map<String, Object> rejectionLog = new LinkedHashMap<>();
         for (int g = 1; g <= 6; g++) {
             int from = events.size();
             int target = pointsToWin * g;
+            if (g > 1) {
+                runtime = RelayScoringFixture.append(objectMapper, events, runtime, splits, g, l, r,
+                        (String) runtime.get("lastScoredSide"), "side_switch", false, false);
+            }
             while (Math.max(l, r) < target) {
                 boolean left = random.nextBoolean();
                 if (left) l++; else r++;
-                var runtime = Map.of("leftScore", l, "rightScore", r, "currentSegmentNo", g, "currentGameNo", g);
-                events.add(Map.of("eventSeq", events.size() + 1, "eventType", "score_snapshot", "gameNo", g,
-                        "leftScore", l, "rightScore", r, "serveSide", left ? "left" : "right",
-                        "payloadJson", objectMapper.writeValueAsString(Map.of("reason", "score", "runtime", runtime))));
+                boolean reached = Math.max(l, r) == target;
+                if (reached) splits.add(Map.of("segmentNo", g, "leftScore", l, "rightScore", r));
+                runtime = RelayScoringFixture.append(objectMapper, events, runtime, splits, g, l, r,
+                        left ? "left" : "right", "score", reached && g < 6, reached && g == 6);
             }
             segments.add(Map.of("gameNo", g, "leftScore", l, "rightScore", r, "winnerSide", l > r ? "left" : "right"));
             var batch = Map.of("events", events.subList(from, events.size()));
@@ -484,6 +518,7 @@ class RelayRoundRobinIntegrationTest {
             segmentLog.put("rightScore", r);
             segmentLog.put("winnerSide", l > r ? "left" : "right");
             segmentLog.put("eventsAdded", events.size() - from);
+            segmentLog.put("scoringEventsAdded", events.size() - from - (g > 1 ? 1 : 0));
             segmentLog.put("eventsTotal", events.size());
             segmentLog.put("status", "ok");
             segmentLogs.add(segmentLog);

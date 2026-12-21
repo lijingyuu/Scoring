@@ -32,6 +32,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -119,12 +120,12 @@ public class MatchSettlementService {
     }
 
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void finishMatch(String userId, String matchId, FinishMatchReq req) {
         finishMatchInternal(userId, matchId, req, null, false);
     }
 
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void finishMatch(String userId, String matchId, FinishMatchReq req, String lockToken) {
         finishMatchInternal(userId, matchId, req, lockToken, true);
     }
@@ -153,8 +154,6 @@ public class MatchSettlementService {
         if (requireLock) {
             matchLockService.requireActiveMatchLock(current, userId, lockToken);
         }
-        clearQualificationOverridesIfRankingMatch(current);
-
         String winnerId;
         if ("left".equals(req.getWinnerSide())) {
             winnerId = current.getLeftPlayerId();
@@ -169,15 +168,34 @@ public class MatchSettlementService {
 
         MatchRuleConfig matchRule = tournamentRuleResolver.resolveForMatch(tournament, current);
         validateFinishReq(req, matchRule);
-        String scoreDisplay = buildScoreDisplay(req);
+        boolean relay = MatchLockService.isRelay(tournament);
+        FinishMatchReq.GameScore relayResult = null;
+        if (relay) {
+            TournamentDivision division = tournamentRuleResolver.loadDivisionForMatch(current);
+            int segmentCount = TournamentRuleResolver.relaySegmentCount(tournament, division);
+            relayResult = RelaySettlementValidation.validate(req, current, segmentCount,
+                    TournamentRuleResolver.relayBaseScore(matchRule),
+                    teamMatchItemMapper, matchEventMapper);
+            winnerId = "left".equals(relayResult.getWinnerSide())
+                    ? current.getLeftPlayerId() : current.getRightPlayerId();
+            Integer tournamentType = division != null && division.getTournamentType() != null
+                    ? division.getTournamentType() : tournament.getTournamentType();
+            if (Integer.valueOf(2).equals(tournamentType)) {
+                // 串行发布同届循环赛结果。READ_COMMITTED 保证等锁后聚合能看见前一场已提交的结果。
+                tournamentMapper.selectByIdForUpdate(tournament.getId());
+            }
+        }
+        String scoreDisplay = relay ? relayResult.getLeftScore() + ":" + relayResult.getRightScore()
+                : buildScoreDisplay(req);
 
+        clearQualificationOverridesIfRankingMatch(current);
         MatchRecord updateCurrent = new MatchRecord();
         updateCurrent.setId(matchId);
         updateCurrent.setScoreDisplay(scoreDisplay);
         updateCurrent.setWinnerId(winnerId);
         updateCurrent.setLeftGameWins(req.getLeftGameWins());
         updateCurrent.setRightGameWins(req.getRightGameWins());
-        if (CollUtil.isNotEmpty(req.getRelaySegmentScores())) {
+        if (relay) {
             updateCurrent.setGameScores(JSONUtil.toJsonStr(req.getRelaySegmentScores()));
         } else if (req.getGameScores() != null) {
             updateCurrent.setGameScores(JSONUtil.toJsonStr(req.getGameScores()));

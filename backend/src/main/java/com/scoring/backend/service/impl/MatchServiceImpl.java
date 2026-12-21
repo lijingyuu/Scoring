@@ -47,6 +47,7 @@ import com.scoring.backend.service.MatchService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -150,13 +151,13 @@ public class MatchServiceImpl implements MatchService {
 
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void finishMatch(String userId, String matchId, FinishMatchReq req) {
         settlementService.finishMatch(userId, matchId, req);
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
     public void finishMatch(String userId, String matchId, FinishMatchReq req, String lockToken) {
         settlementService.finishMatch(userId, matchId, req, lockToken);
     }

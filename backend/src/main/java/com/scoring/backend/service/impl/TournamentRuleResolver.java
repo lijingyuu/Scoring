@@ -94,6 +94,17 @@ public class TournamentRuleResolver {
         return tournamentDivisionMapper.selectById(divisionId);
     }
 
+    public static int relayBaseScore(MatchRuleConfig rule) {
+        return rule.getPointsToWin() == null ? 10 : Math.max(1, rule.getPointsToWin());
+    }
+
+    public static int relaySegmentCount(Tournament tournament, TournamentDivision division) {
+        Integer capPoint = division != null && division.getCapPoint() != null
+                ? division.getCapPoint()
+                : tournament.getCapPoint();
+        return capPoint == null ? 6 : Math.max(3, Math.min(12, capPoint));
+    }
+
     private MatchRecord resolveScopeMatch(MatchRecord match) {
         if (!Integer.valueOf(STAGE_TEAM_CHILD).equals(match.getStageType())) {
             return match;
