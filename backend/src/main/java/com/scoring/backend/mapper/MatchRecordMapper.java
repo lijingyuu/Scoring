@@ -38,6 +38,14 @@ public interface MatchRecordMapper extends BaseMapper<MatchRecord> {
         """)
     List<CourtEvidence> courtEvidence(@Param("ids") List<String> ids);
 
+    // 子场归属创建后不变。只锁父场，避免先锁子场或子项导致与结算、重开的锁序相反。
+    @Select("""
+        SELECT status FROM match_record WHERE id = (
+            SELECT match_id FROM team_match_item WHERE child_match_id = #{id}
+        ) FOR UPDATE
+        """)
+    Integer lockTeamParentStatus(@Param("id") String id);
+
     @Select("SELECT * FROM match_record WHERE id = #{id} FOR UPDATE")
     MatchRecord selectByIdForUpdate(@Param("id") String id);
 

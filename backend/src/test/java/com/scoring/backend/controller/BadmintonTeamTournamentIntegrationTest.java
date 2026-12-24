@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.scoring.backend.ScoringBackendApplication;
 import com.scoring.backend.domain.entity.MatchRecord;
+import com.scoring.backend.domain.entity.MatchEvent;
+import com.scoring.backend.mapper.MatchEventMapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.scoring.backend.domain.entity.Player;
 import com.scoring.backend.domain.entity.Tournament;
 import com.scoring.backend.domain.entity.TournamentCustomItem;
@@ -68,6 +71,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.sql.init.mode=always",
         "spring.sql.init.schema-locations=classpath:schema-h2.sql",
         "app.rate-limit.enabled=false",
+        "app.team-knockout-auto-from=2020-01-01T00:00:00",
         "app.auth.jwt-secret=test-secret"
 })
 class BadmintonTeamTournamentIntegrationTest {
@@ -89,6 +93,9 @@ class BadmintonTeamTournamentIntegrationTest {
 
     @Autowired
     private MatchRecordMapper matchRecordMapper;
+
+    @Autowired
+    private MatchEventMapper matchEventMapper;
 
     @Autowired
     private MatchReportMetaMapper matchReportMetaMapper;
@@ -576,7 +583,7 @@ class BadmintonTeamTournamentIntegrationTest {
                 .andExpect(jsonPath("$.data.gameScores[5].rightScore").value(35));
     }
 
-    private JsonNode relayRequest(String path, Object body, String token, int code) throws Exception {
+    private JsonNode matchRequest(String path, Object body, String token, int code) throws Exception {
         var request = body == null ? get(path)
                 : path.endsWith("/events") || path.endsWith("/team-lineup") ? put(path) : post(path);
         if (token != null) request.header("X-Match-Lock-Token", token);
@@ -615,17 +622,17 @@ class BadmintonTeamTournamentIntegrationTest {
         mockMvc.perform(put(base + "/team-lineup").header("Authorization", "Bearer test-token")
                         .with(withMatchLock(matchRecordMapper, id)).contentType(MediaType.APPLICATION_JSON).content(lineup))
                 .andExpect(jsonPath("$.code").value(0));
-        relayRequest(base + "/events", relayEvent(1, 1, 10, "score", true), "test-lock-" + id, 0);
+        matchRequest(base + "/events", relayEvent(1, 1, 10, "score", true), "test-lock-" + id, 0);
         assertNull(matchRecordMapper.selectById(id).getLineupPendingGame());
         var session = Map.of("lockToken", "new-device");
-        assertTrue(relayRequest(base + "/lock", session, null, 0).get("success").asBoolean());
+        assertTrue(matchRequest(base + "/lock", session, null, 0).get("success").asBoolean());
         assertEquals(2, matchRecordMapper.selectById(id).getLineupPendingGame());
         var expired = new MatchRecord();
         expired.setId(id);
         expired.setLockExpireTime(LocalDateTime.now().minusSeconds(1));
         matchRecordMapper.updateById(expired);
-        assertFalse(relayRequest(base + "/heartbeat", session, null, 0).get("success").asBoolean());
-        relayRequest(base + "/events", relayEvent(2, 2, 10, "segment_continue", false), "new-device", 403);
+        assertFalse(matchRequest(base + "/heartbeat", session, null, 0).get("success").asBoolean());
+        matchRequest(base + "/events", relayEvent(2, 2, 10, "segment_continue", false), "new-device", 403);
     }
 
     @Test
@@ -639,47 +646,47 @@ class BadmintonTeamTournamentIntegrationTest {
         String release = admin + "/matches/" + id + "/force-release";
         var first = Map.of("lockToken", "first");
         var second = Map.of("lockToken", "second");
-        assertTrue(relayRequest(base + "/lock", first, null, 0).get("success").asBoolean());
+        assertTrue(matchRequest(base + "/lock", first, null, 0).get("success").asBoolean());
         setRelayIdle(id, 210);
-        assertTrue(relayRequest(base + "/heartbeat", first, null, 0).get("success").asBoolean());
-        var initial = relayRequest(sessions, null, null, 0).at("/0/session");
+        assertTrue(matchRequest(base + "/heartbeat", first, null, 0).get("success").asBoolean());
+        var initial = matchRequest(sessions, null, null, 0).at("/0/session");
         assertTrue(initial.get("lineupProtected").asBoolean());
         var lineup = objectMapper.readTree(relayLineupBody6(membersByParticipant(t, m.getLeftPlayerId()),
                 membersByParticipant(t, m.getRightPlayerId())));
-        relayRequest(base + "/team-lineup", lineup, "first", 0);
-        assertFalse(relayRequest(sessions, null, null, 0).at("/0/session/releasable").asBoolean(true));
+        matchRequest(base + "/team-lineup", lineup, "first", 0);
+        assertFalse(matchRequest(sessions, null, null, 0).at("/0/session/releasable").asBoolean(true));
         setRelayIdle(id, 50);
-        relayRequest(release, Map.of("version", initial.get("version").asText()), null, 409);
-        relayRequest(base + "/team-lineup", lineup, "first", 0);
-        assertTrue(relayRequest(sessions, null, null, 0).at("/0/session/releasable").asBoolean());
+        matchRequest(release, Map.of("version", initial.get("version").asText()), null, 409);
+        matchRequest(base + "/team-lineup", lineup, "first", 0);
+        assertTrue(matchRequest(sessions, null, null, 0).at("/0/session/releasable").asBoolean());
 
         var end = relayEvent(1, 1, 10, "score", true);
-        relayRequest(base + "/events", end, "first", 0);
+        matchRequest(base + "/events", end, "first", 0);
         setRelayIdle(id, 200);
-        relayRequest(base + "/events", end, "first", 0);
-        assertTrue(relayRequest(base + "/heartbeat", first, null, 0).get("success").asBoolean());
-        var waiting = relayRequest(sessions, null, null, 0).at("/0/session");
+        matchRequest(base + "/events", end, "first", 0);
+        assertTrue(matchRequest(base + "/heartbeat", first, null, 0).get("success").asBoolean());
+        var waiting = matchRequest(sessions, null, null, 0).at("/0/session");
         assertTrue(waiting.get("lineupProtected").asBoolean());
         assertTrue(waiting.get("idleSeconds").asInt() >= 200);
-        relayRequest(release, Map.of("version", waiting.get("version").asText()), null, 0);
-        assertTrue(relayRequest(base + "/lock", second, null, 0).get("success").asBoolean());
-        assertFalse(relayRequest(base + "/heartbeat", first, null, 0).get("success").asBoolean());
+        matchRequest(release, Map.of("version", waiting.get("version").asText()), null, 0);
+        assertTrue(matchRequest(base + "/lock", second, null, 0).get("success").asBoolean());
+        assertFalse(matchRequest(base + "/heartbeat", first, null, 0).get("success").asBoolean());
         var next = relayEvent(2, 2, 10, "segment_continue", false);
-        relayRequest(base + "/events", next, "first", 403);
-        assertTrue(relayRequest(sessions, null, null, 0).at("/0/session/lineupProtected").asBoolean());
+        matchRequest(base + "/events", next, "first", 403);
+        assertTrue(matchRequest(sessions, null, null, 0).at("/0/session/lineupProtected").asBoolean());
         setRelayIdle(id, 190);
-        relayRequest(base + "/events", next, "second", 0);
-        assertTrue(relayRequest(base + "/heartbeat", second, null, 0).get("success").asBoolean());
-        assertFalse(relayRequest(sessions, null, null, 0).at("/0/session/lineupProtected").asBoolean(true));
-        relayRequest(base + "/events", relayEvent(3, 1, 9, "undo", false), "second", 0);
-        relayRequest(base + "/events", relayEvent(4, 1, 10, "score", true), "second", 0);
+        matchRequest(base + "/events", next, "second", 0);
+        assertTrue(matchRequest(base + "/heartbeat", second, null, 0).get("success").asBoolean());
+        assertFalse(matchRequest(sessions, null, null, 0).at("/0/session/lineupProtected").asBoolean(true));
+        matchRequest(base + "/events", relayEvent(3, 1, 9, "undo", false), "second", 0);
+        matchRequest(base + "/events", relayEvent(4, 1, 10, "score", true), "second", 0);
         setRelayIdle(id, 200);
-        relayRequest(base + "/events", relayEvent(5, 2, 10, "side_switch", false), "second", 0);
-        assertTrue(relayRequest(base + "/heartbeat", second, null, 0).get("success").asBoolean());
+        matchRequest(base + "/events", relayEvent(5, 2, 10, "side_switch", false), "second", 0);
+        assertTrue(matchRequest(base + "/heartbeat", second, null, 0).get("success").asBoolean());
         setRelayIdle(id, 181);
-        assertFalse(relayRequest(base + "/heartbeat", second, null, 0).get("success").asBoolean());
-        assertEquals(5, relayRequest(base + "/record", null, null, 0).path("events").size());
-        assertTrue(relayRequest(sessions, null, null, 0).isEmpty());
+        assertFalse(matchRequest(base + "/heartbeat", second, null, 0).get("success").asBoolean());
+        assertEquals(5, matchRequest(base + "/record", null, null, 0).path("events").size());
+        assertTrue(matchRequest(sessions, null, null, 0).isEmpty());
     }
 
     private String relayLineupBody6(List<TournamentTeamMember> left, List<TournamentTeamMember> right) {
@@ -1038,7 +1045,7 @@ class BadmintonTeamTournamentIntegrationTest {
     }
 
     @Test
-    void badmintonTeamChildMatches_shouldSettleParentOnlyAfterExplicitKnockoutDecision() throws Exception {
+    void badmintonTeamChildMatches_shouldAutoSettleAndAcceptLegacyConfirmation() throws Exception {
         String tournamentId = createAndGetId(badmintonTeamBody());
         MatchRecord parentMatch = matchRecordMapper.selectOne(new QueryWrapper<MatchRecord>().eq("tournament_id", tournamentId));
         assertNotNull(parentMatch);
@@ -1068,8 +1075,13 @@ class BadmintonTeamTournamentIntegrationTest {
         finishTeamItem(parentMatch.getId(), "MD", "left");
 
         MatchRecord parentAtThreeWins = matchRecordMapper.selectById(parentMatch.getId());
-        assertEquals(0, parentAtThreeWins.getStatus());
-        assertNull(parentAtThreeWins.getWinnerId());
+        assertEquals(2, parentAtThreeWins.getStatus());
+        assertEquals(parentMatch.getLeftPlayerId(), parentAtThreeWins.getWinnerId());
+        assertEquals("3:0", parentAtThreeWins.getScoreDisplay());
+        String base = "/api/v1/matches/" + parentMatch.getId();
+        String token = "test-lock-" + parentMatch.getId();
+        assertTrue(matchRequest(base + "/heartbeat", Map.of("lockToken", token), null, 0).get("success").asBoolean());
+        assertEquals(2, matchRequest(base + "/team-lineup", null, null, 0).get("matchStatus").asInt());
 
         mockMvc.perform(put("/api/v1/matches/{id}/team-match/settle", parentMatch.getId())
                         .header("Authorization", "Bearer test-token")
@@ -1090,14 +1102,61 @@ class BadmintonTeamTournamentIntegrationTest {
     }
 
 
-    /**
-     * 父子场锁序与子项锁定读修复回归：两个子场并发完赛（最后一项 + 倒数第二项）。
-     * 修复前：子场完赛锁序为 子场→父场，与父场重开（父→子）形成 AB-BA 交叉；且子项统计
-     * 走事务早期快照，RR 下两个并发完赛互相看不到对方提交的 winner_side → 父场漏结算。
-     * 修复后统一 父场→子场 锁序 + countTeamMatchScore 锁定读：最后完赛的一方必须结算父场。
-     * 注：H2 为 READ_COMMITTED，本用例在 CI 验证"不死锁 + 不漏结算 + 恰好一次"；
-     * RR 快照语义由生产 MySQL 上的统一锁序与锁定读保证。
-     */
+    @Test
+    void fiveItemKnockout_shouldPlayDeciderAtTwoAll() throws Exception {
+        String id = createAndGetId(badmintonTeamBody());
+        MatchRecord parent = matchRecordMapper.selectOne(new QueryWrapper<MatchRecord>().eq("tournament_id", id));
+        String pid = parent.getId();
+        saveSudirmanLineup(id, parent);
+        finishTeamItem(pid, "MS", "left");
+        finishTeamItem(pid, "WS", "right");
+        finishTeamItem(pid, "MD", "left");
+        finishTeamItem(pid, "WD", "right");
+        assertNull(matchRecordMapper.selectById(pid).getWinnerId());
+        finishTeamItem(pid, "XD", "right");
+        MatchRecord result = matchRecordMapper.selectById(pid);
+        assertEquals("2:3", result.getScoreDisplay());
+        assertEquals(parent.getRightPlayerId(), result.getWinnerId());
+        assertEquals(2, result.getStatus());
+    }
+
+    @Test
+    void closedTeamMatch_shouldKeepPartialEventsButRejectLateChildWrites() throws Exception {
+        String id = createAndGetId(badmintonTeamBody());
+        MatchRecord parent = matchRecordMapper.selectOne(new QueryWrapper<MatchRecord>().eq("tournament_id", id));
+        String pid = parent.getId();
+        saveSudirmanLineup(id, parent);
+        finishTeamItem(pid, "MS", "left");
+        finishTeamItem(pid, "WS", "left");
+        String child = startTeamItem(pid, "WD");
+        String base = "/api/v1/matches/" + child;
+        String token = "session-" + child;
+        var session = Map.of("lockToken", token);
+        var event = Map.of("events", List.of(Map.of("eventSeq", 1, "eventType", "score_snapshot",
+                "leftScore", 5, "rightScore", 3, "gameNo", 1, "serveSide", "left", "payloadJson", "{}")));
+        matchRequest(base + "/events", event, token, 0);
+        assertNotNull(matchRecordMapper.selectById(child).getLockToken());
+        finishTeamItem(pid, "MD", "left");
+        assertEquals("3:0", matchRecordMapper.selectById(pid).getScoreDisplay());
+        assertNull(matchRecordMapper.selectById(child).getLockToken());
+        assertFalse(matchRequest(base + "/lock", session, null, 0).get("success").asBoolean());
+        matchRequest(base + "/events", event, token, 400);
+        mockMvc.perform(put(base + "/restart").header("Authorization", "Bearer test-token")
+                        .header("X-Match-Lock-Token", token))
+                .andExpect(status().isBadRequest());
+        assertEquals(400, submitChild(child, "right"));
+        mockMvc.perform(put("/api/v1/matches/{id}/team-items/XD/start", pid)
+                        .header("Authorization", "Bearer test-token").with(withMatchLock(matchRecordMapper, pid)))
+                .andExpect(status().isBadRequest());
+        assertNull(matchRecordMapper.selectById(child).getWinnerId());
+        assertNull(matchRecordMapper.selectById(child).getLockToken());
+        var saved = matchEventMapper.selectOne(new QueryWrapper<MatchEvent>()
+                .eq("match_id", child));
+        assertEquals(5, saved.getLeftScore());
+        assertEquals(3, saved.getRightScore());
+        assertEquals("3:0", matchRecordMapper.selectById(pid).getScoreDisplay());
+    }
+
     @Test
     void badmintonTeamChildMatches_concurrentLastTwoItems_shouldSettleParentExactlyOnce() throws Exception {
         String tournamentId = createAndGetId(badmintonTeamBody());
@@ -1123,42 +1182,42 @@ class BadmintonTeamTournamentIntegrationTest {
         finishTeamItem(parentMatch.getId(), "WS", "right");
         finishTeamItem(parentMatch.getId(), "MD", "left");
 
-        runConcurrentFinish(parentMatch.getId(), "WD", "left", "XD", "left");
+        // 两项都已进入，两个裁判同时提交第三胜。后获得父场行锁的请求必须被拒绝。
+        runConcurrentFinish(startTeamItem(parentMatch.getId(), "WD"), startTeamItem(parentMatch.getId(), "XD"));
 
         MatchRecord parent = matchRecordMapper.selectById(parentMatch.getId());
         assertEquals(2, parent.getStatus(), "并发完赛最后两项后父场必须自动结算");
         assertEquals(parentMatch.getLeftPlayerId(), parent.getWinnerId());
-        assertEquals("4:1", parent.getScoreDisplay());
-        assertEquals(4, parent.getLeftGameWins());
+        assertEquals("3:1", parent.getScoreDisplay());
+        assertEquals(3, parent.getLeftGameWins());
         assertEquals(1, parent.getRightGameWins());
     }
 
-    /** 两线程同时对齐起点后各自完赛一个子项；任一线程失败都会聚合抛出到主线程 */
-    private void runConcurrentFinish(String parentMatchId, String itemCodeA, String winnerA,
-                                      String itemCodeB, String winnerB) throws Exception {
+    private void runConcurrentFinish(String childA, String childB) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         try {
-            List<Future<Void>> futures = List.of(
+            List<Future<Integer>> futures = List.of(
                     pool.submit(() -> {
                         ready.countDown();
                         start.await();
-                        finishTeamItem(parentMatchId, itemCodeA, winnerA);
-                        return null;
+                        return submitChild(childA, "left");
                     }),
                     pool.submit(() -> {
                         ready.countDown();
                         start.await();
-                        finishTeamItem(parentMatchId, itemCodeB, winnerB);
-                        return null;
+                        return submitChild(childB, "left");
                     })
             );
-            ready.await();
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
             start.countDown();
-            for (Future<Void> future : futures) {
-                future.get(30, TimeUnit.SECONDS);
-            }
+            int first = futures.get(0).get(30, TimeUnit.SECONDS);
+            int second = futures.get(1).get(30, TimeUnit.SECONDS);
+            assertEquals(200, Math.min(first, second));
+            assertEquals(400, Math.max(first, second));
+            assertNull(matchRecordMapper.selectById(childA).getLockToken());
+            assertNull(matchRecordMapper.selectById(childB).getLockToken());
         } finally {
             pool.shutdownNow();
         }
@@ -1240,12 +1299,7 @@ class BadmintonTeamTournamentIntegrationTest {
         String oldChildMatchId = msBeforeRestart.getChildMatchId();
         assertNotNull(oldChildMatchId);
 
-        // 先结算父场：左队 3:0 提前夺冠，赛事完赛
-        mockMvc.perform(put("/api/v1/matches/{id}/team-match/settle", parentMatch.getId())
-                        .header("Authorization", "Bearer test-token")
-                        .with(withMatchLock(matchRecordMapper, parentMatch.getId())))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+        // 不调用手动结算接口，直接验证自动结算后的父场可由管理员重开。
         MatchRecord settledParent = matchRecordMapper.selectById(parentMatch.getId());
         assertEquals(2, settledParent.getStatus());
         assertEquals(parentMatch.getLeftPlayerId(), settledParent.getWinnerId());
@@ -1290,12 +1344,6 @@ class BadmintonTeamTournamentIntegrationTest {
         assertEquals(2, msAfterReplay.getStatus());
         assertEquals("right", msAfterReplay.getWinnerSide());
         assertEquals(oldChildMatchId, msAfterReplay.getChildMatchId());
-
-        mockMvc.perform(put("/api/v1/matches/{id}/team-match/settle", parentMatch.getId())
-                        .header("Authorization", "Bearer test-token")
-                        .with(withMatchLock(matchRecordMapper, parentMatch.getId())))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
 
         MatchRecord reSettledParent = matchRecordMapper.selectById(parentMatch.getId());
         assertEquals(2, reSettledParent.getStatus());
@@ -1462,6 +1510,10 @@ class BadmintonTeamTournamentIntegrationTest {
     }
 
     private void finishTeamItem(String parentMatchId, String itemCode, String winnerSide) throws Exception {
+        assertEquals(200, submitChild(startTeamItem(parentMatchId, itemCode), winnerSide));
+    }
+
+    private String startTeamItem(String parentMatchId, String itemCode) throws Exception {
         String startResponse = mockMvc.perform(put("/api/v1/matches/{id}/team-items/{itemCode}/start", parentMatchId, itemCode)
                         .header("Authorization", "Bearer test-token")
                         .with(withMatchLock(matchRecordMapper, parentMatchId)))
@@ -1473,6 +1525,12 @@ class BadmintonTeamTournamentIntegrationTest {
         String childMatchId = objectMapper.readTree(startResponse).path("data").path("childMatchId").asText();
         assertFalse(childMatchId.isBlank());
 
+        assertTrue(matchRequest("/api/v1/matches/" + childMatchId + "/lock",
+                Map.of("lockToken", "session-" + childMatchId), null, 0).get("success").asBoolean());
+        return childMatchId;
+    }
+
+    private int submitChild(String childMatchId, String winnerSide) throws Exception {
         int leftWins = "left".equals(winnerSide) ? 2 : 0;
         int rightWins = "right".equals(winnerSide) ? 2 : 0;
         String firstGameWinner = winnerSide;
@@ -1482,9 +1540,9 @@ class BadmintonTeamTournamentIntegrationTest {
         int secondLeft = "left".equals(winnerSide) ? 21 : 12;
         int secondRight = "left".equals(winnerSide) ? 12 : 21;
 
-        mockMvc.perform(put("/api/v1/matches/{id}/finish", childMatchId)
+        return mockMvc.perform(put("/api/v1/matches/{id}/finish", childMatchId)
                         .header("Authorization", "Bearer test-token")
-                        .with(withMatchLock(matchRecordMapper, childMatchId))
+                        .header("X-Match-Lock-Token", "session-" + childMatchId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -1499,8 +1557,7 @@ class BadmintonTeamTournamentIntegrationTest {
                                   ]
                                 }
                                 """.formatted(winnerSide, leftWins, rightWins, firstLeft, firstRight, firstGameWinner, secondLeft, secondRight, secondGameWinner)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.code").value(0));
+                .andReturn().getResponse().getStatus();
     }
 
     private String sudirmanLineupBody(String leftCaptain, String leftMember, String rightCaptain, String rightMember) {
@@ -1878,7 +1935,7 @@ class BadmintonTeamTournamentIntegrationTest {
                                 """))
                 .andExpect(status().isOk());
 
-        // 达到 2 胜（大于等于 ceil(3/2)=2），提前结算成功！
+        assertEquals("2:0", matchRecordMapper.selectById(parentMatch.getId()).getScoreDisplay());
         mockMvc.perform(put("/api/v1/matches/{id}/team-match/settle", parentMatch.getId())
                         .header("Authorization", "Bearer test-token")
                         .with(withMatchLock(matchRecordMapper, parentMatch.getId())))
@@ -2114,6 +2171,7 @@ class BadmintonTeamTournamentIntegrationTest {
         // 胜第 4 项（4:0），达到 (7 / 2) + 1 = 4 胜门槛，允许提前结算
         finishChildItem(parentMatch.getId(), "WD_4", "left");
 
+        assertEquals("4:0", matchRecordMapper.selectById(parentMatch.getId()).getScoreDisplay());
         mockMvc.perform(put("/api/v1/matches/{id}/team-match/settle", parentMatch.getId())
                         .header("Authorization", "Bearer test-token")
                         .with(withMatchLock(matchRecordMapper, parentMatch.getId())))
@@ -2127,7 +2185,7 @@ class BadmintonTeamTournamentIntegrationTest {
     }
 
     @Test
-    void badmintonCustomTeam_shouldSupportPlayingAllItemsWithoutEarlySettlement() throws Exception {
+    void badmintonCustomTeam_beforeCutoffMayStillPlayAllItems() throws Exception {
         String body = """
                 {
                   "sportType": 0,
@@ -2177,6 +2235,9 @@ class BadmintonTeamTournamentIntegrationTest {
                         .content(lineupBody))
                 .andExpect(status().isOk());
 
+        // 分界之前创建的存量赛事仍可打满。
+        tournamentMapper.update(null, new UpdateWrapper<Tournament>()
+                .eq("id", tournamentId).set("create_time", LocalDateTime.of(2019, 12, 31, 23, 59)));
         // 胜第 1 项（1:0）
         finishChildItem(parentMatch.getId(), "MS_1", "left");
         // 胜第 2 项（2:0）已达门槛，但不提前结算，继续打第 3 项

@@ -68,9 +68,13 @@ public class MatchLockService {
     @Transactional(rollbackFor = Exception.class)
     public MatchLockVO acquireMatchLock(String userId, String matchId, MatchLockReq req) {
         String lockToken = requireLockToken(req);
+        Integer parentStatus = matchRecordMapper.lockTeamParentStatus(matchId);
         MatchRecord match = requireMatchForUpdate(matchId);
         Tournament tournament = requireLockOperator(userId, match.getTournamentId());
         LocalDateTime now = LocalDateTime.now();
+        if (isClosedTeamParent(parentStatus)) {
+            return buildLockVO(false, false, null, null);
+        }
         boolean sameSession = StrUtil.equals(match.getLockToken(), lockToken)
                 && StrUtil.equals(match.getLockedByUserId(), userId);
 
@@ -299,6 +303,16 @@ public class MatchLockService {
             throw new IllegalArgumentException("比赛不存在：" + matchId);
         }
         return match;
+    }
+
+    private static boolean isClosedTeamParent(Integer status) {
+        return Integer.valueOf(2).equals(status) || Integer.valueOf(3).equals(status);
+    }
+
+    public static void requireOpenTeamParent(Integer status) {
+        if (isClosedTeamParent(status)) {
+            throw new IllegalArgumentException("团体赛已结束，请先重开父场");
+        }
     }
 
     MatchRecord requireMatchForUpdate(String matchId) {

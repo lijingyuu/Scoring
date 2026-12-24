@@ -188,13 +188,18 @@ class TeamMatchVoidIntegrationTest {
         String tournamentId = createAndGetId(twoTeamBody());
         MatchRecord parent = setupParentWithLineup(tournamentId, false);
 
-        // 前 4 项 3:1
+        // 2:1 加一个作废项，尚未过半。最后一项作废后才按已完成的比分结算。
         finishTeamItem(parent.getId(), "MS", "left");
         finishTeamItem(parent.getId(), "WS", "left");
-        finishTeamItem(parent.getId(), "MD", "left");
+        mockMvc.perform(put("/api/v1/matches/{id}/void", startTeamItem(parent.getId(), "MD"))
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"双方退赛\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.parentSettled").value(false));
         finishTeamItem(parent.getId(), "WD", "right");
 
-        // 第 5 项作废 → 5 项全部已处理，3:1 立即自动结算
+        // 第 5 项作废 → 5 项全部已处理，2:1 立即自动结算
         String childMatchId = startTeamItem(parent.getId(), "XD");
         mockMvc.perform(put("/api/v1/matches/{id}/void", childMatchId)
                         .header("Authorization", "Bearer test-token")
@@ -203,11 +208,11 @@ class TeamMatchVoidIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.parentSettled").value(true))
                 .andExpect(jsonPath("$.data.tie").value(false))
-                .andExpect(jsonPath("$.data.scoreDisplay").value("3:1"));
+                .andExpect(jsonPath("$.data.scoreDisplay").value("2:1"));
 
         MatchRecord settled = matchRecordMapper.selectById(parent.getId());
         assertEquals(2, settled.getStatus());
-        assertEquals("3:1", settled.getScoreDisplay());
+        assertEquals("2:1", settled.getScoreDisplay());
         assertEquals(parent.getLeftPlayerId(), settled.getWinnerId());
     }
 
@@ -370,18 +375,17 @@ class TeamMatchVoidIntegrationTest {
         String tournamentId = createAndGetId(twoTeamBody());
         MatchRecord parent = setupParentWithLineup(tournamentId, false);
 
-        // 3:1 已自动结算后再 decide → 409
+        // 3:0 自动结算后不能再作废预先打开的子场，也不能手动指定胜者。
+        String childMatchId = startTeamItem(parent.getId(), "XD");
         finishTeamItem(parent.getId(), "MS", "left");
         finishTeamItem(parent.getId(), "WS", "left");
         finishTeamItem(parent.getId(), "MD", "left");
-        finishTeamItem(parent.getId(), "WD", "right");
-        String childMatchId = startTeamItem(parent.getId(), "XD");
+        assertEquals("3:0", matchRecordMapper.selectById(parent.getId()).getScoreDisplay());
         mockMvc.perform(put("/api/v1/matches/{id}/void", childMatchId)
                         .header("Authorization", "Bearer test-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"双方均弃权退赛\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.parentSettled").value(true));
+                .andExpect(status().isConflict());
 
         mockMvc.perform(put("/api/v1/matches/{id}/team-match/decide", parent.getId())
                         .header("Authorization", "Bearer test-token")
@@ -419,10 +423,15 @@ class TeamMatchVoidIntegrationTest {
         String tournamentId = createAndGetId(twoTeamBody());
         MatchRecord parent = setupParentWithLineup(tournamentId, false);
 
-        // 前 4 项 3:1 完赛，第 5 项从未开始（无子场）
+        // 2:1 加一个作废项，尚未过半。最后一项作废后才按已完成的比分结算。
         finishTeamItem(parent.getId(), "MS", "left");
         finishTeamItem(parent.getId(), "WS", "left");
-        finishTeamItem(parent.getId(), "MD", "left");
+        mockMvc.perform(put("/api/v1/matches/{id}/void", startTeamItem(parent.getId(), "MD"))
+                        .header("Authorization", "Bearer test-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"双方退赛\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.parentSettled").value(false));
         finishTeamItem(parent.getId(), "WD", "right");
 
         TeamMatchItem xdBefore = teamMatchItemMapper.selectOne(new QueryWrapper<TeamMatchItem>()
@@ -440,7 +449,7 @@ class TeamMatchVoidIntegrationTest {
                 .andExpect(jsonPath("$.data.parentMatchId").value(parent.getId()))
                 .andExpect(jsonPath("$.data.parentSettled").value(true))
                 .andExpect(jsonPath("$.data.tie").value(false))
-                .andExpect(jsonPath("$.data.scoreDisplay").value("3:1"));
+                .andExpect(jsonPath("$.data.scoreDisplay").value("2:1"));
 
         // 子项：作废态且子场被创建
         TeamMatchItem xdItem = teamMatchItemMapper.selectOne(new QueryWrapper<TeamMatchItem>()
@@ -462,10 +471,10 @@ class TeamMatchVoidIntegrationTest {
         assertEquals(parent.getLeftPlayerId(), child.getLeftPlayerId());
         assertEquals(parent.getRightPlayerId(), child.getRightPlayerId());
 
-        // 父场：3:1 自动结算
+        // 父场：2:1 自动结算
         MatchRecord settled = matchRecordMapper.selectById(parent.getId());
         assertEquals(2, settled.getStatus());
-        assertEquals("3:1", settled.getScoreDisplay());
+        assertEquals("2:1", settled.getScoreDisplay());
         assertEquals(parent.getLeftPlayerId(), settled.getWinnerId());
 
         // 小程序 2.4.4 只读面：team-lineup 直显「双方退赛」

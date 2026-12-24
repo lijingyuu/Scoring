@@ -30,10 +30,13 @@ import com.scoring.backend.service.impl.TournamentRuleResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -50,7 +53,7 @@ import java.util.Set;
  *
  * 状态机红线（修改前必须与团队确认）：
  * - 已封存战报的比赛不可重启；
- * - 团体赛需全部子场完赛才结算（淘汰赛一方 3 胜可提前结算）；
+ * - 多项团体淘汰赛胜项过半即结算，循环赛全部处理后结算；
  * - 晋级槽位写入前必须经 FOR UPDATE 行锁。
  * - 组别状态机：division.status 0 未开始 / 1 进行中 / 2 已结束；任一组别开赛 → 赛事进行中，
  *   全部组别完赛 → 赛事完赛；聚合判定必须在 match 行锁 + 该赛事全部组别行锁下完成（防并发漏判）。
@@ -67,6 +70,11 @@ public class MatchSettlementService {
     /** 团体赛子项作废（双方退赛）时写入 team_match_item.winner_side / 子场 retired_side 的固定值 */
     private static final String TEAM_MATCH_VOID_SIDE = "void";
     private static final String TEAM_MATCH_BOTH_RETIRED = "both";
+
+    // 固定的赛事创建时间分界，不能用进程启动时间，否则重启会改变同一赛事的规则。
+    @Value("${app.team-knockout-auto-from:#{null}}")
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+    private LocalDateTime autoSettlementFrom;
 
     private final MatchRecordMapper matchRecordMapper;
     private final TournamentMapper tournamentMapper;
@@ -142,14 +150,16 @@ public class MatchSettlementService {
         // 子场完赛先锁父场再锁子场，避免与父场重开（先父后子）形成 AB-BA 交叉死锁。
         // child_match_id 建立后不会被删除，无锁探查结果在事务内稳定。
         TeamMatchItem childItem = findTeamChildItem(matchId);
+        Integer parentStatus = null;
         if (childItem != null && StrUtil.isNotBlank(childItem.getMatchId())) {
-            requireMatchForUpdate(childItem.getMatchId());
+            parentStatus = requireMatchForUpdate(childItem.getMatchId()).getStatus();
         }
         MatchRecord current = requireMatchForUpdate(matchId);
 
         Tournament tournament = matchAccessGuard.requireMatchOperator(userId, current.getTournamentId());
         // 完赛状态校验先于执裁锁校验：已完赛比赛再次完赛应报「比赛已结束」的 400，
         // 而不是被失效锁拦截成 403「执裁会话已失效」误导用户重新抢锁。
+        MatchLockService.requireOpenTeamParent(parentStatus);
         ensureMatchPlayableForResult(current);
         if (requireLock) {
             matchLockService.requireActiveMatchLock(current, userId, lockToken);
@@ -576,7 +586,7 @@ public class MatchSettlementService {
         }
         requireNoForeignActiveLock(parent, userId);
 
-        TeamMatchScore score = countTeamMatchScore(parentMatchId);
+        TeamMatchScore score = countTeamMatchScore(teamMatchItemMapper.selectListByMatchIdForUpdate(parentMatchId));
         if (score.totalItems == 0) {
             throw new IllegalArgumentException("未找到团体赛阵容数据");
         }
@@ -681,7 +691,9 @@ public class MatchSettlementService {
         if (parent == null || Integer.valueOf(2).equals(parent.getStatus()) || Integer.valueOf(3).equals(parent.getStatus())) {
             return SettleResult.SETTLED;
         }
-        TeamMatchScore score = countTeamMatchScore(parent.getId());
+        // 已持有父场锁，锁定读避免 REPEATABLE READ 早期快照漏掉并发提交的胜项。
+        List<TeamMatchItem> items = teamMatchItemMapper.selectListByMatchIdForUpdate(parent.getId());
+        TeamMatchScore score = countTeamMatchScore(items);
         if (score.totalItems == 0) {
             throw new IllegalArgumentException("未找到团体赛阵容数据");
         }
@@ -702,7 +714,7 @@ public class MatchSettlementService {
             if (!allFinished && !earlyKnockout) {
                 throw new IllegalArgumentException("团体赛需全部子项完赛后才能结算，除非淘汰赛阶段一方已获得 " + winThreshold + " 胜");
             }
-        } else if (!allFinished) {
+        } else if (!allFinished && (!earlyKnockout || !autoSettlementEnabled(tournament))) {
             return SettleResult.PENDING;
         }
 
@@ -731,14 +743,24 @@ public class MatchSettlementService {
         updateParent.setStatus(2);
         matchRecordMapper.updateById(updateParent);
 
+        // 未完项的事件、名单和赛果字段保持原样。父场心跳沿用原自动完赛流程。
+        if (!allFinished) {
+            for (TeamMatchItem item : items) {
+                if (StrUtil.isBlank(item.getWinnerSide()) && StrUtil.isNotBlank(item.getChildMatchId())) {
+                    matchLockService.clearMatchLock(item.getChildMatchId());
+                }
+            }
+        }
         propagateFinishedMatch(parent, tournament, winnerId);
         return SettleResult.SETTLED;
     }
 
-    private TeamMatchScore countTeamMatchScore(String matchId) {
-        // 锁定读（调用方已持有父场行锁）：REPEATABLE READ 下普通 selectList 走事务早期快照，
-        // 并发完赛的两个子场互相看不到对方已提交的 winner_side，会导致父场漏结算。
-        List<TeamMatchItem> items = teamMatchItemMapper.selectListByMatchIdForUpdate(matchId);
+    private boolean autoSettlementEnabled(Tournament tournament) {
+        return autoSettlementFrom == null || (tournament.getCreateTime() != null
+                && !tournament.getCreateTime().isBefore(autoSettlementFrom));
+    }
+
+    private TeamMatchScore countTeamMatchScore(List<TeamMatchItem> items) {
         if (items == null || items.isEmpty()) {
             return new TeamMatchScore(0, 0, 0, 0);
         }
@@ -785,9 +807,11 @@ public class MatchSettlementService {
     }
 
     private void restartMatchInternal(String userId, String matchId, String lockToken, boolean requireLock) {
+        Integer parentStatus = matchRecordMapper.lockTeamParentStatus(matchId);
         MatchRecord match = requireMatchForUpdate(matchId);
         // 双级口令模型：未完赛可由 SCORER/ADMIN/创建者重开纠错；已完赛（status=2/3）仅创建者或 ADMIN 可重开
         matchAccessGuard.requireMatchRestartOperator(userId, match);
+        MatchLockService.requireOpenTeamParent(parentStatus);
         // 淘汰赛已生成后，小组名次已是签表的组成部分：重开小组赛会让 standings 与已生成签表脱钩
         // （draw-slots type1 重排锚定的是首轮签位，而非实时 standings），因此一律拒绝。
         if (Integer.valueOf(STAGE_GROUP).equals(match.getStageType())) {

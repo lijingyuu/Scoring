@@ -58,10 +58,7 @@ import static org.mockito.Mockito.when;
  * 2. 个人赛小组循环+淘汰赛：伯格尔对阵、BWF/大众排名破平、同组回避(Same-group avoidance)抽签
  *    （真实 RoundRobinEngine + GroupStandingEngine + BracketEngine，BADMINTON_RELAY_COMMON_1 等 4 模板轮换）
  * 3. 苏杯五项与自定义团体赛：随机逐场经真实 MatchSettlementService.finishMatch 完赛，驱动真实
- *    settleParentTeamMatch 的"过半胜场提前终局(Dead Rubber Early Settlement)"。真实产品语义为
- *    双路径：一方达到门槛时由裁判经 settleTeamMatch 手动提前结算（前端"直接结算"弹窗，
- *    PUT /team-match/settle），或继续打完剩余项目、由自动路径在全部完赛时结算。
- *    断言两条路径的结算语义（不可追平多数才允许/发生结算）、未达门槛时手动结算被拒、
+ *    淘汰赛在首次取得不可追平多数时立即结算，未达门槛时手动结算被拒。
  *    僵尸子项真实行为（保持未完赛 + startChildMatch 守卫拒绝）、循环赛制全量完赛路径、
  *    真实 propagateFinishedMatch 胜者/败者槽位传播
  * 4. 接力追分团体赛：环状名单喂给真实 TeamMatchServiceImpl.saveLineup（normalizeRelayItems +
@@ -391,12 +388,6 @@ public class BadmintonFullLifecycleChaosTest {
     // winThreshold=(totalItems/2)+1 只存在于真实服务里，测试不复刻公式，改断言其语义：
     // 手动提前结算被接受 / 自动结算发生的充要时刻 = 胜方构成"不可追平多数"（2*胜场 > 总项数）。
     //
-    // 真实产品的提前终局是双路径（与前端 team-match.vue 的 maybePromptEarlySettlement 弹窗一致）：
-    // - 手动路径：门槛到达时裁判选"直接结算" -> settleTeamMatch（directSettlement 分支凭
-    //   earlyKnockout 接受提前结算，未达门槛则抛 "requires all items finished..."）；
-    // - 自动路径：选"继续打完" -> finishMatch 链路仅在全部子项完赛（allFinished）时结算父场
-    //   （settleParentTeamMatch 的 else-if 分支，earlyKnockout 不参与自动触发）。
-    // 两种决策在混沌案例间随机轮换覆盖。
     // =========================================================================
     private void chaosTeamTournamentAndEarlySettlement(long caseSeed) {
         currentCaseSeed = caseSeed;
@@ -528,9 +519,6 @@ public class BadmintonFullLifecycleChaosTest {
         // 随机顺序逐场喂给真实 finishMatch
         List<TeamMatchItem> playOrder = new ArrayList<>(items);
         Collections.shuffle(playOrder, rnd);
-        // dead rubber 决策（模拟前端弹窗）：一方达到门槛时，裁判选"直接结算"（手动提前终局）
-        // 还是"继续打完剩余项目"（自动路径全量完赛结算）。两种真实路径在案例间随机覆盖。
-        boolean earlyManualSettle = rnd.nextBoolean();
         boolean prematureProbeDone = false;
 
         int finished = 0;
@@ -592,22 +580,9 @@ public class BadmintonFullLifecycleChaosTest {
                 }
             }
 
-            // 手动提前终局路径：淘汰赛 + 裁判选择"直接结算" + 一方已构成不可追平多数。
-            // 真实 settleTeamMatch 凭 earlyKnockout 接受（若门槛公式偏高会拒绝 -> 违规记录）。
-            if (settledAfter < 0 && knockoutStage && earlyManualSettle
-                    && (2 * leftWins > itemCount || 2 * rightWins > itemCount)) {
-                try {
-                    world.settlementService.settleTeamMatch(operator, parentId);
-                    check(Integer.valueOf(2).equals(parent.getStatus()), "TEAM_MATCH", "EarlySettlement",
-                            "MANUAL_SETTLE_NOT_EFFECTIVE",
-                            "手动提前终局后父场 status=" + parent.getStatus());
-                    settledAfter = finished;
-                } catch (IllegalArgumentException rejected) {
-                    check(false, "TEAM_MATCH", "EarlySettlement", "MANUAL_EARLY_SETTLE_REJECTED",
-                            "已构成不可追平多数(" + leftWins + ":" + rightWins + "/" + itemCount
-                                    + ")但真实 settleTeamMatch 拒绝: " + rejected.getMessage());
-                    // 拒绝后继续打完剩余子项，由自动路径在全量完赛时兜底结算
-                }
+            if (knockoutStage && 2 * Math.max(leftWins, rightWins) > itemCount) {
+                check(settledAfter == finished, "TEAM_MATCH", "EarlySettlement", "MISSED_AUTO_SETTLEMENT",
+                        "已取得不可追平多数但未立即结算 " + leftWins + ":" + rightWins);
             }
 
             if (settledAfter >= 0 && knockoutStage) {

@@ -217,8 +217,10 @@ public class MatchServiceImpl implements MatchService {
     }
 
     private void saveLineupConfigInternal(String userId, String matchId, SaveMatchLineupConfigReq req, String lockToken, boolean requireLock) {
+        Integer parentStatus = matchRecordMapper.lockTeamParentStatus(matchId);
         MatchRecord match = requireMatchForUpdate(matchId);
         requireMatchOperator(userId, match.getTournamentId());
+        MatchLockService.requireOpenTeamParent(parentStatus);
         if (requireLock) {
             requireActiveMatchLock(match, userId, lockToken);
         }
@@ -343,8 +345,10 @@ public class MatchServiceImpl implements MatchService {
     }
 
     private void saveMatchEventsInternal(String userId, String matchId, SaveMatchEventsReq req, String lockToken, boolean requireLock) {
+        Integer parentStatus = matchRecordMapper.lockTeamParentStatus(matchId);
         MatchRecord match = requireMatchForUpdate(matchId);
         Tournament tournament = requireMatchOperator(userId, match.getTournamentId());
+        MatchLockService.requireOpenTeamParent(parentStatus);
         if (requireLock) {
             requireActiveMatchLock(match, userId, lockToken);
         }
